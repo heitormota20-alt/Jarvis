@@ -1,0 +1,13 @@
+# dados pessoais e segredos: nunca vao para o GitHub
+jarvis_config.json
+jarvis_log.txt
+jarvis_chat.json
+jarvis_xp.json
+jarvis_rotinas.json
+jarvis_habitos.json
+.spotify_cache
+modelos/
+.venv/
+__pycache__/
+*.pyc
+*.parte

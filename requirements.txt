@@ -1,0 +1,11 @@
+faster-whisper
+sounddevice
+numpy
+spotipy
+edge-tts
+kokoro-onnx
+soundfile
+PySide6-Essentials
+icalendar
+recurring-ical-events
+pypdf
