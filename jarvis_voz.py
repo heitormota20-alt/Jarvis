@@ -119,7 +119,7 @@ _BT_TIPOS = [
 SCRIPT_BT = r"""
 $ErrorActionPreference='SilentlyContinue'
 $K1='{83DA6326-97A6-4088-9453-A1923F573B29} 15'
-$K2='{104EA319-6EE2-4701-BD47-8DDBF425BBC5} 2'
+$K2='{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2'
 $todos = Get-PnpDevice -PresentOnly
 $bt = $todos | Where-Object { $_.InstanceId -match '^BTH(ENUM|LE)\\DEV_[0-9A-Fa-f]{12}' }
 $res = @()
@@ -133,7 +133,8 @@ foreach ($d in $bt) {
       if ($null -ne $v) { $bat = $v; break }
     }
   }
-  $res += [pscustomobject]@{ id=$mac; nome=$d.FriendlyName; con=[bool]$con; bat=$bat; dbg=$d.InstanceId }
+  $extra = ''
+  $res += [pscustomobject]@{ id=$mac; nome=$d.FriendlyName; con=[bool]$con; bat=$bat; dbg=($d.InstanceId + $extra) }
 }
 # bateria pelo servico padrao do Bluetooth LE (0x180F), o mesmo que apps como o Battery Hub e o XBatteryStatus usam
 $pend = @($res | Where-Object { $_.con -and $null -eq $_.bat })
