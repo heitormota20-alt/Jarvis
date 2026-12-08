@@ -1776,9 +1776,9 @@ class Ilha(QWidget):
     def _botao_mudo(self, p, cx, cy):
         r = QRectF(cx - 12, cy - 12, 24, 24)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, 96, 112, 34) if self.mudo else Qt.NoBrush)
+        p.setBrush(Qt.NoBrush)
         p.drawEllipse(r)
-        self._icone_mic(p, cx, cy, 11.0, QColor(255, 118, 132) if self.mudo else QColor(170, 178, 200, 200), self.mudo)
+        self._icone_mic(p, cx, cy, 11.0, QColor(245, 247, 252) if self.mudo else QColor(170, 178, 200, 200), self.mudo)
         self.alvo_mudo = r
 
     def _ondas(self, p, x, cy, cor, t):
@@ -2030,12 +2030,12 @@ class Ilha(QWidget):
         p.drawText(campo.adjusted(18, 0, -56, 0), Qt.AlignVCenter | Qt.AlignLeft, "Escreva ou fale com o Jarvis...")
         mic = QRectF(campo.right() - 33, campo.top() + 5, 28, 28)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, 96, 112, 40) if self.mudo else acento)
+        p.setBrush(QColor(255, 255, 255, 26) if self.mudo else acento)
         p.drawEllipse(mic)
         self._icone_mic(p, mic.center().x(), mic.center().y() + 0.5, 13.0,
-                        QColor(255, 118, 132) if self.mudo else QColor(18, 22, 40), self.mudo)
+                        QColor(245, 247, 252) if self.mudo else QColor(18, 22, 40), self.mudo)
         if self.mudo:
-            p.setPen(QColor(255, 118, 132, 200))
+            p.setPen(QColor(150, 158, 182))
             p.setFont(fonte(7.5))
             p.drawText(campo.adjusted(0, 0, -42, 0), Qt.AlignVCenter | Qt.AlignRight, "mudo")
         self.alvos.append((mic.adjusted(-5, -5, 5, 5), self._alternar_mudo))
