@@ -133,7 +133,7 @@ foreach ($d in $bt) {
       if ($null -ne $v) { $bat = $v; break }
     }
   }
-  $res += [pscustomobject]@{ id=$mac; nome=$d.FriendlyName; con=[bool]$con; bat=$bat }
+  $res += [pscustomobject]@{ id=$mac; nome=$d.FriendlyName; con=[bool]$con; bat=$bat; dbg=$d.InstanceId }
 }
 # bateria pelo servico padrao do Bluetooth LE (0x180F), o mesmo que apps como o Battery Hub e o XBatteryStatus usam
 $pend = @($res | Where-Object { $_.con -and $null -eq $_.bat })
@@ -147,27 +147,34 @@ if ($pend.Count -gt 0) {
     $null = [Windows.Devices.Bluetooth.GenericAttributeProfile.GattCharacteristicsResult,Windows.Devices.Bluetooth,ContentType=WindowsRuntime]
     $null = [Windows.Devices.Bluetooth.GenericAttributeProfile.GattReadResult,Windows.Devices.Bluetooth,ContentType=WindowsRuntime]
     $null = [Windows.Storage.Streams.DataReader,Windows.Storage.Streams,ContentType=WindowsRuntime]
+    $null = [Windows.Storage.Streams.IBuffer,Windows.Storage.Streams,ContentType=WindowsRuntime]
     foreach ($o in $pend) {
+      $ErrorActionPreference='Stop'
       try {
         $dev = Aguarda ([Windows.Devices.Bluetooth.BluetoothLEDevice]::FromBluetoothAddressAsync([Convert]::ToUInt64($o.id,16))) ([Windows.Devices.Bluetooth.BluetoothLEDevice])
-        if ($null -eq $dev) { continue }
+        if ($null -eq $dev) { $o.dbg += ' | LE:sem-dispositivo'; continue }
         $sv = Aguarda ($dev.GetGattServicesForUuidAsync([Guid]'0000180f-0000-1000-8000-00805f9b34fb')) ([Windows.Devices.Bluetooth.GenericAttributeProfile.GattDeviceServicesResult])
-        if ($null -eq $sv -or $sv.Services.Count -eq 0) { continue }
+        if ($null -eq $sv) { $o.dbg += ' | servicos:timeout'; continue }
+        if ($sv.Services.Count -eq 0) { $o.dbg += (' | servicos:0 status=' + $sv.Status); continue }
         $ch = Aguarda ($sv.Services[0].GetCharacteristicsForUuidAsync([Guid]'00002a19-0000-1000-8000-00805f9b34fb')) ([Windows.Devices.Bluetooth.GenericAttributeProfile.GattCharacteristicsResult])
-        if ($null -eq $ch -or $ch.Characteristics.Count -eq 0) { continue }
+        if ($null -eq $ch -or $ch.Characteristics.Count -eq 0) { $o.dbg += (' | caracteristica:0 status=' + $ch.Status); continue }
         $rd = Aguarda ($ch.Characteristics[0].ReadValueAsync()) ([Windows.Devices.Bluetooth.GenericAttributeProfile.GattReadResult])
-        if ($null -ne $rd -and $null -ne $rd.Value) { $o.bat = [int][Windows.Storage.Streams.DataReader]::FromBuffer($rd.Value).ReadByte() }
+        if ($null -ne $rd -and $null -ne $rd.Value) { $leitor = [Windows.Storage.Streams.DataReader].GetMethod('FromBuffer').Invoke($null, [object[]]@($rd.Value)); $o.bat = [int]$leitor.ReadByte(); $o.dbg += ' | GATT ok' } else { $o.dbg += (' | leitura:falhou status=' + $rd.Status) }
         $dev.Dispose()
-      } catch { }
+      } catch { $o.dbg += (' | erro:' + $_.Exception.Message) }
     }
-  } catch { }
+  } catch { $res += [pscustomobject]@{ id='erro'; nome='(erro GATT)'; con=$false; bat=$null; dbg=$_.Exception.Message } }
 }
 ConvertTo-Json -InputObject @($res) -Compress
 """
 
 
+_XI_DBG: list = []
+
+
 def _bateria_xinput() -> list:
     """Controles Xbox (XInput): so informam 4 niveis (vazia, baixa, media, cheia). Devolve [(percentual_aprox, rotulo)]."""
+    _XI_DBG.clear()
     try:
         import ctypes
 
@@ -186,7 +193,9 @@ def _bateria_xinput() -> list:
         saida = []
         for i in range(4):
             bi = _BI()
-            if dll.XInputGetBatteryInformation(i, 0, ctypes.byref(bi)) == 0 and bi.tipo in (2, 3):   # 2 pilha, 3 bateria recarregavel
+            ok = dll.XInputGetBatteryInformation(i, 0, ctypes.byref(bi))
+            _XI_DBG.append(f'idx{i}: ret={ok} tipo={bi.tipo} nivel={bi.nivel}')
+            if ok == 0 and bi.tipo not in (0, 1):   # 0 desconectado, 1 com fio
                 saida.append({0: (5, "Vazia"), 1: (20, "Baixa"), 2: (60, "Média"), 3: (100, "Cheia")}.get(bi.nivel, (None, "")))
         return saida
     except Exception:  # noqa: BLE001
@@ -233,10 +242,22 @@ def bluetooth_estado():
             item["bateria"] = item["bateria"] if item["bateria"] is not None else ant["bateria"]
         por_id[item["id"]] = item
     _ERRO_BT[0] = ""
+    try:   # diagnostico para suporte: pasta do Jarvis / jarvis_bt_diag.txt
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "jarvis_bt_diag.txt"), "w", encoding="utf-8") as _f:
+            _f.write(time.strftime("%d/%m/%Y %H:%M:%S") + "\n")
+            for d in dados or []:
+                _f.write(f"{d.get('nome')} | con={d.get('con')} bat={d.get('bat')} | {d.get('dbg')}\n")
+    except Exception:  # noqa: BLE001
+        pass
     lista = list(por_id.values())
     sem_bat = [d for d in lista if d["conectado"] and d["tipo"] == "controle" and d["bateria"] is None]
     if sem_bat:   # controle Xbox: nivel aproximado pelo XInput
         niveis = [n for n in _bateria_xinput() if n[0] is not None]
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "jarvis_bt_diag.txt"), "a", encoding="utf-8") as _f:
+                _f.write("XInput: " + "; ".join(_XI_DBG) + "\n")
+        except Exception:  # noqa: BLE001
+            pass
         for d, (pct, rot) in zip(sem_bat, niveis):
             d["bateria"], d["bat_txt"] = pct, rot
     return lista
@@ -434,9 +455,9 @@ SITES_BUSCA = {
 
 def _ps(script: str, alvo: str = "", timeout: int = 20):
     return subprocess.run(
-        ["powershell", "-NoProfile", "-Command", script],
+        ["powershell", "-NoProfile", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + script],
         env={**os.environ, "JARVIS_ALVO": alvo},
-        capture_output=True, text=True, encoding="utf-8", timeout=timeout, check=False,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, check=False,
     )
 
 
