@@ -10,6 +10,7 @@ Assistente de voz para Windows, com uma "ilha" no topo da tela (estilo Dynamic I
 - Cérebro à escolha: **Gemma local** (Ollama, grátis e privado) ou nuvem (**Gemini**, **ChatGPT** ou **Claude**).
 - Spotify, Google Agenda (iCal), Trello, Gmail (ler e rascunhar/enviar respostas com aprovação), lembretes, timers, hábitos, notas e rotinas.
 - Integração opcional com o **Obsidian** (lê e guarda notas) e com o **Claude Code** (aprovar permissões pela ilha).
+- Bluetooth: avisa na ilha quando um controle, fone, teclado ou mouse conecta (com ícone) e mostra a bateria dos dispositivos na aba Bluetooth. Teste com `jarvis.cmd --testar-bluetooth`.
 - Botão de mudo (Ctrl+Alt+M, microfone da ilha, bandeja ou "Jarvis, fica mudo") para reuniões: ele para de ouvir e de falar, e a ilha mostra que está mudo.
 - Personalização na aba Robô: cor de destaque (inclui verde-limão), mascote, tamanho, formato da ilha e voz.
 

@@ -658,12 +658,74 @@ def desenhar_olhos_mini(p, cx, cy, h, estado, t, cor, olhar=(0.0, 0.0), humor=No
     p.restore()
 
 
+def desenhar_icone_bt(p, tipo, cx, cy, s, cor):
+    """Icones de dispositivos Bluetooth (controle, fone, teclado, mouse e o 'B' do Bluetooth), em traco fino."""
+    p.save()
+    p.translate(cx, cy)
+    p.setPen(QPen(cor, max(1.2, s * 0.13), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.setBrush(Qt.NoBrush)
+    if tipo == "controle":
+        p.drawRoundedRect(QRectF(-s * 1.0, -s * 0.55, s * 2.0, s * 1.15), s * 0.55, s * 0.55)
+        p.drawLine(QPointF(-s * 0.55, -s * 0.12), QPointF(-s * 0.15, -s * 0.12))
+        p.drawLine(QPointF(-s * 0.35, -s * 0.32), QPointF(-s * 0.35, s * 0.08))
+        p.setBrush(cor)
+        p.drawEllipse(QPointF(s * 0.38, -s * 0.22), s * 0.09, s * 0.09)
+        p.drawEllipse(QPointF(s * 0.62, s * 0.02), s * 0.09, s * 0.09)
+    elif tipo == "fone":
+        p.drawArc(QRectF(-s * 0.82, -s * 0.95, s * 1.64, s * 1.7), 0, 180 * 16)
+        p.setBrush(cor)
+        p.drawRoundedRect(QRectF(-s * 0.98, -s * 0.05, s * 0.42, s * 0.82), s * 0.14, s * 0.14)
+        p.drawRoundedRect(QRectF(s * 0.56, -s * 0.05, s * 0.42, s * 0.82), s * 0.14, s * 0.14)
+    elif tipo == "teclado":
+        p.drawRoundedRect(QRectF(-s, -s * 0.55, s * 2.0, s * 1.1), s * 0.18, s * 0.18)
+        p.setBrush(cor)
+        for k in range(4):
+            p.drawEllipse(QPointF(-s * 0.6 + k * s * 0.4, -s * 0.22), s * 0.05, s * 0.05)
+        for k in range(3):
+            p.drawEllipse(QPointF(-s * 0.4 + k * s * 0.4, s * 0.04), s * 0.05, s * 0.05)
+        p.setBrush(Qt.NoBrush)
+        p.drawLine(QPointF(-s * 0.45, s * 0.3), QPointF(s * 0.45, s * 0.3))
+    elif tipo == "mouse":
+        p.drawRoundedRect(QRectF(-s * 0.5, -s * 0.95, s * 1.0, s * 1.9), s * 0.5, s * 0.5)
+        p.drawLine(QPointF(0, -s * 0.95), QPointF(0, -s * 0.2))
+        p.drawLine(QPointF(-s * 0.5, -s * 0.2), QPointF(s * 0.5, -s * 0.2))
+    else:   # bluetooth
+        c = QPainterPath()
+        c.moveTo(-s * 0.5, -s * 0.45)
+        c.lineTo(s * 0.5, s * 0.45)
+        c.lineTo(0, s * 0.95)
+        c.lineTo(0, -s * 0.95)
+        c.lineTo(s * 0.5, -s * 0.45)
+        c.lineTo(-s * 0.5, s * 0.45)
+        p.drawPath(c)
+    p.restore()
+
+
+def desenhar_bateria(p, x, y, w, h, frac, cor, fundo=QColor(255, 255, 255, 40)):
+    """Bateriazinha horizontal: contorno fino, ponta e preenchimento proporcional."""
+    p.save()
+    p.setPen(QPen(QColor(210, 216, 232, 170), 1.1))
+    p.setBrush(Qt.NoBrush)
+    p.drawRoundedRect(QRectF(x, y, w, h), h * 0.3, h * 0.3)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(210, 216, 232, 170))
+    p.drawRoundedRect(QRectF(x + w + 1.2, y + h * 0.3, 2.2, h * 0.4), 1, 1)
+    p.setBrush(cor)
+    fr = max(0.0, min(1.0, frac))
+    if fr > 0:
+        p.drawRoundedRect(QRectF(x + 1.8, y + 1.8, max(2.0, (w - 3.6) * fr), h - 3.6), h * 0.18, h * 0.18)
+    p.restore()
+
+
 def desenhar_icone(p, nome, cx, cy, s, cor):
     """Icones simples das paginas do painel (tracos, sem arquivos de imagem)."""
     p.save()
     p.translate(cx, cy)
     p.setPen(QPen(cor, 1.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
     p.setBrush(Qt.NoBrush)
+    if nome == "dispositivos":
+        p.restore()
+        return desenhar_icone_bt(p, "bluetooth", cx, cy, s * 0.95, cor)
     if nome == "inicio":
         c = QPainterPath()
         c.moveTo(-s, -0.05 * s)
@@ -869,7 +931,7 @@ def _excluir_da_captura(win_id) -> bool:
 
 PAGINAS = [("inicio", "Início"), ("letra", "Letra"), ("copiados", "Copiados"), ("shelf", "Shelf"),
            ("notas", "Notas"), ("trello", "Trello"), ("audio", "Saída de áudio"), ("foco", "Foco"), ("habitos", "Hábitos"), ("lembretes", "Lembretes"),
-           ("ajustes", "Ajustes"), ("robo", "Robô"), ("chat", "Conversa"), ("rotinas", "Rotinas"), ("memoria", "Memória"), ("timers", "Timers")]
+           ("ajustes", "Ajustes"), ("robo", "Robô"), ("chat", "Conversa"), ("rotinas", "Rotinas"), ("memoria", "Memória"), ("timers", "Timers"), ("dispositivos", "Dispositivos")]
 
 
 # ------------------------------------------------------------------- a ilha
@@ -1011,6 +1073,8 @@ class Ilha(QWidget):
             self.letra = L
         if "saidas" in d:
             self.saidas = d.pop("saidas")
+        for ev, dev in (d.pop("bt_eventos", None) or []):
+            self._bt_aviso(ev, dev)
         m = d.get("musica")
         if m and m.get("titulo") != self.ultima_musica:
             if self.ultima_musica is not None:
@@ -1105,6 +1169,12 @@ class Ilha(QWidget):
             del self.copiados[12:]
         except Exception:  # noqa: BLE001
             pass
+
+    def _bt_aviso(self, ev: str, dev: dict) -> None:
+        bat = dev.get("bateria")
+        texto = {"conectou": "Conectado", "desconectou": "Desconectado", "baixa": "Bateria baixa"}.get(ev, "")
+        self.empurrar_aviso({"app": "Bluetooth", "titulo": dev.get("nome", "Dispositivo"), "texto": texto, "tipo": "bt",
+                             "evento": ev, "icone": dev.get("tipo", "bluetooth"), "bat": bat, "dur": 5.5 if ev != "desconectou" else 3.5})
 
     def empurrar_aviso(self, av: dict) -> None:
         fm = QFontMetrics(fonte(9))
@@ -1797,9 +1867,42 @@ class Ilha(QWidget):
             p.setBrush(com_alfa(cor, 1.0 if ativo else 0.45))
             p.drawRoundedRect(QRectF(x + i * 8, cy - hh / 2, 4, hh), 2, 2)
 
+    def _aviso_bt(self, p, r, av):
+        ev, bat = av.get("evento"), av.get("bat")
+        cx, cy = r.left() + 32, r.top() + r.height() / 2
+        agora = time.time() - av.get("t_ini", time.time())
+        ativo = ev != "desconectou"
+        cor = QColor(255, 180, 84) if ev == "baixa" else (_ac() if ativo else QColor(150, 158, 182))
+        if ev == "conectou":      # pulsinho de "conectando": aneis que abrem em volta do icone
+            for k in range(2):
+                f = ((agora * 0.9) + k * 0.5) % 1.0
+                p.setPen(QPen(com_alfa(cor, 0.5 * (1 - f)), 1.4))
+                p.setBrush(Qt.NoBrush)
+                p.drawEllipse(QPointF(cx, cy), 17 + f * 12, 17 + f * 12)
+        p.setPen(Qt.NoPen)
+        p.setBrush(com_alfa(cor, 0.18))
+        p.drawEllipse(QPointF(cx, cy), 18, 18)
+        desenhar_icone_bt(p, av.get("icone", "bluetooth"), cx, cy, 9.5, cor if ativo else QColor(170, 178, 200))
+        larg = r.width() - 58 - (96 if bat is not None else 20)
+        p.setPen(QColor(245, 247, 252))
+        p.setFont(fonte(10, QFont.DemiBold))
+        p.drawText(QRectF(r.left() + 62, r.top() + 12, larg, 18), Qt.AlignLeft | Qt.AlignVCenter,
+                   QFontMetrics(p.font()).elidedText(av["titulo"], Qt.ElideRight, int(larg)))
+        p.setPen(QColor(180, 187, 206))
+        p.setFont(fonte(8.5))
+        p.drawText(QRectF(r.left() + 62, r.top() + 31, larg, 14), Qt.AlignLeft | Qt.AlignVCenter, av.get("texto", ""))
+        if bat is not None and ativo:
+            bx = r.right() - 78
+            desenhar_bateria(p, bx, cy - 6, 30, 12, bat / 100.0, QColor(255, 180, 84) if bat <= 20 else QColor(120, 224, 150))
+            p.setPen(QColor(235, 239, 248))
+            p.setFont(fonte(9, QFont.DemiBold))
+            p.drawText(QRectF(bx + 38, cy - 9, 40, 18), Qt.AlignLeft | Qt.AlignVCenter, f"{bat}%")
+
     def _aviso(self, p, r, av, cor, t, humor=None):
         if av["tipo"].startswith("claude"):
             return self._aviso_claude(p, r, av, t)
+        if av["tipo"] == "bt":
+            return self._aviso_bt(p, r, av)
         base = QColor(CORES_APP.get(av["app"], _acento_base().name()))
         topo = r.top() + 14
         logo_app(p, "?" if av["tipo"] == "resposta" else av["app"], r.left() + 31, topo + 15, 30, base)
@@ -1932,17 +2035,17 @@ class Ilha(QWidget):
         else:
             self._cartao(p, area)
             [None, None, self._pagina_copiados, self._pagina_shelf, self._pagina_notas, self._pagina_trello,
-             self._pagina_audio, self._pagina_foco, self._pagina_habitos, self._pagina_lembretes, self._pagina_ajustes, self._pagina_robo, self._pagina_chat, self._pagina_rotinas, self._pagina_memoria, self._pagina_timers][self.pagina](p, area)
+             self._pagina_audio, self._pagina_foco, self._pagina_habitos, self._pagina_lembretes, self._pagina_ajustes, self._pagina_robo, self._pagina_chat, self._pagina_rotinas, self._pagina_memoria, self._pagina_timers, self._pagina_dispositivos][self.pagina](p, area)
 
     # ordem e nomes do menu lateral (o indice e o da lista PAGINAS; -1 = abrir a janela de conversa)
     _MENU = [(0, "Início"), (12, "Conversa"), (14, "Memória"), (5, "Tarefas"), (9, "Lembretes"), (13, "Rotinas"), (8, "Hábitos"), (7, "Foco"), (15, "Timers"), (1, "Letra"),
-             (2, "Copiados"), (3, "Shelf"), (4, "Notas"), (6, "Áudio"), (11, "Robô"), (10, "Ajustes")]
+             (2, "Copiados"), (3, "Shelf"), (4, "Notas"), (6, "Áudio"), (16, "Bluetooth"), (11, "Robô"), (10, "Ajustes")]
 
     def _lateral(self, p, r, rect):
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(255, 255, 255, 9))
         p.drawRoundedRect(rect, 18, 18)
-        alt, gap = 23.0, 1.0
+        alt, gap = 21.6, 1.0
         y = rect.top() + 8
         acento = _ac()
         for idx, rotulo in self._MENU:
@@ -1983,6 +2086,9 @@ class Ilha(QWidget):
             d = self._hab() or {}
             if idx == 15:
                 n = len(self._timers())
+                return str(n) if n else ""
+            if idx == 16:
+                n = sum(1 for d in (self.dados.get("bluetooth") or []) if d.get("conectado"))
                 return str(n) if n else ""
             if idx == 13:
                 n = len(self._rotinas())
@@ -2747,6 +2853,77 @@ class Ilha(QWidget):
         p.drawText(QRectF(x0, y, 200, 16), Qt.AlignVCenter | Qt.AlignLeft, "ESTILO")
         self._chips_robo(p, x0, y + 22, [("Robô", "robo"), ("Orbe", "orbe")],
                          lambda v: (masc.get("estilo") or "robo") == v, self._set_mascote, larg)
+
+    # ---- Dispositivos Bluetooth
+    _TIPO_ROTULO = {"controle": "Controle", "fone": "Fone / som", "teclado": "Teclado", "mouse": "Mouse", "bluetooth": "Dispositivo"}
+
+    def _pagina_dispositivos(self, p, area):
+        lista = self.dados.get("bluetooth")
+        p.setPen(QColor(245, 247, 252))
+        p.setFont(fonte(12, QFont.DemiBold))
+        p.drawText(QRectF(area.left() + 16, area.top() + 8, 300, 22), Qt.AlignVCenter | Qt.AlignLeft, "Dispositivos Bluetooth")
+        p.setPen(QColor(150, 158, 182))
+        p.setFont(fonte(8.5))
+        erro = self.dados.get("bt_erro")
+        sub = "Conectados agora, com a bateria quando o aparelho informa"
+        p.drawText(QRectF(area.left() + 16, area.top() + 29, area.width() - 32, 14), Qt.AlignVCenter | Qt.AlignLeft, sub)
+        y = area.top() + 54
+        if lista is None:
+            p.setFont(fonte(9))
+            txt = ("Não consegui ler o Bluetooth: " + erro + "\nTeste no terminal: jarvis --testar-bluetooth") if erro else "Procurando dispositivos..."
+            p.drawText(QRectF(area.left() + 16, y + 6, area.width() - 32, 60), Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, txt)
+            return
+        con = [d for d in lista if d.get("conectado")]
+        off = [d for d in lista if not d.get("conectado")]
+        if not con:
+            p.setFont(fonte(9))
+            p.drawText(QRectF(area.left() + 16, y + 4, area.width() - 32, 20), Qt.AlignLeft | Qt.AlignVCenter, "Nenhum dispositivo conectado.")
+            y += 34
+        for d in con[:5]:
+            cartao = QRectF(area.left() + 14, y, area.width() - 28, 46)
+            p.setPen(QPen(QColor(255, 255, 255, 22), 1))
+            p.setBrush(QColor(255, 255, 255, 14))
+            p.drawRoundedRect(cartao, 14, 14)
+            c = QPointF(cartao.left() + 28, cartao.center().y())
+            p.setPen(Qt.NoPen)
+            p.setBrush(_ac(46))
+            p.drawEllipse(c, 16, 16)
+            desenhar_icone_bt(p, d.get("tipo", "bluetooth"), c.x(), c.y(), 8.5, _ac())
+            p.setPen(QColor(245, 247, 252))
+            p.setFont(fonte(10, QFont.DemiBold))
+            p.drawText(QRectF(cartao.left() + 54, cartao.top() + 6, cartao.width() - 190, 18), Qt.AlignLeft | Qt.AlignVCenter,
+                       QFontMetrics(p.font()).elidedText(d["nome"], Qt.ElideRight, int(cartao.width() - 190)))
+            p.setPen(QColor(150, 158, 182))
+            p.setFont(fonte(8))
+            p.drawText(QRectF(cartao.left() + 54, cartao.top() + 25, 200, 14), Qt.AlignLeft | Qt.AlignVCenter,
+                       self._TIPO_ROTULO.get(d.get("tipo"), "Dispositivo"))
+            bat = d.get("bateria")
+            if bat is not None:
+                bx = cartao.right() - 112
+                desenhar_bateria(p, bx, cartao.center().y() - 6, 34, 12, bat / 100.0,
+                                 QColor(255, 180, 84) if bat <= 20 else QColor(120, 224, 150))
+                p.setPen(QColor(235, 239, 248))
+                p.setFont(fonte(9.5, QFont.DemiBold))
+                p.drawText(QRectF(bx + 44, cartao.center().y() - 10, 60, 20), Qt.AlignLeft | Qt.AlignVCenter, f"{bat}%")
+            else:
+                p.setPen(QColor(120, 128, 152))
+                p.setFont(fonte(8))
+                p.drawText(QRectF(cartao.right() - 130, cartao.center().y() - 10, 116, 20), Qt.AlignRight | Qt.AlignVCenter, "bateria: sem dados")
+            y += 52
+        if off and y < area.bottom() - 40:
+            p.setPen(QColor(120, 128, 152))
+            p.setFont(fonte(7.5, QFont.DemiBold))
+            p.drawText(QRectF(area.left() + 16, y + 4, 300, 14), Qt.AlignVCenter | Qt.AlignLeft, "PAREADOS, DESCONECTADOS")
+            y += 22
+            for d in off:
+                if y > area.bottom() - 22:
+                    break
+                desenhar_icone_bt(p, d.get("tipo", "bluetooth"), area.left() + 30, y + 9, 6.0, QColor(120, 128, 152))
+                p.setPen(QColor(150, 158, 182))
+                p.setFont(fonte(8.5))
+                p.drawText(QRectF(area.left() + 48, y, area.width() - 70, 18), Qt.AlignVCenter | Qt.AlignLeft,
+                           QFontMetrics(p.font()).elidedText(d["nome"], Qt.ElideRight, int(area.width() - 70)))
+                y += 21
 
     # ---- Timers
     def _timer_novo(self, minutos):
@@ -4235,7 +4412,11 @@ def _hotkey(ponte: Ponte) -> None:
 
 def _laco_dados(ponte: Ponte) -> None:
     jv = _jv()
-    prox = {"musica": 0.0, "clima": 0.0, "noticia": 0.0, "agenda": 0.0, "notif": 0.0, "gmail": 45.0}
+    prox = {"musica": 0.0, "clima": 0.0, "noticia": 0.0, "agenda": 0.0, "notif": 0.0, "gmail": 45.0,
+            "bt": time.time() + 6}
+    bt_ant = None          # leitura anterior do Bluetooth (None = ainda nao fez a primeira, que so serve de base)
+    bt_baixa = set()
+    usar_bt = _config().get("bluetooth", True)
     ultima_capa = ""
     ultima_letra = None
     avisou_erro = False
@@ -4309,6 +4490,31 @@ def _laco_dados(ponte: Ponte) -> None:
                         ponte.dados.emit({"notifs_novas": novas[-3:]})
             except Exception:  # noqa: BLE001
                 pass
+        if usar_bt and time.time() >= prox["bt"]:
+            prox["bt"] = time.time() + 15
+            try:
+                lista = jv.bluetooth_estado()
+                if lista is None:
+                    ponte.dados.emit({"bt_erro": getattr(jv, "_ERRO_BT", [""])[0] or "erro desconhecido"})
+                else:
+                    jv.BT_ULTIMO[:] = lista
+                    eventos = []
+                    if bt_ant is not None:
+                        for d in lista:
+                            a = bt_ant.get(d["id"])
+                            if d["conectado"] and not (a and a["conectado"]):
+                                eventos.append(("conectou", d))
+                            elif a and a["conectado"] and not d["conectado"]:
+                                eventos.append(("desconectou", d))
+                            elif d["conectado"] and d["bateria"] is not None and d["bateria"] <= 20 and d["id"] not in bt_baixa:
+                                bt_baixa.add(d["id"])
+                                eventos.append(("baixa", d))
+                            if (not d["conectado"]) or d["bateria"] is None or d["bateria"] > 25:
+                                bt_baixa.discard(d["id"])
+                    bt_ant = {d["id"]: d for d in lista}
+                    ponte.dados.emit({"bluetooth": lista, "bt_erro": "", "bt_eventos": eventos})
+            except Exception as e:  # noqa: BLE001
+                print("Bluetooth: erro na leitura:", e, flush=True)
         if agora >= prox["gmail"]:
             prox["gmail"] = agora + 90
             try:

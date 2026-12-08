@@ -106,6 +106,112 @@ def alternar_mudo() -> bool:
     return definir_mudo(not MUDO[0])
 
 
+# ---- Bluetooth: dispositivos conectados (controle, fone, teclado, mouse...) e bateria
+BT_ULTIMO: list = []           # ultima leitura: [{id, nome, tipo, conectado, bateria}]
+_ERRO_BT = [""]
+_BT_TIPOS = [
+    ("controle", r"controller|controle|gamepad|joy-?con|dualsense|dualshock|xbox|8bitdo|gamesir|stadia|wireless pad|\bpad\b"),
+    ("teclado", r"keyboard|teclado|\bkeys\b|k380|k780|mx keys|\bkbd\b|craft"),
+    ("mouse", r"mouse|mx master|mx anywhere|trackpad|trackball|m720|m590|m331|m650|pebble|lift\b"),
+    ("fone", r"fone|head(phone|set)|ear(bud|phone|s)|\bbuds?\b|airpods|airdopes|\bpods\b|jabra|\bwh-|\bwf-|soundcore|liberty|"
+             r"speaker|caixa|soundbar|boombox|alto-?falante|\bjbl\b|bose|sony|galaxy buds|redmi|\bqcy\b|haylou|edifier|audio|som\b|\bhf\b"),
+]
+SCRIPT_BT = r"""
+$ErrorActionPreference='SilentlyContinue'
+$K1='{83DA6326-97A6-4088-9453-A1923F573B29} 15'
+$K2='{104EA319-6EE2-4701-BD47-8DDBF425BBC5} 2'
+$todos = Get-PnpDevice -PresentOnly
+$bt = $todos | Where-Object { $_.InstanceId -match '^BTH(ENUM|LE)\\DEV_[0-9A-Fa-f]{12}' }
+$res = @()
+foreach ($d in $bt) {
+  $mac = [regex]::Match($d.InstanceId,'DEV_([0-9A-Fa-f]{12})').Groups[1].Value
+  $con = (Get-PnpDeviceProperty -InstanceId $d.InstanceId -KeyName $K1).Data
+  $bat = (Get-PnpDeviceProperty -InstanceId $d.InstanceId -KeyName $K2).Data
+  if ($null -eq $bat) {
+    foreach ($f in ($todos | Where-Object { $_.InstanceId -like "*$mac*" -and $_.InstanceId -ne $d.InstanceId })) {
+      $v = (Get-PnpDeviceProperty -InstanceId $f.InstanceId -KeyName $K2).Data
+      if ($null -ne $v) { $bat = $v; break }
+    }
+  }
+  $res += [pscustomobject]@{ id=$mac; nome=$d.FriendlyName; con=[bool]$con; bat=$bat }
+}
+ConvertTo-Json -InputObject @($res) -Compress
+"""
+
+
+def _bt_tipo(nome: str) -> str:
+    n = _sem_acento(nome or "").lower()
+    for tipo, rx in _BT_TIPOS:
+        if re.search(rx, n):
+            return tipo
+    return "bluetooth"
+
+
+def bluetooth_estado():
+    """Lista os dispositivos Bluetooth pareados com o estado (conectado, bateria). None se a leitura falhar."""
+    try:
+        r = _ps(SCRIPT_BT, timeout=40)
+    except Exception as e:  # noqa: BLE001
+        _ERRO_BT[0] = str(e)[:200]
+        return None
+    saida = (r.stdout or "").strip()
+    if not saida:
+        _ERRO_BT[0] = (r.stderr or "sem resposta do PowerShell").strip()[:200]
+        return None if r.returncode != 0 else []
+    try:
+        dados = json.loads(saida)
+    except ValueError:
+        _ERRO_BT[0] = "resposta ilegivel: " + saida[:120]
+        return None
+    if isinstance(dados, dict):
+        dados = [dados]
+    por_id: dict = {}
+    for d in dados or []:
+        nome = str(d.get("nome") or "").strip()
+        if not nome or re.match(r"^(generic|bluetooth device|dispositivo bluetooth)", _sem_acento(nome).lower()):
+            continue
+        bat = d.get("bat")
+        bat = int(bat) if isinstance(bat, (int, float)) and 0 <= int(bat) <= 100 else None
+        item = {"id": str(d.get("id")), "nome": nome, "tipo": _bt_tipo(nome), "conectado": bool(d.get("con")), "bateria": bat}
+        ant = por_id.get(item["id"])
+        if ant:
+            item["conectado"] = item["conectado"] or ant["conectado"]
+            item["bateria"] = item["bateria"] if item["bateria"] is not None else ant["bateria"]
+        por_id[item["id"]] = item
+    _ERRO_BT[0] = ""
+    return list(por_id.values())
+
+
+def bateria_falada(filtro: str = "") -> str:
+    """Resposta falada: bateria dos dispositivos conectados."""
+    lista = [d for d in BT_ULTIMO if d["conectado"]]
+    f = _sem_acento(filtro).lower()
+    nomes = {"fone": "fone", "mouse": "mouse", "teclado": "teclado", "controle": "controle"}
+    for k, tipo in nomes.items():
+        if k in f:
+            lista = [d for d in lista if d["tipo"] == tipo]
+            break
+    if not lista:
+        return "Nao encontrei nenhum dispositivo Bluetooth conectado desse tipo."
+    partes = [f"{d['nome']}: {d['bateria']} por cento" if d["bateria"] is not None else f"{d['nome']}: sem informacao de bateria" for d in lista[:5]]
+    return "Bateria. " + ". ".join(partes) + "."
+
+
+def diagnostico_bluetooth() -> None:
+    """jarvis --testar-bluetooth : mostra o que o Jarvis enxerga dos seus dispositivos Bluetooth."""
+    print("Lendo dispositivos Bluetooth (pode levar alguns segundos)...")
+    lista = bluetooth_estado()
+    if lista is None:
+        print("Falhou:", _ERRO_BT[0])
+        return
+    if not lista:
+        print("Nenhum dispositivo Bluetooth pareado encontrado.")
+    for d in lista:
+        bat = f"{d['bateria']}%" if d["bateria"] is not None else "bateria: sem informacao"
+        print(f"- {d['nome']}  [{d['tipo']}]  {'CONECTADO' if d['conectado'] else 'desconectado'}  {bat}")
+
+
+
 OLLAMA_URL = "http://localhost:11434/api/chat"
 MODELO_LLM = "gemma4:e4b"
 MODELO_STT = "small"  # "base" e mais rapido; "small" entende melhor o portugues
@@ -2722,6 +2828,10 @@ def atalho_direto(fala: str):
     t = _sem_acento(fala).strip(" .!?,;")
     ok = f"Pois nao, {NOME}."
 
+    # bateria dos dispositivos Bluetooth ("qual a bateria do meu fone?")
+    if "bateria" in t and len(t) < 70 and re.search(r"\b(fone|mouse|teclado|controle|bluetooth|dispositivo|dispositivos|headset|caixa)\b", t):
+        return (bateria_falada(t), {"tipo": "nada"})
+
     # mutar o proprio Jarvis ("Jarvis, fica mudo", "para de ouvir", "modo reuniao"); o som do PC continua com "mudo"/"silencia"
     if len(t) < 60 and not re.search(r"\b(som|volume|musica|computador|pc|spotify|video)\b", t) and re.search(
             r"\b(muta|mutar|mute|fica mudo|ficar mudo|fique mudo|para de (me )?ouvir|pare de (me )?ouvir|"
@@ -3252,6 +3362,8 @@ def executar_acao(acao):
             if CCL is not None and CCL.responder(str(acao.get("decisao", "deny"))):
                 return True, "Permitido." if acao.get("decisao") == "allow" else "Negado."
             return True, "Nao ha nenhum pedido de permissao esperando."
+        if tipo == "nada":
+            return True, ""
         if tipo == "versao":
             num = VERSAO.split(" (")[0].lstrip("v").replace(".", " ponto ")
             return True, f"Estou na versao {num}."
@@ -4319,6 +4431,9 @@ def main() -> None:
         return
     if "--testar-notificacoes" in sys.argv:
         diagnostico_notificacoes()
+        return
+    if "--testar-bluetooth" in sys.argv:
+        diagnostico_bluetooth()
         return
     usar_memoria = "--sem-memoria" not in sys.argv
     threading.Thread(target=garantir_ollama, daemon=True).start()   # liga o cerebro enquanto o resto carrega
