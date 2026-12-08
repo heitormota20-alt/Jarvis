@@ -3561,8 +3561,20 @@ class Ouvinte:
         fala = []
         silencio = 0
         falando = False
+        ativo_ui = None
         while True:
-            b = self.fila.get()
+            if not falando:   # acordado (ouviu o nome ou esta na janela de conversa): mostra "Ouvindo" ate expirar
+                try:
+                    ativo = bool(self.mostrar()) and not MUDO[0]
+                except Exception:  # noqa: BLE001
+                    ativo = False
+                if ativo != ativo_ui:
+                    ativo_ui = ativo
+                    _ui("ouvindo" if ativo else "ocioso")
+            try:
+                b = self.fila.get(timeout=0.3)
+            except queue.Empty:
+                continue
             volume = float(np.sqrt(np.mean(b ** 2)))
             limite = max(VOLUME_MINIMO, self.ruido * SENSIBILIDADE)
             _medidor(volume, limite, falando)
@@ -3580,7 +3592,9 @@ class Ouvinte:
             else:
                 fala.append(b)
                 silencio = silencio + 1 if volume < limite * 0.6 else 0
-                if silencio >= int(SILENCIO_FIM * 10) or len(fala) >= FALA_MAXIMA * 10:
+                # fala curta (ex.: so "Jarvis"): termina mais rapido, assim ele responde sem demora
+                fim = 7 if (len(fala) <= 22 and not ativo_ui) else int(SILENCIO_FIM * 10)
+                if silencio >= fim or len(fala) >= FALA_MAXIMA * 10:
                     break
         sys.stdout.write("\r" + " " * 70 + "\r")  # apaga a barra
         sys.stdout.flush()
@@ -4159,7 +4173,26 @@ def aplicar_efeito(audio, taxa: int, nivel: str):
     return (x / pico * 0.92).astype(np.float32)
 
 
+_CACHE_VOZ: dict = {}
+
+
 def gerar_voz(texto: str):
+    """Como _gerar_voz_real, mas lembra as frases curtas (ex.: 'Sim, Heitor?') para responder na hora."""
+    cfg = _config()
+    chave = None
+    if len(texto) <= 40:
+        chave = (texto, str(cfg.get("voz_kokoro")), str(cfg.get("velocidade_kokoro")), str(cfg.get("tom_kokoro")), str(cfg.get("voz_edge")))
+        if chave in _CACHE_VOZ:
+            return _CACHE_VOZ[chave]
+    r = _gerar_voz_real(texto)
+    if chave is not None and r is not None:
+        if len(_CACHE_VOZ) > 24:
+            _CACHE_VOZ.clear()
+        _CACHE_VOZ[chave] = r
+    return r
+
+
+def _gerar_voz_real(texto: str):
     """Devolve (audio, taxa) com o melhor motor disponivel, ou None se so a voz do Windows funcionar."""
     global _edge_ok, _kokoro_ok
     cfg = _config()
@@ -4567,6 +4600,7 @@ def main() -> None:
     if HAB is not None:
         HAB.init(_ui, falar, NOME, acentuar)
     falar(saudacao())
+    threading.Thread(target=lambda: gerar_voz(acentuar(limpar_para_fala(f"Sim, {NOME}?"))), daemon=True).start()
     historico = _HIST
     conversa_ate = 0.0  # ate quando aceitamos fala sem o nome "Jarvis"
     esperando_ate = 0.0  # voce disse so "Jarvis": ate quando ele espera o pedido (expira sozinho)
@@ -4595,12 +4629,14 @@ def main() -> None:
                 if not ativo:
                     print(f"   (ouvi, mas nao era comigo: {fala})")
                     continue
-                _ui("pensando")
                 if ouviu and not resto:
                     print("Voce: Jarvis")
+                    esperando_ate = time.time() + 14
+                    _ui("ouvindo")
                     falar(f"Sim, {NOME}?")
                     esperando_ate = time.time() + 10
                     continue
+                _ui("pensando")
                 esperando_ate = 0.0
                 fala = resto if ouviu else fala
 

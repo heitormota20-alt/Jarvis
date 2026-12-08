@@ -1294,9 +1294,9 @@ class Ilha(QWidget):
         self.press = None
 
     def _tick(self) -> None:
-        # trava de seguranca: "Ouvindo..." nunca fica aceso por mais de 12 s (nem "Pensando..." por mais de 2 min)
+        # trava de seguranca: "Ouvindo..." nunca fica aceso por mais de 40 s (nem "Pensando..." por mais de 2 min)
         _t = time.time() - getattr(self, "estado_desde", time.time())
-        if (self.estado == "ouvindo" and _t > 12) or (self.estado == "pensando" and _t > 120):
+        if (self.estado == "ouvindo" and _t > 40) or (self.estado == "pensando" and _t > 120):
             self.estado, self.estado_desde = "ocioso", time.time()
         self._sanear()
         for c, pg in self._campos:
