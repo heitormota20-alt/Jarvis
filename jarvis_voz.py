@@ -80,6 +80,32 @@ def _ui(estado: str, texto: str = "") -> None:
             pass
 
 
+# ---- mudo: o Jarvis para de ouvir (e de falar) ate voce desmutar (botao na ilha, bandeja ou Ctrl+Alt+M)
+MUDO = [False]
+MUDO_PENDENTE = [False]   # "mutar" por voz: fica mudo assim que terminar de falar a confirmacao
+
+
+def definir_mudo(valor: bool) -> bool:
+    MUDO[0] = bool(valor)
+    MUDO_PENDENTE[0] = False
+    try:
+        if OUVINTE is not None:
+            OUVINTE.limpar()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        sd.stop()   # corta a fala em andamento
+    except Exception:  # noqa: BLE001
+        pass
+    _ui("mudo", "1" if MUDO[0] else "0")
+    print("Microfone MUDO." if MUDO[0] else "Microfone ligado.", flush=True)
+    return MUDO[0]
+
+
+def alternar_mudo() -> bool:
+    return definir_mudo(not MUDO[0])
+
+
 OLLAMA_URL = "http://localhost:11434/api/chat"
 MODELO_LLM = "gemma4:e4b"
 MODELO_STT = "small"  # "base" e mais rapido; "small" entende melhor o portugues
@@ -2696,6 +2722,13 @@ def atalho_direto(fala: str):
     t = _sem_acento(fala).strip(" .!?,;")
     ok = f"Pois nao, {NOME}."
 
+    # mutar o proprio Jarvis ("Jarvis, fica mudo", "para de ouvir", "modo reuniao"); o som do PC continua com "mudo"/"silencia"
+    if len(t) < 60 and not re.search(r"\b(som|volume|musica|computador|pc|spotify|video)\b", t) and re.search(
+            r"\b(muta|mutar|mute|fica mudo|ficar mudo|fique mudo|para de (me )?ouvir|pare de (me )?ouvir|"
+            r"nao me escut\w+|nao escuta|modo reuniao|entra em modo reuniao)\b", t):
+        return (f"Ok, {NOME}. Fico mudo. Para eu voltar a ouvir, clique no microfone da ilha ou use Control Alt M.",
+                {"tipo": "mutar"})
+
     # permissao do Claude Code (so quando ha um pedido esperando na ilha)
     if CCL is not None and CCL.pendente() is not None and len(t) < 45:
         if re.search(r"\b(nao permite|nega|negar|nego|recusa|recusar|bloqueia|bloquear|barra)\b", t):
@@ -3104,6 +3137,9 @@ def executar_acao(acao):
         return True, ""
     tipo = str(acao.get("tipo", "")).lower()
     try:
+        if tipo == "mutar":
+            MUDO_PENDENTE[0] = True      # o mudo liga ao fim da fala de confirmacao
+            return True, ""
         if tipo == "abrir_app":
             alvo = str(acao.get("alvo", "")).strip()
             if not alvo:
@@ -3294,6 +3330,8 @@ class Ouvinte:
         )
 
     def _callback(self, indata, frames, tempo, status):
+        if MUDO[0]:
+            return          # mudo: nada do microfone e aproveitado
         self.fila.put(indata[:, 0].copy())
 
     def iniciar(self):
@@ -4132,7 +4170,7 @@ _FALA_LOCK = threading.Lock()
 
 def falar(texto: str) -> None:
     texto = acentuar(limpar_para_fala(texto))
-    if not texto:
+    if not texto or MUDO[0]:
         return
     with _FALA_LOCK:
         _falar_sem_trava(texto)
@@ -4152,6 +4190,8 @@ def _falar_sem_trava(texto: str) -> None:
     _ui("ocioso")
     if OUVINTE is not None:
         OUVINTE.limpar()
+    if MUDO_PENDENTE[0]:
+        definir_mudo(True)
 
 
 def saudacao() -> str:

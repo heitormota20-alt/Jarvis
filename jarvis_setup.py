@@ -67,7 +67,7 @@ def baixar_kokoro(progresso=None) -> bool:
         return True
     except Exception as e:  # noqa: BLE001
         if progresso:
-            progresso(0, f"Não consegui baixar ({e}). Você pode tentar de novo depois, em Ajustes › Voz.")
+            progresso(0, f"Não consegui baixar ({e}). Você pode tentar de novo depois, em Robô › Voz.")
         return False
 
 
@@ -212,7 +212,7 @@ def executar() -> bool:
             return r
 
         def _pag_voz(self):
-            v = self._cab("Como o Jarvis vai falar?", "Você pode trocar a voz depois, em Ajustes › Voz.")
+            v = self._cab("Como o Jarvis vai falar?", "Você pode trocar a voz depois, em Robô › Voz.")
             self.g_voz = QButtonGroup(self)
             self._opcao(self.g_voz, v, "edge", "Voz online (rápida de configurar)", "Voz natural da Microsoft. Precisa de internet para falar.", True)
             self._opcao(self.g_voz, v, "kokoro", "Voz offline (funciona sem internet)", "Baixa uns 350 MB agora, uma única vez. Voz local, mais robótica.")

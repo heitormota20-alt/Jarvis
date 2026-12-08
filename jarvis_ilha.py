@@ -891,6 +891,8 @@ class Ilha(QWidget):
         self.check_txt, self.check_ate = "", 0.0
         self.ultima_atividade = time.time()
         self.alvos = []
+        self.mudo = False
+        self.alvo_mudo = None
         self.tiles_shelf = []
         self.press = None
         self.arrastando = False
@@ -951,6 +953,13 @@ class Ilha(QWidget):
     # ------------------------------------------------------------ eventos de fora
     def mudar_estado(self, estado: str, texto: str = "") -> None:
         self.ultima_atividade = time.time()
+        if estado == "mudo":
+            self.mudo = (texto == "1")
+            self.estado, self.estado_desde = "ocioso", time.time()
+            self.check_txt, self.check_ate = ("Microfone mudo" if self.mudo else "Ouvindo de novo"), time.time() + 1.9
+            return
+        if self.mudo and estado in ("ouvindo", "pensando"):
+            return
         if estado == "resposta":
             titulo, _, resto = texto.partition("|||")
             corpo, _, origem = resto.partition("|||")
@@ -1428,6 +1437,9 @@ class Ilha(QWidget):
     def mousePressEvent(self, e):
         self.ultima_atividade = time.time()
         pos = e.position() / self.esc
+        if e.button() == Qt.LeftButton and self.alvo_mudo is not None and self.alvo_mudo.adjusted(-4, -4, 4, 4).contains(pos):
+            self._alternar_mudo()
+            return
         if e.button() == Qt.LeftButton and self.cc.get("permissoes"):
             print(f"clique {pos.x():.0f},{pos.y():.0f} expandida={self.expandida} botoes="
                   f"{[(round(r.left()), round(r.top()), round(r.width()), round(r.height())) for r, _ in self.alvos_aviso]}", flush=True)
@@ -1533,6 +1545,9 @@ class Ilha(QWidget):
         p.scale(self.esc, self.esc)
         cor = cor_estado(self.estado)
         humor = self._humor()
+        if self.mudo:
+            cor, humor = QColor(255, 96, 112), "dormindo"
+        self.alvo_mudo = None
         letra = self._texto_letra()
         r = QRectF(MARGEM, MARGEM, self.larg, self.alt)
         raio = r.height() / 2 if r.height() < 70 else 30.0
@@ -1577,6 +1592,8 @@ class Ilha(QWidget):
             desenhar_mascote(p, r.left() + 28, cy + 1, 34, self.estado, t, cor,
                              self._olhar(MARGEM + 28, MARGEM + COMPACTO_H / 2), humor)
             texto = letra or (self.texto if self.estado == "falando" else ROTULOS.get(self.estado, ""))
+            if self.mudo and not letra:
+                texto = "Mudo"
             x_txt = 66 if letra else 54
             if time.time() < self.check_ate and not letra:
                 f = min(1.0, (self.check_ate - time.time()) / 0.25)
@@ -1600,8 +1617,8 @@ class Ilha(QWidget):
             if self.expandida:
                 p.setPen(QColor(150, 158, 180))
                 p.setFont(fonte(8.5, QFont.DemiBold))
-                p.drawText(QRectF(r.right() - 200, r.top(), 180, COMPACTO_H), Qt.AlignVCenter | Qt.AlignRight, PAGINAS[self.pagina][1])
-                if self.estado == "ocioso" and not letra and r.width() > 500:
+                p.drawText(QRectF(r.right() - 236, r.top(), 180, COMPACTO_H), Qt.AlignVCenter | Qt.AlignRight, PAGINAS[self.pagina][1])
+                if self.estado == "ocioso" and not letra and r.width() > 500 and time.time() >= self.check_ate and not self.mudo:
                     nv = self._nivel()
                     bx = QRectF(r.left() + x_txt + 62, cy - 7, 74, 14)
                     p.setPen(Qt.NoPen)
@@ -1616,8 +1633,10 @@ class Ilha(QWidget):
                 self._chip_timer(p, r, cy)
             elif self.estado == "ocioso" and self._foco_ativo():
                 self._chip_foco(p, r, cy)
-            elif not letra:
+            elif not letra and not self.mudo:
                 self._ondas(p, r.right() - 46, cy, cor, t)
+            if self.expandida or self.mudo:
+                self._botao_mudo(p, r.right() - 26, cy)
         if self.expandida and self.alt > COMPACTO_H + 50:
             p.setOpacity(max(0.0, min(1.0, (self.alt - COMPACTO_H - 50) / 70)))
             self._painel(p, r, t)
@@ -1733,6 +1752,34 @@ class Ilha(QWidget):
         p.setPen(cor)
         p.setFont(fonte(9.5, QFont.DemiBold))
         p.drawText(QRectF(cx + 14, r.top(), 80, COMPACTO_H), Qt.AlignVCenter | Qt.AlignLeft, txt)
+
+    def _alternar_mudo(self):
+        try:
+            _jv().alternar_mudo()
+        except Exception:  # noqa: BLE001
+            pass
+
+    @staticmethod
+    def _icone_mic(p, cx, cy, s, cor, cortado=False):
+        """Microfone (e, se cortado, com a barra de 'mudo')."""
+        p.save()
+        p.setPen(QPen(cor, s * 0.2, Qt.SolidLine, Qt.RoundCap))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(QRectF(cx - s * 0.2, cy - s * 0.55, s * 0.4, s * 0.7), s * 0.2, s * 0.2)
+        p.drawArc(QRectF(cx - s * 0.42, cy - s * 0.34, s * 0.84, s * 0.78), 200 * 16, 140 * 16)
+        p.drawLine(QPointF(cx, cy + s * 0.44), QPointF(cx, cy + s * 0.64))
+        if cortado:
+            p.setPen(QPen(cor, s * 0.22, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(QPointF(cx - s * 0.52, cy - s * 0.56), QPointF(cx + s * 0.52, cy + s * 0.6))
+        p.restore()
+
+    def _botao_mudo(self, p, cx, cy):
+        r = QRectF(cx - 12, cy - 12, 24, 24)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 96, 112, 235) if self.mudo else QColor(255, 255, 255, 26))
+        p.drawEllipse(r)
+        self._icone_mic(p, cx, cy, 12.0, QColor(255, 255, 255) if self.mudo else QColor(205, 212, 230), self.mudo)
+        self.alvo_mudo = r
 
     def _ondas(self, p, x, cy, cor, t):
         p.setPen(Qt.NoPen)
@@ -1983,14 +2030,15 @@ class Ilha(QWidget):
         p.drawText(campo.adjusted(18, 0, -56, 0), Qt.AlignVCenter | Qt.AlignLeft, "Escreva ou fale com o Jarvis...")
         mic = QRectF(campo.right() - 33, campo.top() + 5, 28, 28)
         p.setPen(Qt.NoPen)
-        p.setBrush(acento)
+        p.setBrush(QColor(255, 96, 112) if self.mudo else acento)
         p.drawEllipse(mic)
-        p.setPen(QPen(QColor(18, 22, 40), 1.7, Qt.SolidLine, Qt.RoundCap))
-        p.setBrush(Qt.NoBrush)
-        mx, my = mic.center().x(), mic.center().y()
-        p.drawRoundedRect(QRectF(mx - 2.6, my - 7, 5.2, 9.5), 2.6, 2.6)
-        p.drawArc(QRectF(mx - 5.5, my - 4.5, 11, 10), 200 * 16, 140 * 16)
-        p.drawLine(QPointF(mx, my + 5.5), QPointF(mx, my + 8))
+        self._icone_mic(p, mic.center().x(), mic.center().y() + 0.5, 14.0,
+                        QColor(255, 255, 255) if self.mudo else QColor(18, 22, 40), self.mudo)
+        if self.mudo:
+            p.setPen(QColor(255, 120, 132))
+            p.setFont(fonte(8, QFont.DemiBold))
+            p.drawText(campo.adjusted(0, 0, -42, 0), Qt.AlignVCenter | Qt.AlignRight, "Mudo · clique para ligar")
+        self.alvos.append((mic.adjusted(-5, -5, 5, 5), self._alternar_mudo))
         self.alvos.append((campo, self.abrir_chat))
         y += 38 + 16
         # --- nivel 2: bloco principal (conversa + musica)
@@ -2616,6 +2664,29 @@ class Ilha(QWidget):
         return y + 28
 
     def _pagina_robo(self, p, area):
+        sec = getattr(self, "robo_sec", "robo")
+        # sub-abas: Robô | Aparência | Voz
+        x = area.left() + 14
+        for chave, nome in (("robo", "Robô"), ("aparencia", "Aparência"), ("voz", "Voz")):
+            w = QFontMetrics(fonte(8.5, QFont.DemiBold)).horizontalAdvance(nome) + 30
+            r = QRectF(x, area.top() + 8, w, 26)
+            on = chave == sec
+            p.setPen(Qt.NoPen if on else QPen(QColor(255, 255, 255, 30), 1))
+            p.setBrush(_ac(190) if on else QColor(255, 255, 255, 12))
+            p.drawRoundedRect(r, 13, 13)
+            p.setPen(QColor(16, 20, 12) if on else QColor(200, 206, 224))
+            p.setFont(fonte(8.5, QFont.DemiBold))
+            p.drawText(r, Qt.AlignCenter, nome)
+            self.alvos.append((r, lambda c=chave: setattr(self, "robo_sec", c)))
+            x += w + 8
+        sub = QRectF(area.left(), area.top() + 36, area.width(), area.height() - 36)
+        if sec == "aparencia":
+            return self._aj_aparencia(p, QRectF(sub.left() + 16, sub.top() + 8, sub.width() - 32, sub.height() - 12))
+        if sec == "voz":
+            return self._aj_voz(p, QRectF(sub.left() + 16, sub.top() + 8, sub.width() - 32, sub.height() - 12))
+        self._robo_mascote(p, sub)
+
+    def _robo_mascote(self, p, area):
         masc = _config().get("mascote") or {}
         t = time.time() - self.t0
         # vitrine
@@ -3276,14 +3347,15 @@ class Ilha(QWidget):
         p.restore()
 
     # ---- Ajustes: menu proprio por secoes (Geral / Assistente / Conexoes) ----
-    _AJ_MENU = [("GERAL", [("aparencia", "Aparência")]),
-                ("ASSISTENTE", [("voz", "Voz"), ("cerebro", "Cérebro (IA)"), ("funcoes", "Funções")]),
+    _AJ_MENU = [("ASSISTENTE", [("cerebro", "Cérebro (IA)"), ("funcoes", "Funções")]),
                 ("CONEXÕES", [("spotify", "Spotify"), ("agenda", "Agenda"), ("trello", "Trello"),
                               ("gmail", "Gmail"), ("celular", "Celular")]),
                 ("", [("sobre", "Sobre")])]
 
     def _pagina_ajustes(self, p, area):
-        sec = getattr(self, "aj_secao", "aparencia")
+        sec = getattr(self, "aj_secao", "cerebro")
+        if sec in ("aparencia", "voz"):      # essas duas agora ficam na aba Robo
+            sec = self.aj_secao = "cerebro"
         mw = 132
         menu = QRectF(area.left(), area.top() + 2, mw, area.height() - 4)
         p.setPen(QPen(QColor(255, 255, 255, 16), 1))
@@ -3315,7 +3387,7 @@ class Ilha(QWidget):
         titulos = {n: t for _, it in self._AJ_MENU for n, t in it}
         p.drawText(QRectF(c.left() + 2, c.top() + 2, c.width(), 22), Qt.AlignVCenter | Qt.AlignLeft, titulos.get(sec, ""))
         c = QRectF(c.left(), c.top() + 30, c.width(), c.height() - 30)
-        getattr(self, "_aj_" + sec, self._aj_aparencia)(p, c)
+        getattr(self, "_aj_" + sec, self._aj_cerebro)(p, c)
 
     def _aj_texto(self, p, c, y, txt, h=None, cor=QColor(170, 178, 200), tam=8.5):
         p.setPen(cor)
@@ -3413,7 +3485,7 @@ class Ilha(QWidget):
         y += 32
         p.setPen(QColor(130, 138, 160))
         p.setFont(fonte(7.5))
-        p.drawText(QRectF(area.left() + 2, y + 4, 260, 16), Qt.AlignVCenter | Qt.AlignLeft, "Robô e cores: aba Robô, no menu")
+        p.drawText(QRectF(area.left() + 2, y + 4, 260, 16), Qt.AlignVCenter | Qt.AlignLeft, "Cor e acessórios do robô: aba Robô › Robô")
 
     def _aj_voz(self, p, c):
         try:
@@ -4144,6 +4216,7 @@ def _hotkey(ponte: Ponte) -> None:
         u.RegisterHotKey(None, 2, 0x0002 | 0x0001 | 0x4000, ord("Y"))   # Ctrl+Alt+Y: permitir (Claude Code)
         u.RegisterHotKey(None, 3, 0x0002 | 0x0001 | 0x4000, ord("N"))   # Ctrl+Alt+N: negar (Claude Code)
         u.RegisterHotKey(None, 4, 0x0002 | 0x0001 | 0x4000, ord("C"))   # Ctrl+Alt+C: abrir o chat
+        u.RegisterHotKey(None, 5, 0x0002 | 0x0001 | 0x4000, ord("M"))   # Ctrl+Alt+M: mutar / desmutar o Jarvis
         msg = wintypes.MSG()
         while u.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
             if msg.message == 0x0312:
@@ -4151,6 +4224,8 @@ def _hotkey(ponte: Ponte) -> None:
                     ponte.dados.emit({"alternar": True})
                 elif msg.wParam == 4:
                     ponte.abrir.emit()
+                elif msg.wParam == 5:
+                    _jv().alternar_mudo()
                 elif CC is not None:
                     ok = CC.responder("allow" if msg.wParam == 2 else "deny")
                     print("atalho de teclado:", "permitir" if msg.wParam == 2 else "negar", "->", ok, flush=True)
@@ -4303,7 +4378,9 @@ class ChatJanela(QWidget):
 
     def _estado(self, estado, texto=""):
         nomes = {"ocioso": "Pronto", "ouvindo": "Ouvindo...", "pensando": "Pensando...", "falando": "Falando..."}
-        if estado in nomes:
+        if estado == "mudo":
+            self.status.setText("Microfone mudo" if texto == "1" else "Pronto")
+        elif estado in nomes:
             self.status.setText(nomes[estado])
 
     def _enviar(self):
@@ -4415,6 +4492,11 @@ def iniciar(funcao_jarvis) -> None:
     abrir_chat.triggered.connect(ponte.abrir.emit)
     menu.addAction(abrir_chat)
     bandeja.activated.connect(lambda motivo: ponte.abrir.emit() if motivo == QSystemTrayIcon.DoubleClick else None)
+    acao_mudo = QAction("Mutar o Jarvis  (Ctrl+Alt+M)")
+    acao_mudo.setCheckable(True)
+    acao_mudo.triggered.connect(lambda _c=False: jv.alternar_mudo())
+    ponte.estado.connect(lambda e, t="": acao_mudo.setChecked(t == "1") if e == "mudo" else None)
+    menu.addAction(acao_mudo)
     rein = QAction("Reiniciar Jarvis")
     rein.triggered.connect(lambda: _relancar() if os.environ.get("JARVIS_VBS") else ilha.empurrar_aviso(
         {"app": "Jarvis", "titulo": "Reiniciar", "texto": "Abra pelo atalho Jarvis para poder reiniciar por aqui.",
@@ -4426,7 +4508,7 @@ def iniciar(funcao_jarvis) -> None:
     bandeja.setContextMenu(menu)
 
     # atualizacao automatica: quando os arquivos do Jarvis mudam na pasta, ele se reinicia sozinho
-    arquivos = [os.path.join(PASTA, n) for n in ("jarvis_voz.py", "jarvis_ilha.py", "jarvis_claude.py", "jarvis_hook.py", "jarvis_habitos.py")]
+    arquivos = [os.path.join(PASTA, n) for n in ("jarvis_voz.py", "jarvis_ilha.py", "jarvis_claude.py", "jarvis_hook.py", "jarvis_habitos.py", "jarvis_setup.py")]
 
     def _mtimes():
         return tuple(os.path.getmtime(a) if os.path.exists(a) else 0.0 for a in arquivos)
