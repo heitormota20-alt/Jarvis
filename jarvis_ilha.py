@@ -1174,7 +1174,7 @@ class Ilha(QWidget):
         bat = dev.get("bateria")
         texto = {"conectou": "Conectado", "desconectou": "Desconectado", "baixa": "Bateria baixa"}.get(ev, "")
         self.empurrar_aviso({"app": "Bluetooth", "titulo": dev.get("nome", "Dispositivo"), "texto": texto, "tipo": "bt",
-                             "evento": ev, "icone": dev.get("tipo", "bluetooth"), "bat": bat, "dur": 5.5 if ev != "desconectou" else 3.5})
+                             "evento": ev, "icone": dev.get("tipo", "bluetooth"), "bat": bat, "bat_txt": dev.get("bat_txt", ""), "dur": 5.5 if ev != "desconectou" else 3.5})
 
     def empurrar_aviso(self, av: dict) -> None:
         fm = QFontMetrics(fonte(9))
@@ -1250,6 +1250,11 @@ class Ilha(QWidget):
             return float(max(190, min(520, 112 + tw + 22))), float(COMPACTO_H)
         if self.minimo and not self._timers() and not self._foco_ativo() and self.estilo != "linha":
             return 104.0, float(MINI_H)
+        if not (self._timers() or self._foco_ativo()) and not self.mudo:
+            fm = QFontMetrics(fonte(8.5, QFont.DemiBold))
+            larg_bt = sum(28 + fm.horizontalAdvance(d.get("bat_txt") or f"{d['bateria']}%") for d in self._bt_chips())
+            if larg_bt:
+                return float(max(190, 124 + larg_bt)), float(COMPACTO_H)
         return (236.0 if (self._timers() or self._foco_ativo()) else 190.0), float(COMPACTO_H)
 
     def _ajustar(self, forcar=False) -> None:
@@ -1703,6 +1708,8 @@ class Ilha(QWidget):
                 self._chip_timer(p, r, cy)
             elif self.estado == "ocioso" and self._foco_ativo():
                 self._chip_foco(p, r, cy)
+            elif not letra and not self.mudo and self.estado == "ocioso" and self._bt_chips():
+                self._chips_bt(p, r, cy)
             elif not letra and not self.mudo:
                 self._ondas(p, r.right() - 46, cy, cor, t)
             if self.expandida or self.mudo:
@@ -1784,6 +1791,30 @@ class Ilha(QWidget):
         if self.estilo != "notch":
             p.setPen(QPen(QColor(255, 255, 255, 55), 1))
             p.drawLine(QPointF(r.left() + raio * 0.9, r.top() + 1.6), QPointF(r.right() - raio * 0.9, r.top() + 1.6))
+
+    def _bt_chips(self):
+        """Dispositivos Bluetooth conectados que informam bateria (mostrados na ilha fechada)."""
+        try:
+            lista = [d for d in (self.dados.get("bluetooth") or []) if d.get("conectado") and d.get("bateria") is not None]
+        except Exception:  # noqa: BLE001
+            return []
+        return sorted(lista, key=lambda d: (d.get("tipo") != "controle", d["nome"]))[:3]
+
+    def _chips_bt(self, p, r, cy):
+        itens = self._bt_chips()
+        fm = QFontMetrics(fonte(8.5, QFont.DemiBold))
+        x = r.right() - 16
+        for d in reversed(itens):
+            bat = d["bateria"]
+            txt = d.get("bat_txt") or f"{bat}%"
+            w = 14 + fm.horizontalAdvance(txt) + 14
+            x -= w
+            baixa = bat <= 20
+            cor = QColor(255, 180, 84) if baixa else QColor(236, 240, 250)
+            desenhar_icone_bt(p, d.get("tipo", "bluetooth"), x + 7, cy, 5.2, QColor(255, 180, 84) if baixa else QColor(190, 198, 218))
+            p.setPen(cor)
+            p.setFont(fonte(8.5, QFont.DemiBold))
+            p.drawText(QRectF(x + 16, r.top(), w - 14, COMPACTO_H), Qt.AlignVCenter | Qt.AlignLeft, txt)
 
     def _chip_timer(self, p, r, cy):
         tm = min(self._timers(), key=lambda x: x["fim"])
@@ -1896,7 +1927,7 @@ class Ilha(QWidget):
             desenhar_bateria(p, bx, cy - 6, 30, 12, bat / 100.0, QColor(255, 180, 84) if bat <= 20 else QColor(120, 224, 150))
             p.setPen(QColor(235, 239, 248))
             p.setFont(fonte(9, QFont.DemiBold))
-            p.drawText(QRectF(bx + 38, cy - 9, 40, 18), Qt.AlignLeft | Qt.AlignVCenter, f"{bat}%")
+            p.drawText(QRectF(bx + 38, cy - 9, 44, 18), Qt.AlignLeft | Qt.AlignVCenter, av.get("bat_txt") or f"{bat}%")
 
     def _aviso(self, p, r, av, cor, t, humor=None):
         if av["tipo"].startswith("claude"):
@@ -2904,7 +2935,7 @@ class Ilha(QWidget):
                                  QColor(255, 180, 84) if bat <= 20 else QColor(120, 224, 150))
                 p.setPen(QColor(235, 239, 248))
                 p.setFont(fonte(9.5, QFont.DemiBold))
-                p.drawText(QRectF(bx + 44, cartao.center().y() - 10, 60, 20), Qt.AlignLeft | Qt.AlignVCenter, f"{bat}%")
+                p.drawText(QRectF(bx + 44, cartao.center().y() - 10, 60, 20), Qt.AlignLeft | Qt.AlignVCenter, d.get("bat_txt") or f"{bat}%")
             else:
                 p.setPen(QColor(120, 128, 152))
                 p.setFont(fonte(8))

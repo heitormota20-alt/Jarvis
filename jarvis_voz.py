@@ -135,8 +135,62 @@ foreach ($d in $bt) {
   }
   $res += [pscustomobject]@{ id=$mac; nome=$d.FriendlyName; con=[bool]$con; bat=$bat }
 }
+# bateria pelo servico padrao do Bluetooth LE (0x180F), o mesmo que apps como o Battery Hub e o XBatteryStatus usam
+$pend = @($res | Where-Object { $_.con -and $null -eq $_.bat })
+if ($pend.Count -gt 0) {
+  try {
+    Add-Type -AssemblyName System.Runtime.WindowsRuntime
+    $asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+    function Aguarda($op, $tipo) { $t = $asTask.MakeGenericMethod($tipo).Invoke($null, @($op)); [void]$t.Wait(6000); if ($t.IsCompleted) { $t.Result } }
+    $null = [Windows.Devices.Bluetooth.BluetoothLEDevice,Windows.Devices.Bluetooth,ContentType=WindowsRuntime]
+    $null = [Windows.Devices.Bluetooth.GenericAttributeProfile.GattDeviceServicesResult,Windows.Devices.Bluetooth,ContentType=WindowsRuntime]
+    $null = [Windows.Devices.Bluetooth.GenericAttributeProfile.GattCharacteristicsResult,Windows.Devices.Bluetooth,ContentType=WindowsRuntime]
+    $null = [Windows.Devices.Bluetooth.GenericAttributeProfile.GattReadResult,Windows.Devices.Bluetooth,ContentType=WindowsRuntime]
+    $null = [Windows.Storage.Streams.DataReader,Windows.Storage.Streams,ContentType=WindowsRuntime]
+    foreach ($o in $pend) {
+      try {
+        $dev = Aguarda ([Windows.Devices.Bluetooth.BluetoothLEDevice]::FromBluetoothAddressAsync([Convert]::ToUInt64($o.id,16))) ([Windows.Devices.Bluetooth.BluetoothLEDevice])
+        if ($null -eq $dev) { continue }
+        $sv = Aguarda ($dev.GetGattServicesForUuidAsync([Guid]'0000180f-0000-1000-8000-00805f9b34fb')) ([Windows.Devices.Bluetooth.GenericAttributeProfile.GattDeviceServicesResult])
+        if ($null -eq $sv -or $sv.Services.Count -eq 0) { continue }
+        $ch = Aguarda ($sv.Services[0].GetCharacteristicsForUuidAsync([Guid]'00002a19-0000-1000-8000-00805f9b34fb')) ([Windows.Devices.Bluetooth.GenericAttributeProfile.GattCharacteristicsResult])
+        if ($null -eq $ch -or $ch.Characteristics.Count -eq 0) { continue }
+        $rd = Aguarda ($ch.Characteristics[0].ReadValueAsync()) ([Windows.Devices.Bluetooth.GenericAttributeProfile.GattReadResult])
+        if ($null -ne $rd -and $null -ne $rd.Value) { $o.bat = [int][Windows.Storage.Streams.DataReader]::FromBuffer($rd.Value).ReadByte() }
+        $dev.Dispose()
+      } catch { }
+    }
+  } catch { }
+}
 ConvertTo-Json -InputObject @($res) -Compress
 """
+
+
+def _bateria_xinput() -> list:
+    """Controles Xbox (XInput): so informam 4 niveis (vazia, baixa, media, cheia). Devolve [(percentual_aprox, rotulo)]."""
+    try:
+        import ctypes
+
+        class _BI(ctypes.Structure):
+            _fields_ = [("tipo", ctypes.c_ubyte), ("nivel", ctypes.c_ubyte)]
+
+        dll = None
+        for nome in ("xinput1_4", "xinput1_3", "xinput9_1_0"):
+            try:
+                dll = ctypes.WinDLL(nome)
+                break
+            except OSError:
+                continue
+        if dll is None:
+            return []
+        saida = []
+        for i in range(4):
+            bi = _BI()
+            if dll.XInputGetBatteryInformation(i, 0, ctypes.byref(bi)) == 0 and bi.tipo in (2, 3):   # 2 pilha, 3 bateria recarregavel
+                saida.append({0: (5, "Vazia"), 1: (20, "Baixa"), 2: (60, "Média"), 3: (100, "Cheia")}.get(bi.nivel, (None, "")))
+        return saida
+    except Exception:  # noqa: BLE001
+        return []
 
 
 def _bt_tipo(nome: str) -> str:
@@ -179,7 +233,13 @@ def bluetooth_estado():
             item["bateria"] = item["bateria"] if item["bateria"] is not None else ant["bateria"]
         por_id[item["id"]] = item
     _ERRO_BT[0] = ""
-    return list(por_id.values())
+    lista = list(por_id.values())
+    sem_bat = [d for d in lista if d["conectado"] and d["tipo"] == "controle" and d["bateria"] is None]
+    if sem_bat:   # controle Xbox: nivel aproximado pelo XInput
+        niveis = [n for n in _bateria_xinput() if n[0] is not None]
+        for d, (pct, rot) in zip(sem_bat, niveis):
+            d["bateria"], d["bat_txt"] = pct, rot
+    return lista
 
 
 def bateria_falada(filtro: str = "") -> str:
@@ -193,7 +253,13 @@ def bateria_falada(filtro: str = "") -> str:
             break
     if not lista:
         return "Nao encontrei nenhum dispositivo Bluetooth conectado desse tipo."
-    partes = [f"{d['nome']}: {d['bateria']} por cento" if d["bateria"] is not None else f"{d['nome']}: sem informacao de bateria" for d in lista[:5]]
+    def _fal(d):
+        if d["bateria"] is None:
+            return f"{d['nome']}: sem informacao de bateria"
+        if d.get("bat_txt"):
+            return f"{d['nome']}: bateria {d['bat_txt'].lower().replace('é', 'e')}"
+        return f"{d['nome']}: {d['bateria']} por cento"
+    partes = [_fal(d) for d in lista[:5]]
     return "Bateria. " + ". ".join(partes) + "."
 
 
@@ -207,7 +273,7 @@ def diagnostico_bluetooth() -> None:
     if not lista:
         print("Nenhum dispositivo Bluetooth pareado encontrado.")
     for d in lista:
-        bat = f"{d['bateria']}%" if d["bateria"] is not None else "bateria: sem informacao"
+        bat = (d.get("bat_txt") or f"{d['bateria']}%") if d["bateria"] is not None else "bateria: sem informacao"
         print(f"- {d['nome']}  [{d['tipo']}]  {'CONECTADO' if d['conectado'] else 'desconectado'}  {bat}")
 
 
