@@ -1763,22 +1763,22 @@ class Ilha(QWidget):
     def _icone_mic(p, cx, cy, s, cor, cortado=False):
         """Microfone (e, se cortado, com a barra de 'mudo')."""
         p.save()
-        p.setPen(QPen(cor, s * 0.2, Qt.SolidLine, Qt.RoundCap))
+        p.setPen(QPen(cor, s * 0.14, Qt.SolidLine, Qt.RoundCap))
         p.setBrush(Qt.NoBrush)
         p.drawRoundedRect(QRectF(cx - s * 0.2, cy - s * 0.55, s * 0.4, s * 0.7), s * 0.2, s * 0.2)
         p.drawArc(QRectF(cx - s * 0.42, cy - s * 0.34, s * 0.84, s * 0.78), 200 * 16, 140 * 16)
         p.drawLine(QPointF(cx, cy + s * 0.44), QPointF(cx, cy + s * 0.64))
         if cortado:
-            p.setPen(QPen(cor, s * 0.22, Qt.SolidLine, Qt.RoundCap))
-            p.drawLine(QPointF(cx - s * 0.52, cy - s * 0.56), QPointF(cx + s * 0.52, cy + s * 0.6))
+            p.setPen(QPen(cor, s * 0.15, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(QPointF(cx - s * 0.5, cy - s * 0.54), QPointF(cx + s * 0.5, cy + s * 0.58))
         p.restore()
 
     def _botao_mudo(self, p, cx, cy):
         r = QRectF(cx - 12, cy - 12, 24, 24)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, 96, 112, 235) if self.mudo else QColor(255, 255, 255, 26))
+        p.setBrush(QColor(255, 96, 112, 34) if self.mudo else Qt.NoBrush)
         p.drawEllipse(r)
-        self._icone_mic(p, cx, cy, 12.0, QColor(255, 255, 255) if self.mudo else QColor(205, 212, 230), self.mudo)
+        self._icone_mic(p, cx, cy, 11.0, QColor(255, 118, 132) if self.mudo else QColor(170, 178, 200, 200), self.mudo)
         self.alvo_mudo = r
 
     def _ondas(self, p, x, cy, cor, t):
@@ -2030,14 +2030,14 @@ class Ilha(QWidget):
         p.drawText(campo.adjusted(18, 0, -56, 0), Qt.AlignVCenter | Qt.AlignLeft, "Escreva ou fale com o Jarvis...")
         mic = QRectF(campo.right() - 33, campo.top() + 5, 28, 28)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, 96, 112) if self.mudo else acento)
+        p.setBrush(QColor(255, 96, 112, 40) if self.mudo else acento)
         p.drawEllipse(mic)
-        self._icone_mic(p, mic.center().x(), mic.center().y() + 0.5, 14.0,
-                        QColor(255, 255, 255) if self.mudo else QColor(18, 22, 40), self.mudo)
+        self._icone_mic(p, mic.center().x(), mic.center().y() + 0.5, 13.0,
+                        QColor(255, 118, 132) if self.mudo else QColor(18, 22, 40), self.mudo)
         if self.mudo:
-            p.setPen(QColor(255, 120, 132))
-            p.setFont(fonte(8, QFont.DemiBold))
-            p.drawText(campo.adjusted(0, 0, -42, 0), Qt.AlignVCenter | Qt.AlignRight, "Mudo · clique para ligar")
+            p.setPen(QColor(255, 118, 132, 200))
+            p.setFont(fonte(7.5))
+            p.drawText(campo.adjusted(0, 0, -42, 0), Qt.AlignVCenter | Qt.AlignRight, "mudo")
         self.alvos.append((mic.adjusted(-5, -5, 5, 5), self._alternar_mudo))
         self.alvos.append((campo, self.abrir_chat))
         y += 38 + 16
