@@ -4385,6 +4385,8 @@ VOZES = {
     "alex-ciborgue": ("Alex ciborgue", "kokoro", "pm_alex", 1.0, 0.92, "ciborgue"),
     "santa-grave": ("Santa grave", "kokoro", "pm_santa", 0.95, 0.93, "jarvis"),
     "mordomo-alex": ("Mordomo Alex", "kokoro", "pm_alex", 0.93, 0.9, "jarvis"),
+    "mordomo-brian": ("Mordomo Brian", "edge", "en-US-BrianMultilingualNeural", "-6%", "-8Hz", "leve"),
+    "mordomo-andrew": ("Mordomo Andrew", "edge", "en-US-AndrewMultilingualNeural", "-6%", "-8Hz", "leve"),
     "mordomo-antonio": ("Mordomo Antonio", "edge", "pt-BR-AntonioNeural", "-8%", "-22Hz", "jarvis"),
     "thalita": ("Thalita", "edge", "pt-BR-ThalitaMultilingualNeural", "+0%", "+0Hz", "nenhum"),
     "antonio": ("Antonio", "edge", "pt-BR-AntonioNeural", "-3%", "-10Hz", "nenhum"),
