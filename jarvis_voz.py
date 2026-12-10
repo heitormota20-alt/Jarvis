@@ -898,6 +898,22 @@ def _nome_app(primary_id: str) -> str:
 _ERRO_NOTIF = [""]
 
 
+_WPN_MT = [0.0]
+
+
+def notificacoes_mudaram() -> bool:
+    """False quando o banco de notificacoes do Windows nao mudou desde a ultima leitura (evita copiar o arquivo a toa)."""
+    try:
+        base = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "Windows", "Notifications", "wpndatabase.db")
+        mt = max(os.path.getmtime(base + suf) for suf in ("", "-wal") if os.path.exists(base + suf))
+    except (OSError, ValueError):
+        return True
+    if mt == _WPN_MT[0]:
+        return False
+    _WPN_MT[0] = mt
+    return True
+
+
 def _abrir_db_notificacoes():
     """Copia o banco de notificacoes do Windows (esta em uso) e abre a copia. Devolve (con, pasta) ou (None, erro)."""
     import shutil
@@ -3598,6 +3614,9 @@ class Ouvinte:
                     break
         sys.stdout.write("\r" + " " * 70 + "\r")  # apaga a barra
         sys.stdout.flush()
+        # fala longa sem estar acordado = conversa/reuniao ao redor: nao gasta CPU transcrevendo
+        if not ativo_ui and len(fala) > 110:
+            return np.zeros(0, dtype="float32")
         audio = np.concatenate(fala)
         return audio if audio.size > TAXA * 0.5 else np.zeros(0, dtype="float32")
 
@@ -4705,6 +4724,11 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    try:   # roda em prioridade abaixo do normal: o Jarvis nunca deve atrapalhar o resto do PC
+        import ctypes
+        ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x4000)
+    except Exception:  # noqa: BLE001
+        pass
     if "--ilha" in sys.argv:
         sys.modules["jarvis_voz"] = sys.modules["__main__"]  # a ilha precisa falar com ESTA copia, nao com outra
         try:   # primeira vez neste computador: tela de configuracao (nome, voz, cerebro)

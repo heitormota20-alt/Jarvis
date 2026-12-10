@@ -52,6 +52,7 @@ EXP_W, EXP_H = 820, 472
 SIDE_W = 150   # menu lateral do painel
 BARRA_H = 8    # folga no pe do painel
 MINI_H = 26    # altura do notch minimo (so os olhinhos)
+SUTIL_H = 30   # altura da ilha em repouso no visual sutil
 TOPO = 10      # distancia da pilula ate o topo da tela
 MARGEM = 24    # espaco em volta (sombra)
 CORES_APP = {"WhatsApp": "#25d366", "Chrome": "#4d8dff", "Spotify": "#1ed760", "Agenda": "#7c9cff",
@@ -947,6 +948,10 @@ class Ilha(QWidget):
         self.topo = 0 if self.estilo == "notch" else TOPO
         self.esc = max(0.7, min(1.6, float(cfg.get("escala", 1.0))))
         self.minimo = bool(cfg.get("notch_minimo", False))
+        self.sutil = bool(cfg.get("ilha_sutil", True))
+        self._modo_sutil = False
+        self._cache_sombra = (None, None)
+        self._t_lemb = 0.0
         self.letra_notch = bool(cfg.get("letra_no_notch", True))
         self.vidro_on = bool(cfg.get("vidro", True))
         self.humor, self.humor_ate = None, 0.0
@@ -1004,7 +1009,7 @@ class Ilha(QWidget):
         ponte.abrir.connect(self.abrir_chat)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._tick)
-        self.timer.start(16)
+        self.timer.start(22)
         self._ajustar(forcar=True)
 
     def showEvent(self, e):
@@ -1231,7 +1236,28 @@ class Ilha(QWidget):
             return None
         return av
 
+    def _largura_sutil(self) -> float:
+        """Largura da ilha em repouso (visual sutil): mascote + ponto de status + relogio, ou o chip que estiver ativo."""
+        fm = QFontMetrics(fonte(9.5, QFont.DemiBold))
+        if self.mudo:
+            return 112.0
+        tm = self._timers()
+        if tm:
+            falta = max(0, min(x["fim"] for x in tm) - time.time())
+            h, resto = divmod(int(falta), 3600)
+            m, s_ = divmod(resto, 60)
+            return float(max(124, 85 + fm.horizontalAdvance(f"{h}:{m:02d}:{s_:02d}" if h else f"{m:02d}:{s_:02d}")))
+        f = self._foco_ativo()
+        if f:
+            return float(max(124, 85 + fm.horizontalAdvance("00:00")))
+        chips = self._bt_chips()
+        if chips:
+            fm2 = QFontMetrics(fonte(8.5, QFont.DemiBold))
+            return float(max(124, 58 + sum(28 + fm2.horizontalAdvance(d.get("bat_txt") or f"{d['bateria']}%") for d in chips)))
+        return 124.0
+
     def _alvo(self):
+        self._modo_sutil = False
         if self.expandida:
             return float(EXP_W), float(EXP_H)
         av = self._aviso_ativo()
@@ -1250,6 +1276,9 @@ class Ilha(QWidget):
             return float(max(190, min(520, 112 + tw + 22))), float(COMPACTO_H)
         if self.minimo and not self._timers() and not self._foco_ativo() and self.estilo != "linha":
             return 104.0, float(MINI_H)
+        if self.sutil and self.estilo == "notch":
+            self._modo_sutil = True
+            return self._largura_sutil(), float(SUTIL_H)
         if not (self._timers() or self._foco_ativo()) and not self.mudo:
             fm = QFontMetrics(fonte(8.5, QFont.DemiBold))
             larg_bt = sum(28 + fm.horizontalAdvance(d.get("bat_txt") or f"{d['bateria']}%") for d in self._bt_chips())
@@ -1304,17 +1333,29 @@ class Ilha(QWidget):
                 c.hide()
         self.letra_notch = bool(_config().get("letra_no_notch", True))   # vale tambem quando mudado por voz
         self._ajustar()
-        self._lembretes()
-        self._lembretes_trello()
+        agora = time.time()
+        if agora - self._t_lemb > 5.0:
+            self._t_lemb = agora
+            self._lembretes()
+            self._lembretes_trello()
         self._capturar_fundo()
         self.update()
+        # taxa de quadros adaptativa: fluida so quando ha movimento; em repouso economiza CPU
+        aw, ah = self._alvo()
+        movendo = (self.expandida or abs(self.larg - aw) > 0.4 or abs(self.alt - ah) > 0.4 or self.aviso or self.avisos
+                   or self.estado != "ocioso" or agora < self.check_ate or agora < getattr(self, "humor_ate", 0.0) + 0.5)
+        ms = 22 if movendo else 100
+        if self.timer.interval() != ms:
+            self.timer.setInterval(ms)
 
     # ------------------------------------------------------------ vidro e agenda
     def _capturar_fundo(self) -> None:
         if self.fundo_teste is not None:
             self.fundo = self.fundo_teste
             return
-        if not self.captura_ok or not self.vidro_on or time.time() - self.ultima_captura < 0.4:
+        if not self.captura_ok or not self.vidro_on or time.time() - self.ultima_captura < 1.0:
+            return
+        if not (self.expandida or self.alt > COMPACTO_H + 6):   # o fundo desfocado so aparece no painel/avisos
             return
         self.ultima_captura = time.time()
         tela = QGuiApplication.primaryScreen()
@@ -1630,12 +1671,17 @@ class Ilha(QWidget):
         av = None if self.expandida else self._aviso_ativo()
         if av:
             raio = min(raio, 28.0)
-        self._sombra(p, r, raio)
+        sutil = self._modo_sutil and not av and not self.expandida and self.estado == "ocioso" and not letra
+        if not sutil:
+            self._sombra(p, r, raio)
         caminho = self._forma(r, raio)
         R = caminho.boundingRect()
         p.save()
         p.setClipPath(caminho)
-        self._vidro(p, R)
+        if sutil:
+            p.fillRect(R, QColor(9, 9, 12, 252))
+        else:
+            self._vidro(p, R)
         if letra:
             p.fillRect(R, com_alfa(self.cor_capa, 0.42))
         if av and av.get("tipo") == "claude_perm":
@@ -1646,9 +1692,18 @@ class Ilha(QWidget):
         p.save()
         if self.estilo == "notch":
             p.setClipRect(QRectF(r.left() - 30, r.top() + 1.0, r.width() + 60, r.height() + 40))
-        self._borda(p, caminho, r, raio)
+        if sutil:
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(QColor(255, 255, 255, 20), 1.0))
+            p.drawPath(caminho)
+        else:
+            self._borda(p, caminho, r, raio)
         p.restore()
 
+        if sutil:
+            self._desenhar_sutil(p, r, cor, t, humor)
+            p.end()
+            return
         if self.estilo == "linha" and r.height() < 12:
             p.setPen(Qt.NoPen)
             p.setBrush(com_alfa(cor, 0.9))
@@ -1719,6 +1774,35 @@ class Ilha(QWidget):
             self._painel(p, r, t)
         p.end()
 
+    def _desenhar_sutil(self, p, r, cor, t, humor) -> None:
+        cy = r.top() + SUTIL_H / 2 - 0.5
+        desenhar_mascote(p, r.left() + 21, cy + 0.5, 21, self.estado, t, cor,
+                         self._olhar(MARGEM + 21, MARGEM + SUTIL_H / 2), humor)
+        if self.mudo:
+            self._icone_mic(p, r.left() + 50, cy, 10.0, QColor(235, 238, 247, 230), True)
+            p.setPen(QColor(200, 205, 222, 220))
+            p.setFont(fonte(8.5, QFont.DemiBold))
+            p.drawText(QRectF(r.left() + 60, r.top(), 46, r.height()), Qt.AlignVCenter | Qt.AlignLeft, "Mudo")
+            return
+        if self._timers():
+            self._chip_timer(p, r, cy)
+            return
+        if self._foco_ativo():
+            self._chip_foco(p, r, cy)
+            return
+        if self._bt_chips():
+            self._chips_bt(p, r, cy)
+            return
+        verde = QColor(61, 220, 151)
+        p.setPen(Qt.NoPen)
+        p.setBrush(com_alfa(verde, 0.20))
+        p.drawEllipse(QPointF(r.left() + 52, cy), 5.2, 5.2)
+        p.setBrush(verde)
+        p.drawEllipse(QPointF(r.left() + 52, cy), 2.6, 2.6)
+        p.setPen(QColor(222, 226, 238, 215))
+        p.setFont(fonte(9.5, QFont.DemiBold))
+        p.drawText(QRectF(r.left() + 64, r.top(), 56, r.height()), Qt.AlignVCenter | Qt.AlignLeft, time.strftime("%H:%M"))
+
     def _forma(self, r, raio):
         c = QPainterPath()
         if self.estilo == "notch":
@@ -1749,6 +1833,10 @@ class Ilha(QWidget):
 
     def _sombra(self, p, r, raio):
         w, h = int(r.width() + 2 * MARGEM), int(r.height() + 2 * MARGEM)
+        chave = (w, h, int(raio))
+        if self._cache_sombra[0] == chave and self._cache_sombra[1] is not None:
+            p.drawImage(QRectF(0, 0, w, h), self._cache_sombra[1])
+            return
         peq = QImage(max(1, w // 4), max(1, h // 4), QImage.Format_ARGB32_Premultiplied)
         peq.fill(Qt.transparent)
         q = QPainter(peq)
@@ -1757,7 +1845,9 @@ class Ilha(QWidget):
         q.setBrush(QColor(0, 0, 0, 150))
         q.drawRoundedRect(QRectF(MARGEM / 4, (MARGEM + 7) / 4, r.width() / 4, r.height() / 4), raio / 4, raio / 4)
         q.end()
-        p.drawImage(QRectF(0, 0, w, h), peq.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation))
+        grande = peq.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        self._cache_sombra = (chave, grande)
+        p.drawImage(QRectF(0, 0, w, h), grande)
 
     def _vidro(self, p, R):
         if self.vidro_on and self.fundo is not None and (self.captura_ok or self.fundo_teste is not None):
@@ -1814,7 +1904,7 @@ class Ilha(QWidget):
             desenhar_icone_bt(p, d.get("tipo", "bluetooth"), x + 7, cy, 5.2, QColor(255, 180, 84) if baixa else QColor(190, 198, 218))
             p.setPen(cor)
             p.setFont(fonte(8.5, QFont.DemiBold))
-            p.drawText(QRectF(x + 16, r.top(), w - 14, COMPACTO_H), Qt.AlignVCenter | Qt.AlignLeft, txt)
+            p.drawText(QRectF(x + 16, r.top(), w - 14, r.height()), Qt.AlignVCenter | Qt.AlignLeft, txt)
 
     def _chip_timer(self, p, r, cy):
         tm = min(self._timers(), key=lambda x: x["fim"])
@@ -1834,7 +1924,7 @@ class Ilha(QWidget):
         p.drawArc(anel, 90 * 16, int(-360 * 16 * frac))
         p.setPen(cor)
         p.setFont(fonte(9.5, QFont.DemiBold))
-        p.drawText(QRectF(cx + 14, r.top(), 80, COMPACTO_H), Qt.AlignVCenter | Qt.AlignLeft, txt)
+        p.drawText(QRectF(cx + 14, r.top(), 80, r.height()), Qt.AlignVCenter | Qt.AlignLeft, txt)
 
     def _chip_foco(self, p, r, cy):
         f = self._foco_ativo()
@@ -1852,7 +1942,7 @@ class Ilha(QWidget):
         p.drawArc(anel, 90 * 16, int(-360 * 16 * frac))
         p.setPen(cor)
         p.setFont(fonte(9.5, QFont.DemiBold))
-        p.drawText(QRectF(cx + 14, r.top(), 80, COMPACTO_H), Qt.AlignVCenter | Qt.AlignLeft, txt)
+        p.drawText(QRectF(cx + 14, r.top(), 80, r.height()), Qt.AlignVCenter | Qt.AlignLeft, txt)
 
     def _alternar_mudo(self):
         try:
@@ -4459,7 +4549,7 @@ def _laco_dados(ponte: Ponte) -> None:
     while True:
         agora = time.time()
         if agora >= prox["musica"]:
-            prox["musica"] = agora + 6
+            prox["musica"] = agora + 8
             try:
                 m, capa_url = _buscar_musica()
                 ponte.dados.emit({"musica": m})
@@ -4501,7 +4591,7 @@ def _laco_dados(ponte: Ponte) -> None:
             except Exception:  # noqa: BLE001
                 prox["agenda"] = agora + 60
         if agora >= prox.get("notas", 0):
-            prox["notas"] = agora + 5
+            prox["notas"] = agora + 20
             try:
                 ponte.dados.emit({"notas": jv.ultimas_notas(5)})
             except Exception:  # noqa: BLE001
@@ -4509,7 +4599,7 @@ def _laco_dados(ponte: Ponte) -> None:
         if usar_notifs and agora >= prox["notif"]:
             prox["notif"] = agora + 3
             try:
-                r = jv.ler_notificacoes(ultimo_id)
+                r = jv.ler_notificacoes(ultimo_id) if jv.notificacoes_mudaram() else (ultimo_id, [])
                 if r is None and not avisou_erro:
                     avisou_erro = True
                     print("Notificacoes: leitura falhou:", getattr(jv, "_ERRO_NOTIF", [""])[0])
@@ -4522,7 +4612,7 @@ def _laco_dados(ponte: Ponte) -> None:
             except Exception:  # noqa: BLE001
                 pass
         if usar_bt and time.time() >= prox["bt"]:
-            prox["bt"] = time.time() + 15
+            prox["bt"] = time.time() + 30
             try:
                 lista = jv.bluetooth_estado()
                 if lista is None:
