@@ -49,7 +49,8 @@ def main() -> None:
                 and i["name"] != "jarvis_atualizar.py"]
         baixados = {}
         for i in alvo:
-            dados = _get(i["download_url"], tempo=30)
+            # endereco fixo no commit (imutavel): evita pegar copia velha do cache do GitHub
+            dados = _get(f"https://raw.githubusercontent.com/{REPO}/{novo}/{i['name']}", tempo=30)
             compile(dados, i["name"], "exec")          # so troca se o arquivo novo esta integro
             baixados[i["name"]] = dados
     except Exception as e:  # noqa: BLE001
