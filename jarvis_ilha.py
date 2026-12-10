@@ -1182,13 +1182,13 @@ class Ilha(QWidget):
                              "evento": ev, "icone": dev.get("tipo", "bluetooth"), "bat": bat, "bat_txt": dev.get("bat_txt", ""), "dur": 5.5 if ev != "desconectou" else 3.5})
 
     def empurrar_aviso(self, av: dict) -> None:
-        fm = QFontMetrics(fonte(9))
-        larg = 470.0 if av["tipo"] == "resposta" else 420.0
-        larg_txt = larg - 58 - 56
+        fm = QFontMetrics(fonte(8.5))
+        larg = 440.0 if av["tipo"] == "resposta" else 372.0
+        larg_txt = larg - 50 - 20
         alt_txt = fm.boundingRect(0, 0, int(larg_txt), 2000, Qt.TextWordWrap, av.get("texto", "") or " ").height()
-        linhas = max(1, min(3, math.ceil(alt_txt / fm.lineSpacing())))
+        linhas = max(1, min(3 if av["tipo"] == "resposta" else 2, math.ceil(alt_txt / fm.lineSpacing())))
         av["w"] = larg
-        av["h"] = float(max(58, 16 + 18 + 4 + linhas * fm.lineSpacing() + 14))
+        av["h"] = float(max(44, 10 + 16 + linhas * fm.lineSpacing() + 10))
         av["linhas"] = linhas
         self.avisos.append(av)
 
@@ -1701,7 +1701,7 @@ class Ilha(QWidget):
         R = caminho.boundingRect()
         p.save()
         p.setClipPath(caminho)
-        if sutil:
+        if sutil or av:
             p.fillRect(R, QColor(9, 9, 12, 252))
         else:
             self._vidro(p, R)
@@ -1715,7 +1715,7 @@ class Ilha(QWidget):
         p.save()
         if self.estilo == "notch":
             p.setClipRect(QRectF(r.left() - 30, r.top() + 1.0, r.width() + 60, r.height() + 40))
-        if sutil:
+        if sutil or av:
             p.setBrush(Qt.NoBrush)
             p.setPen(QPen(QColor(255, 255, 255, 20), 1.0))
             p.drawPath(caminho)
@@ -2096,28 +2096,30 @@ class Ilha(QWidget):
         if av["tipo"] == "bt":
             return self._aviso_bt(p, r, av)
         base = QColor(CORES_APP.get(av["app"], _acento_base().name()))
-        topo = r.top() + 14
-        logo_app(p, "?" if av["tipo"] == "resposta" else av["app"], r.left() + 31, topo + 15, 30, base)
-        larg_txt = r.width() - 58 - 56
+        logo_app(p, "?" if av["tipo"] == "resposta" else av["app"], r.left() + 27, r.top() + r.height() / 2, 24, base)
+        x0 = r.left() + 50
+        larg_txt = r.width() - 50 - 20
+        app = "" if av["tipo"] == "resposta" else str(av.get("app", ""))
+        p.setFont(fonte(8))
+        fm_app = QFontMetrics(p.font())
+        w_app = fm_app.horizontalAdvance(app) + 4 if app else 0
+        p.setPen(QColor(138, 146, 168))
+        if app:
+            p.drawText(QRectF(r.right() - 16 - w_app, r.top() + 8, w_app, 16), Qt.AlignRight | Qt.AlignVCenter, app)
         p.setPen(QColor(245, 247, 252))
-        p.setFont(fonte(10, QFont.DemiBold))
-        p.drawText(QRectF(r.left() + 58, topo - 3, larg_txt, 18), Qt.AlignLeft | Qt.AlignVCenter,
-                   QFontMetrics(p.font()).elidedText(av["titulo"], Qt.ElideRight, int(larg_txt)))
-        p.setPen(QColor(205, 211, 226))
-        p.setFont(fonte(9))
+        p.setFont(fonte(9.5, QFont.DemiBold))
+        w_tit = larg_txt - w_app - 8
+        p.drawText(QRectF(x0, r.top() + 8, w_tit, 16), Qt.AlignLeft | Qt.AlignVCenter,
+                   QFontMetrics(p.font()).elidedText(av["titulo"], Qt.ElideRight, int(w_tit)))
+        p.setPen(QColor(178, 186, 206))
+        p.setFont(fonte(8.5))
         fm = QFontMetrics(p.font())
-        area = QRectF(r.left() + 58, topo + 16, larg_txt, fm.lineSpacing() * av["linhas"] + 2)
+        area = QRectF(x0, r.top() + 25, larg_txt, fm.lineSpacing() * av["linhas"] + 2)
         texto = av.get("texto", "")
         alt_real = fm.boundingRect(0, 0, int(larg_txt), 2000, Qt.TextWordWrap, texto).height()
         if alt_real > area.height() + 2:
             texto = texto[: max(10, int(len(texto) * area.height() / alt_real) - 3)].rstrip() + "..."
         p.drawText(area, Qt.AlignLeft | Qt.TextWordWrap, texto)
-        rodape = av["app"] if av["tipo"] == "notif" else (f"Fonte: {av['origem']}" if av.get("origem") else "")
-        if rodape:
-            p.setPen(QColor(150, 158, 178))
-            p.setFont(fonte(8))
-            p.drawText(QRectF(r.left() + 58, r.bottom() - 18, larg_txt, 12), Qt.AlignLeft, rodape)
-        desenhar_mascote(p, r.right() - 28, r.top() + r.height() / 2, 28, self.estado, t, cor, (0.0, 0.0), humor)
 
     # --- Claude Code: cartoes de trabalho, permissao e fim
     def _botao(self, p, rect, texto, forte, fn):
