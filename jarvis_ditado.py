@@ -282,6 +282,17 @@ def _processar(audio, polir: bool) -> None:
         jv._ui("ocioso", "", _dit=True)
 
 
+_ligado_cache = [0.0, True]
+
+
+def _ligado() -> bool:
+    """Liga/desliga pelo painel (Ajustes > Personalidade) sem precisar reiniciar."""
+    if time.time() - _ligado_cache[0] > 1.5:
+        _ligado_cache[0] = time.time()
+        _ligado_cache[1] = _jv._config().get("ditado", True) is not False
+    return _ligado_cache[1]
+
+
 def _laco(teclas: list) -> None:
     jv = _jv
     gravador = _Gravador()
@@ -294,7 +305,7 @@ def _laco(teclas: list) -> None:
         except Exception:  # noqa: BLE001
             continue
         if apertado and not ativo:
-            if jv.MUDO[0] or jv.DITANDO[0] or _ocupado.locked():
+            if jv.MUDO[0] or jv.DITANDO[0] or _ocupado.locked() or not _ligado():
                 continue
             ativo, inicio = True, time.time()
             jv.DITANDO[0] = True

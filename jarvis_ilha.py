@@ -1563,6 +1563,22 @@ class Ilha(QWidget):
         self.letra_notch = bool(v)
         _salvar_config("letra_no_notch", bool(v))
 
+    def _set_sutil(self, v):
+        self.sutil = bool(v)
+        _salvar_config("ilha_sutil", bool(v))
+
+    def _set_sarcasmo(self, v):
+        try:
+            _jv().definir_sarcasmo(v)
+        except Exception:  # noqa: BLE001
+            _salvar_config("sarcasmo", v)
+
+    def _set_ditado(self, v):
+        _salvar_config("ditado", bool(v))
+
+    def _set_atualizar(self, v):
+        _salvar_config("atualizar_sozinho", bool(v))
+
     def _set_vidro(self, v):
         self.vidro_on = bool(v)
         _salvar_config("vidro", bool(v))
@@ -3718,7 +3734,7 @@ class Ilha(QWidget):
         p.restore()
 
     # ---- Ajustes: menu proprio por secoes (Geral / Assistente / Conexoes) ----
-    _AJ_MENU = [("ASSISTENTE", [("cerebro", "Cérebro (IA)"), ("funcoes", "Funções")]),
+    _AJ_MENU = [("ASSISTENTE", [("cerebro", "Cérebro (IA)"), ("personalidade", "Personalidade"), ("funcoes", "Funções")]),
                 ("CONEXÕES", [("spotify", "Spotify"), ("agenda", "Agenda"), ("trello", "Trello"),
                               ("gmail", "Gmail"), ("celular", "Celular")]),
                 ("", [("sobre", "Sobre")])]
@@ -3814,6 +3830,7 @@ class Ilha(QWidget):
             ("Formato", [("Notch", "notch"), ("Ilha", "ilha"), ("Linha", "linha")], self._set_estilo, lambda v: self.estilo == v),
             ("Mascote", [("Robô", "robo"), ("Orbe", "orbe")], self._set_mascote, lambda v: masc == v),
             ("Em repouso", [("Normal", False), ("Mínimo", True)], self._set_minimo, lambda v: self.minimo == v),
+            ("Estilo do notch", [("Sutil", True), ("Clássico", False)], self._set_sutil, lambda v: self.sutil == v),
             ("Letra no notch", [("Ligada", True), ("Desligada", False)], self._set_letra, lambda v: self.letra_notch == v),
             ("Vidro", [("Ligado", True), ("Desligado", False)], self._set_vidro, lambda v: self.vidro_on == v),
         ]
@@ -3936,6 +3953,48 @@ class Ilha(QWidget):
             if _jv().cerebro_atual() == prov:
                 self.cb_sel = ""
         threading.Thread(target=_fazer, daemon=True).start()
+
+    def _aj_personalidade(self, p, c):
+        jv = _jv()
+        cfg = _config()
+        nivel = str(cfg.get("sarcasmo", "leve")).lower()
+        ditado = cfg.get("ditado", True) is not False
+        atualizar = cfg.get("atualizar_sozinho", True) is not False
+        linhas = [
+            ("Sarcasmo", [("Nenhum", "nenhum"), ("Leve", "leve"), ("Médio", "medio")], self._set_sarcasmo, lambda v: nivel == v),
+            ("Ditado", [("Ligado", True), ("Desligado", False)], self._set_ditado, lambda v: ditado == v),
+            ("Atualizar sozinho", [("Ligado", True), ("Desligado", False)], self._set_atualizar, lambda v: atualizar == v),
+        ]
+        fm = QFontMetrics(fonte(8.5, QFont.DemiBold))
+        y = c.top() + 4
+        for rotulo, opcoes, fn, ativa in linhas:
+            p.setPen(QColor(200, 206, 224))
+            p.setFont(fonte(8.5, QFont.DemiBold))
+            p.drawText(QRectF(c.left() + 2, y, 120, 24), Qt.AlignVCenter | Qt.AlignLeft, rotulo)
+            x = c.left() + 126
+            for nome, v in opcoes:
+                w = fm.horizontalAdvance(nome) + 22
+                rect = QRectF(x, y + 1, w, 22)
+                on = ativa(v)
+                p.setPen(QPen(_ac2(170) if on else QColor(255, 255, 255, 28), 1))
+                p.setBrush(_ac(120) if on else QColor(255, 255, 255, 12))
+                p.drawRoundedRect(rect, 11, 11)
+                p.setPen(QColor(255, 255, 255) if on else QColor(175, 182, 202))
+                p.drawText(rect, Qt.AlignCenter, nome)
+                self.alvos.append((rect, lambda f=fn, v=v: f(v)))
+                x += w + 5
+            y += 30
+        y += 4
+        textos = [
+            "Sarcasmo: o humor seco de mordomo britânico nas respostas. Vale na próxima fala.",
+            "Ditado: segure Ctrl+Windows, fale e solte; o texto é digitado onde estiver o cursor. Shift junto = polir o texto.",
+            "Atualizar sozinho: ao abrir, o Jarvis traz a versão mais nova do GitHub (vale na próxima abertura).",
+        ]
+        for t in textos:
+            y = self._aj_texto(p, c, y, t, h=34, tam=8)
+        disp = getattr(jv, "DISPOSITIVO", ["cpu"])[0]
+        self._aj_texto(p, c, y + 4, "Voz (Whisper): " + ("placa NVIDIA (GPU)" if disp == "cuda" else "processador (CPU)"), h=18,
+                       cor=QColor(61, 220, 151) if disp == "cuda" else QColor(170, 178, 200))
 
     def _aj_cerebro(self, p, c):
         jv = _jv()

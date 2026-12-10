@@ -331,6 +331,17 @@ _ESTILOS_HUMOR = {
 }
 
 
+def definir_sarcasmo(nivel: str) -> None:
+    """Muda o nivel de humor na hora (nenhum, leve, medio) e guarda no config."""
+    global SISTEMA
+    nivel = nivel if nivel in _ESTILOS_HUMOR else "leve"
+    cfg = _config()
+    cfg["sarcasmo"] = nivel
+    _salvar_config(cfg)
+    SISTEMA = _montar_sistema(NOME)
+    _HIST[0]["content"] = SISTEMA
+
+
 def _montar_sistema(nome: str) -> str:
     try:
         nivel = str(_config().get("sarcasmo", "leve")).lower()
