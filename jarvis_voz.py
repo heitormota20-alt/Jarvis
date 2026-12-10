@@ -439,6 +439,19 @@ def abrir_memoria():
         return None
 
 
+_RE_SEM_NOTAS = re.compile(
+    r"^\s*(?:por favor\s*)?(toca|tocar|toque|coloca|colocar|bota|botar|poe|reproduz\w*|abre|abrir|abra|fecha|fechar|"
+    r"pausa|pausar|pare|para|continua|volta|proxima|anterior|pula|aumenta|diminui|abaixa|sobe|muda|mutar|silencia|"
+    r"liga|desliga|pesquisa|pesquise|procura|busca|manda|envia|cria|crie|adiciona|anota|marca|inicia|iniciar|"
+    r"que horas|quanto|volume|proxim)\b")
+
+
+def _precisa_notas(fala: str) -> bool:
+    """Notas do Obsidian so ajudam em perguntas; em ordens (tocar, abrir...) so deixam o prompt maior e a resposta lenta."""
+    t = _sem_acento(fala).strip().lower()
+    return not _RE_SEM_NOTAS.match(t)
+
+
 def buscar_notas(memoria, pergunta: str) -> str:
     """Devolve um bloco de texto com os trechos de notas mais proximos da pergunta."""
     if memoria is None:
@@ -466,7 +479,7 @@ def buscar_notas(memoria, pergunta: str) -> str:
             continue
         origem = os.path.basename(getattr(r, "source", "") or "nota")
         partes.append(f"[{origem}]\n{texto[:MAX_CHARS_TRECHO]}")
-    return "\n\n".join(partes)
+    return "\n\n".join(partes)[:1500]
 
 
 # ------------------------------------------------------------------ acoes
@@ -569,24 +582,33 @@ def conectar_spotify() -> None:
     print("Conectado ao Spotify como:", sp.current_user().get("display_name"))
 
 
+_SP = {"cli": None, "dev": None, "fav": None}     # cliente, dispositivo e playlist de favoritas guardados
+
+
 def _spotify_cliente():
     import spotipy
 
+    if _SP["cli"] is not None:
+        return _SP["cli"]
     auth = _spotify_auth()
     if auth is None or not auth.get_cached_token():
         return None
-    return spotipy.Spotify(auth_manager=auth, requests_timeout=10)
+    _SP["cli"] = spotipy.Spotify(auth_manager=auth, requests_timeout=10)   # o token se renova sozinho
+    return _SP["cli"]
 
 
 def _dispositivo_spotify(sp):
     """Acha (ou abre) o Spotify DESTE computador. Nunca usa o celular."""
+    if _SP["dev"]:
+        return _SP["dev"]
     aberto = False
     for _ in range(14):
         devs = sp.devices().get("devices", [])
         pcs = [d for d in devs if d.get("type") == "Computer"]
         if pcs:
             ativos = [d for d in pcs if d.get("is_active")]
-            return (ativos or pcs)[0]["id"]
+            _SP["dev"] = (ativos or pcs)[0]["id"]
+            return _SP["dev"]
         if not aberto:
             executar_acao({"tipo": "abrir_app", "alvo": "Spotify"})
             aberto = True
@@ -616,6 +638,21 @@ def _achar_playlist(sp, consulta: str, so_minhas: bool = False):
 
 
 def tocar_spotify(acao):
+    r = _tocar_spotify(acao)
+    if not r[0] and "Premium" not in str(r[1]) and "PREMIUM" not in str(r[1]).upper() and _SP["dev"]:
+        # o aparelho guardado pode ter sumido (Spotify reaberto) ou estar parado: descobre de novo, acorda ele e tenta uma vez
+        _SP["dev"] = None
+        try:
+            sp = _spotify_cliente()
+            sp.transfer_playback(device_id=_dispositivo_spotify(sp), force_play=False)
+            time.sleep(0.6)
+        except Exception:  # noqa: BLE001
+            pass
+        r = _tocar_spotify(acao)
+    return r
+
+
+def _tocar_spotify(acao):
     sp = _spotify_cliente()
     if sp is None:
         return False, "O Spotify ainda nao esta conectado. Rode o Jarvis com a opcao conectar Spotify."
@@ -625,14 +662,14 @@ def tocar_spotify(acao):
         dispositivo = _dispositivo_spotify(sp)
         if not dispositivo:
             return False, "Nao consegui encontrar o Spotify neste computador. Confira se o programa esta instalado e logado."
-        try:
-            sp.transfer_playback(device_id=dispositivo, force_play=False)
-            time.sleep(0.6)
-        except Exception:  # noqa: BLE001
-            pass
         if busca in ("curtidas", "favoritas"):
             if busca == "favoritas":
-                uri, nome = _achar_playlist(sp, "favorit", so_minhas=True)
+                if _SP["fav"]:
+                    uri, nome = _SP["fav"]
+                else:
+                    uri, nome = _achar_playlist(sp, "favorit", so_minhas=True)
+                    if uri:
+                        _SP["fav"] = (uri, nome)
                 if uri:
                     sp.start_playback(device_id=dispositivo, context_uri=uri)
                     return True, nome
@@ -4063,11 +4100,47 @@ def garantir_ollama(espera: float = 90.0) -> bool:
         return False
 
 
+GEMMA_GPU = [None]     # % do Gemma que esta na placa de video (None = ainda nao medido)
+LLM_STATS = {}         # ultima chamada: carga / prompt / geracao (para achar gargalo)
+
+
+def _stats_ollama(d: dict) -> None:
+    try:
+        ns = 1e9
+        LLM_STATS.update(carga=d.get("load_duration", 0) / ns, p_tok=d.get("prompt_eval_count", 0),
+                         p_seg=d.get("prompt_eval_duration", 0) / ns, g_tok=d.get("eval_count", 0),
+                         g_seg=d.get("eval_duration", 0) / ns)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def diagnosticar_gemma() -> None:
+    """Descobre quanto do Gemma esta na GPU. Se parte foi para a CPU/RAM, cada resposta demora varios segundos."""
+    try:
+        with urllib.request.urlopen("http://localhost:11434/api/ps", timeout=3) as r:
+            ms = json.load(r).get("models", [])
+        for m in ms:
+            if str(m.get("name", "")).startswith(MODELO_LLM.split(":")[0]):
+                tam, vram = float(m.get("size", 0)) or 1.0, float(m.get("size_vram", 0))
+                GEMMA_GPU[0] = int(round(100 * vram / tam))
+                gb = tam / 2**30
+                if GEMMA_GPU[0] >= 95:
+                    print(f"   Gemma inteiro na placa de video ({gb:.1f} GB)")
+                else:
+                    print(f"   ATENCAO: so {GEMMA_GPU[0]}% do Gemma esta na placa ({gb:.1f} GB no total); o resto roda na CPU e deixa as respostas lentas")
+                return
+    except Exception as e:  # noqa: BLE001
+        print("   (nao consegui medir o uso da placa pelo Ollama:", str(e)[:60] + ")")
+    GEMMA_GPU[0] = GEMMA_GPU[0] if GEMMA_GPU[0] is not None else -1
+
+
 def _chamar_ollama(mensagens, com_think: bool) -> str:
     corpo = {
         "model": MODELO_LLM, "messages": mensagens, "stream": False, "format": "json",
         "keep_alive": "60m",
-        "options": {"num_ctx": 3072, "num_predict": 160, "temperature": 0.3},
+        # contexto folgado: com o prompt (~2000 tokens) + historico + notas, 3072 estourava e o Ollama
+        # reprocessava tudo a cada pedido (perdia o cache do inicio do prompt)
+        "options": {"num_ctx": 6144, "num_predict": 140, "temperature": 0.3},
     }
     if com_think:
         corpo["think"] = False  # nao gastar tempo "pensando" em conversa por voz
@@ -4078,12 +4151,14 @@ def _chamar_ollama(mensagens, com_think: bool) -> str:
     )
     try:
         with urllib.request.urlopen(req, timeout=300) as r:
-            return json.load(r)["message"]["content"].strip()
+            d = json.load(r)
     except urllib.error.URLError as e:
         if isinstance(e, urllib.error.HTTPError) or not garantir_ollama(60):
             raise
         with urllib.request.urlopen(req, timeout=300) as r:
-            return json.load(r)["message"]["content"].strip()
+            d = json.load(r)
+    _stats_ollama(d)
+    return d["message"]["content"].strip()
 
 
 def perguntar(mensagens) -> str:
@@ -4169,6 +4244,7 @@ def limpar_para_fala(texto: str) -> str:
 
 _edge_ok = True
 ULTIMA_GERACAO = [0.0]
+ARQ_CACHE_EDGE = os.path.join(PASTA, "cache_voz_edge")
 
 
 def _falar_windows(texto: str) -> None:
@@ -4192,6 +4268,18 @@ def _gerar_edge(texto: str):
     vel = str(cfg.get("velocidade_edge") or VOZ_RATE)
     tom = str(cfg.get("tom_edge") or VOZ_PITCH)
 
+    import hashlib
+    arq = None
+    if len(texto) <= 220:           # frases que se repetem (saudacoes, confirmacoes) saem do disco na hora
+        h = hashlib.sha1(f"{voz}|{vel}|{tom}|{texto}".encode("utf-8")).hexdigest()[:20]
+        arq = os.path.join(ARQ_CACHE_EDGE, h + ".flac")
+        if os.path.exists(arq):
+            try:
+                ULTIMA_GERACAO[0] = 0.0
+                return sf.read(arq, dtype="float32")
+            except Exception:  # noqa: BLE001
+                pass
+
     async def gerar():
         await edge_tts.Communicate(texto, voz, rate=vel, pitch=tom).save(caminho)
 
@@ -4199,6 +4287,15 @@ def _gerar_edge(texto: str):
     asyncio.run(gerar())
     ULTIMA_GERACAO[0] = time.time() - t0
     dados, taxa = sf.read(caminho, dtype="float32")
+    if arq:
+        try:
+            os.makedirs(ARQ_CACHE_EDGE, exist_ok=True)
+            sf.write(arq, dados, taxa)
+            arqs = sorted((os.path.join(ARQ_CACHE_EDGE, f) for f in os.listdir(ARQ_CACHE_EDGE)), key=os.path.getmtime)
+            for velho in arqs[:-400]:       # guarda as 400 mais recentes
+                os.remove(velho)
+        except Exception:  # noqa: BLE001
+            pass
     return dados, taxa
 
 
@@ -4792,6 +4889,7 @@ def main() -> None:
             try:
                 _chamar_ollama([{"role": "system", "content": SISTEMA}, {"role": "user", "content": "oi"}], True)
                 print(f"   cerebro pronto em {time.time() - t0:.1f}s")
+                diagnosticar_gemma()
             except Exception as e:  # noqa: BLE001
                 print("   nao consegui aquecer o cerebro:", e)
 
@@ -4869,7 +4967,9 @@ def main() -> None:
                 conversa_ate = time.time() + _janela_sem_nome()
                 continue
 
-            notas = buscar_notas(memoria, fala)
+            t_ini = time.time()
+            notas = buscar_notas(memoria, fala) if _precisa_notas(fala) else ""
+            t_notas = time.time() - t_ini
             if notas:
                 print("(consultei suas notas)")
                 conteudo = f"{fala}\n\nNotas do Obsidian (use so se forem relevantes):\n{notas}"
@@ -4879,7 +4979,7 @@ def main() -> None:
             # No historico fica so a fala; as notas vao apenas na pergunta atual.
             t_ini = time.time()
             try:
-                recente = historico[:1] + historico[1:][-6:]  # so as ultimas 3 trocas
+                recente = historico[:1] + historico[1:][-4:]  # so as ultimas 2 trocas (prompt menor = resposta mais rapida)
                 resposta = perguntar(recente + [{"role": "user", "content": conteudo}])
             except Exception as e:  # noqa: BLE001
                 print("Erro ao falar com o Ollama:", e)
@@ -4899,8 +4999,10 @@ def main() -> None:
             print(f"Jarvis: {acentuar(texto_fala)}")
             registrar_chat("jarvis", acentuar(texto_fala), "voz")
             falar(texto_fala)
-            print(f"   (tempos: transcrever {t_stt:.1f}s | pensar {t_llm:.1f}s | acao {t_acao:.1f}s | "
+            print(f"   (tempos: transcrever {t_stt:.1f}s | notas {t_notas:.1f}s | pensar {t_llm:.1f}s | acao {t_acao:.1f}s | "
                   f"gerar voz {ULTIMA_GERACAO[0]:.1f}s)")
+            if LLM_STATS and cerebro_atual() == "local":
+                print("   (gemma: carga {carga:.1f}s | prompt {p_tok} tok em {p_seg:.1f}s | resposta {g_tok} tok em {g_seg:.1f}s)".format(**LLM_STATS))
             conversa_ate = time.time() + _janela_sem_nome()  # janela para continuar sem dizer "Jarvis"
     finally:
         if OUVINTE is not None:

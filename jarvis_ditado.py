@@ -207,6 +207,15 @@ def _carregar_modelo():
     disp = getattr(jv, "DISPOSITIVO", ["cpu"])[0]
     cfg = jv._config()
     nome = str(cfg.get("ditado_modelo") or ("large-v3-turbo" if disp == "cuda" else jv.MODELO_STT))
+    if disp == "cuda" and not cfg.get("ditado_modelo") and jv.cerebro_atual() == "local":
+        # o Gemma tem prioridade na placa: espera a medicao e, se ele nao coube inteiro, nao disputa a memoria com outro modelo
+        fim = time.time() + 40
+        while getattr(jv, "GEMMA_GPU", [None])[0] is None and time.time() < fim:
+            time.sleep(1)
+        g = getattr(jv, "GEMMA_GPU", [None])[0]
+        if g is not None and 0 <= g < 95:
+            nome = jv.MODELO_STT
+            _log(f"Gemma esta so {g}% na placa: ditado usa o modelo leve para nao disputar memoria")
     if nome == jv.MODELO_STT or jv.STT_ATUAL[0] is None:
         _modelo_ditado[0] = jv.STT_ATUAL[0]
         return _modelo_ditado[0]
