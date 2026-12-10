@@ -1250,6 +1250,10 @@ class Ilha(QWidget):
         f = self._foco_ativo()
         if f:
             return float(max(124, 85 + fm.horizontalAdvance("00:00")))
+        mus = self.dados.get("musica")
+        if mus and mus.get("tocando") and mus.get("titulo"):
+            tit = QFontMetrics(fonte(9.5, QFont.DemiBold)).elidedText(str(mus["titulo"]), Qt.ElideRight, 190)
+            return float(max(150, 96 + QFontMetrics(fonte(9.5, QFont.DemiBold)).horizontalAdvance(tit)))
         chips = self._bt_chips()
         if chips:
             fm2 = QFontMetrics(fonte(8.5, QFont.DemiBold))
@@ -1789,6 +1793,24 @@ class Ilha(QWidget):
             return
         if self._foco_ativo():
             self._chip_foco(p, r, cy)
+            return
+        mus = self.dados.get("musica")
+        if mus and mus.get("tocando") and mus.get("titulo"):
+            verde = QColor(61, 220, 151)
+            p.setPen(Qt.NoPen)
+            p.setBrush(com_alfa(verde, 0.20))
+            p.drawEllipse(QPointF(r.left() + 52, cy), 5.2, 5.2)
+            p.setBrush(verde)
+            p.drawEllipse(QPointF(r.left() + 52, cy), 2.6, 2.6)
+            for i, base in enumerate((0.5, 1.0, 0.7)):   # barrinhas de equalizador
+                a = base * (0.55 + 0.45 * abs(math.sin(t * 5.5 + i * 1.6)))
+                hh = 3 + 11 * a
+                p.drawRoundedRect(QRectF(r.left() + 66 + i * 5, cy - hh / 2, 3, hh), 1.5, 1.5)
+            fm = QFontMetrics(fonte(9.5, QFont.DemiBold))
+            p.setPen(QColor(190, 198, 222, 235))
+            p.setFont(fonte(9.5, QFont.DemiBold))
+            p.drawText(QRectF(r.left() + 87, r.top(), r.width() - 95, r.height()), Qt.AlignVCenter | Qt.AlignLeft,
+                       fm.elidedText(str(mus["titulo"]), Qt.ElideRight, int(r.width() - 95)))
             return
         if self._bt_chips():
             self._chips_bt(p, r, cy)
