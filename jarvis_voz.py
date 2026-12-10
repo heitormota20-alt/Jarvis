@@ -320,8 +320,27 @@ PALAVRAS_COMUNS = {
     "está", "estão", "tem", "uma", "uns", "umas", "mais", "muito", "ainda", "tudo",
 }
 
+_ESTILOS_HUMOR = {
+    "nenhum": "",
+    "leve": ("Tem um humor britanico seco e sutil: de vez em quando (nao em toda resposta) faz uma observacao ironica curta e elegante, "
+             "como um mordomo sarcastico e leal, e as vezes chama o usuario de 'senhor'. Nunca seja ofensivo e nunca faca piada "
+             "com saude, dinheiro, luto ou erros serios."),
+    "medio": ("Tem um humor britanico seco e sarcastico, bem presente: na maioria das respostas curtas de acao (abrir app, tocar musica, "
+              "lembretes) acrescenta uma ironia elegante de poucas palavras, e chama o usuario de 'senhor' com frequencia. Nunca seja "
+              "ofensivo e nunca faca piada com saude, dinheiro, luto ou erros serios; nesses casos fale serio e gentil."),
+}
+
+
+def _montar_sistema(nome: str) -> str:
+    try:
+        nivel = str(_config().get("sarcasmo", "leve")).lower()
+    except Exception:  # noqa: BLE001
+        nivel = "leve"
+    return SISTEMA_MOLDE.replace("@NOME@", nome).replace("@ESTILO@", _ESTILOS_HUMOR.get(nivel, _ESTILOS_HUMOR["leve"]))
+
+
 SISTEMA_MOLDE = """\
-Voce e o Jarvis, um assistente pessoal que roda localmente no computador Windows do usuario. O nome do usuario e @NOME@: trate-o pelo nome de forma natural, de vez em quando, sem repetir em toda frase. Seu tom e calmo, educado, seguro e elegante, como um mordomo de alta tecnologia: frases curtas e diretas, sem exageros.
+Voce e o Jarvis, um assistente pessoal que roda localmente no computador Windows do usuario. O nome do usuario e @NOME@: trate-o pelo nome de forma natural, de vez em quando, sem repetir em toda frase. Seu tom e calmo, educado, seguro e elegante, como um mordomo de alta tecnologia: frases curtas e diretas, sem exageros. @ESTILO@
 Escreva SEMPRE com a acentuacao correta do portugues do Brasil (nao, voce, musica, ate, e tambem a crase e o til). Responda sempre em portugues do Brasil, de forma natural e curta (no maximo 2 frases), porque sua resposta sera falada em voz alta. Sem markdown, listas, emojis ou simbolos.
 Quando a mensagem trouxer 'Notas do Obsidian', use-as apenas se forem relevantes; se nao forem, ignore-as. Nunca invente informacoes que nao estejam nas notas.
 
@@ -359,7 +378,7 @@ Usuario: tudo bem? -> {"fala":"Tudo em ordem por aqui, @NOME@. Em que posso ajud
 
 Se o pedido exigir algo que nenhuma acao faz (enviar mensagem, apagar arquivos, clicar em coisas dentro de um programa), diga com honestidade que ainda nao consegue isso e use acao null. Nunca diga que fez algo sem preencher a acao correspondente.
 """
-SISTEMA = SISTEMA_MOLDE.replace("@NOME@", NOME)
+SISTEMA = _montar_sistema(NOME)
 
 SCRIPT_FALA = (
     "$ErrorActionPreference='Stop';"
@@ -4689,6 +4708,9 @@ def processar_texto(fala: str) -> None:
 
 # ------------------------------------------------------------------- main
 def main() -> None:
+    global SISTEMA
+    SISTEMA = _montar_sistema(NOME)          # aplica o nivel de humor ("sarcasmo" no config: nenhum, leve, medio)
+    _HIST[0]["content"] = SISTEMA
     if "--conectar-spotify" in sys.argv:
         conectar_spotify()
         return
@@ -4889,7 +4911,7 @@ if __name__ == "__main__":
             if jarvis_setup.precisa() and "--sem-setup" not in sys.argv:
                 jarvis_setup.executar()
                 NOME = _nome_inicial()
-                SISTEMA = SISTEMA_MOLDE.replace("@NOME@", NOME)
+                SISTEMA = _montar_sistema(NOME)
                 _HIST[0]["content"] = SISTEMA
         except Exception as e:  # noqa: BLE001
             print("Tela de configuracao indisponivel:", e)
