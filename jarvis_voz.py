@@ -50,7 +50,7 @@ except Exception as _e:  # noqa: BLE001
     HAB = None
     print("(habitos indisponiveis:", _e, ")")
 
-VERSAO = "v35 (trello + arquivos)"
+VERSAO = "v36 (ditado + gpu)"
 # Ajustes da escuta (se ainda cortar a fala, aumente SILENCIO_FIM; se pegar barulho demais, aumente SENSIBILIDADE)
 SILENCIO_FIM = 1.3    # segundos de silencio para considerar que voce terminou
 FALA_MAXIMA = 30      # segundos maximos de uma fala
@@ -72,7 +72,14 @@ VOZ_PITCH = "-10Hz"  # mais grave
 UI = None  # preenchido pela interface (jarvis_ilha.py): funcao (estado, texto)
 
 
-def _ui(estado: str, texto: str = "") -> None:
+DITANDO = [False]          # True enquanto o ditado (jarvis_ditado) esta gravando/transcrevendo
+DISPOSITIVO = ["cpu"]      # onde o Whisper roda: "cuda" (placa NVIDIA) ou "cpu"
+STT_ATUAL = [None]         # modelo de voz carregado (o ditado reaproveita)
+
+
+def _ui(estado: str, texto: str = "", _dit: bool = False) -> None:
+    if DITANDO[0] and not _dit and estado != "mudo":
+        return          # durante o ditado a ilha so mostra o ditado
     if UI is not None:
         try:
             UI(estado, texto)
@@ -3546,8 +3553,8 @@ class Ouvinte:
         )
 
     def _callback(self, indata, frames, tempo, status):
-        if MUDO[0]:
-            return          # mudo: nada do microfone e aproveitado
+        if MUDO[0] or DITANDO[0]:
+            return          # mudo (ou ditando): nada do microfone e aproveitado pela escuta
         self.fila.put(indata[:, 0].copy())
 
     def iniciar(self):
@@ -3656,6 +3663,40 @@ def tirar_chamado(texto: str):
             resto = (texto[: w.start()] + " " + texto[w.end():]).strip(" ,.!?:;-")
             return True, resto
     return False, texto
+
+
+def _preparar_cuda() -> None:
+    """Faz o Windows achar as DLLs do CUDA (cuBLAS/cuDNN) instaladas via pip (pacotes nvidia-*)."""
+    try:
+        import importlib.util
+        spec = importlib.util.find_spec("nvidia")
+        pastas = list(spec.submodule_search_locations or []) if spec else []
+        for base in pastas:
+            for sub_ in os.listdir(base):
+                b = os.path.join(base, sub_, "bin")
+                if os.path.isdir(b):
+                    os.add_dll_directory(b)
+                    os.environ["PATH"] = b + os.pathsep + os.environ.get("PATH", "")
+    except Exception as e:  # noqa: BLE001
+        print("   (cuda: nao achei as bibliotecas nvidia:", str(e)[:80], ")")
+
+
+def _carregar_stt():
+    """Whisper na placa NVIDIA quando possivel (muito mais rapido e alivia a CPU); senao, CPU. Config: stt_dispositivo."""
+    pref = str(_config().get("stt_dispositivo", "auto")).lower()
+    if pref in ("auto", "cuda", "gpu"):
+        t0 = time.time()
+        try:
+            _preparar_cuda()
+            m = WhisperModel(MODELO_STT, device="cuda", compute_type="float16")
+            list(m.transcribe(np.zeros(TAXA, dtype="float32"), language="pt", beam_size=1)[0])   # forca o uso da GPU agora
+            DISPOSITIVO[0] = "cuda"
+            print(f"   voz na placa NVIDIA (cuda) - pronta em {time.time() - t0:.1f}s")
+            return m
+        except Exception as e:  # noqa: BLE001
+            print(f"   GPU indisponivel ({str(e)[:110]}); usando a CPU")
+    DISPOSITIVO[0] = "cpu"
+    return WhisperModel(MODELO_STT, device="cpu", compute_type="int8")
 
 
 def transcrever(modelo: WhisperModel, audio: np.ndarray) -> str:
@@ -4588,7 +4629,8 @@ def main() -> None:
     print("Memoria do Obsidian:", "ligada" if memoria is not None else "desligada")
 
     print(f"Carregando o modelo de voz '{MODELO_STT}' (na primeira vez baixa o arquivo)...")
-    stt = WhisperModel(MODELO_STT, device="cpu", compute_type="int8")
+    stt = _carregar_stt()
+    STT_ATUAL[0] = stt
     global OUVINTE
     modo_enter = "--enter" in sys.argv
     if not modo_enter:
@@ -4616,6 +4658,11 @@ def main() -> None:
 
         threading.Thread(target=_aquecer, daemon=True).start()
     threading.Thread(target=_vigia_timers, daemon=True).start()
+    try:
+        import jarvis_ditado
+        jarvis_ditado.iniciar(sys.modules[__name__])
+    except Exception as e:  # noqa: BLE001
+        print("ditado indisponivel:", str(e)[:100])
     if HAB is not None:
         HAB.init(_ui, falar, NOME, acentuar)
     falar(saudacao())

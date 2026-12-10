@@ -1236,6 +1236,13 @@ class Ilha(QWidget):
             return None
         return av
 
+    @staticmethod
+    def _ditando() -> bool:
+        try:
+            return bool(_jv().DITANDO[0])
+        except Exception:  # noqa: BLE001
+            return False
+
     def _largura_sutil(self) -> float:
         """Largura da ilha em repouso (visual sutil): mascote + ponto de status + relogio, ou o chip que estiver ativo."""
         fm = QFontMetrics(fonte(9.5, QFont.DemiBold))
@@ -1276,7 +1283,7 @@ class Ilha(QWidget):
                 return float(min(460, 98 + fm.horizontalAdvance(self.texto) + 6)), float(SUTIL_H)
             if self.estado in ("ouvindo", "pensando"):
                 self._modo_sutil = True
-                return 176.0, float(SUTIL_H)
+                return (200.0 if self._ditando() else 176.0), float(SUTIL_H)
             letra = self._texto_letra()
             if letra:
                 self._modo_sutil = True
@@ -1816,7 +1823,8 @@ class Ilha(QWidget):
                 hh = 3 + 11 * a
                 p.setBrush(c)
                 p.drawRoundedRect(QRectF(r.left() + 66 + i * 5, cy - hh / 2, 3, hh), 1.5, 1.5)
-            txt = {"ouvindo": "Ouvindo", "pensando": "Pensando"}.get(self.estado) or (self.texto if self.estado == "falando" else letra) or ""
+            rot = {"ouvindo": "Ditando", "pensando": "Transcrevendo"} if self._ditando() else {"ouvindo": "Ouvindo", "pensando": "Pensando"}
+            txt = rot.get(self.estado) or (self.texto if self.estado == "falando" else letra) or ""
             p.setPen(QColor(235, 238, 247, 245) if ativo else QColor(190, 198, 222, 235))
             p.setFont(fonte(9.5, QFont.DemiBold))
             fm = QFontMetrics(p.font())
