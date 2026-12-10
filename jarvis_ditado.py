@@ -21,6 +21,8 @@ from ctypes import wintypes as wt
 _jv = None            # modulo jarvis_voz (preenchido em iniciar)
 _modelo_ditado = [None]
 _ocupado = threading.Lock()
+_carga = threading.Lock()      # so uma carga do modelo grande por vez
+_proc_ini = [0.0]              # quando a transcricao em andamento comecou (vigia contra travamento)
 
 _VK = {"ctrl": 0x11, "alt": 0x12, "shift": 0x10, "win": 0x5B, "space": 0x20, "esc": 0x1B, "tab": 0x09,
        "enter": 0x0D, "capslock": 0x14}
@@ -187,8 +189,18 @@ def _prompt() -> str:
     return base + (" " + ", ".join(vocab) + "." if vocab else "")
 
 
-def _obter_modelo():
-    """Modelo do ditado: o mesmo da escuta (CPU) ou um maior (GPU). Carrega uma vez, em segundo plano."""
+def _obter_modelo(esperar: bool = True):
+    """Modelo do ditado: o mesmo da escuta (CPU) ou um maior (GPU). Carrega uma vez, em segundo plano.
+    esperar=False: se o modelo grande ainda esta carregando, usa o da escuta na hora (nao deixa voce esperando)."""
+    if _modelo_ditado[0] is not None:
+        return _modelo_ditado[0]
+    if not esperar and _carga.locked():
+        return _jv.STT_ATUAL[0]
+    with _carga:
+        return _carregar_modelo()
+
+
+def _carregar_modelo():
     if _modelo_ditado[0] is not None:
         return _modelo_ditado[0]
     jv = _jv
@@ -212,7 +224,7 @@ def _obter_modelo():
 
 def _transcrever(audio) -> str:
     jv = _jv
-    m = _obter_modelo()
+    m = _obter_modelo(esperar=False)
     if m is None:
         return ""
     disp = getattr(jv, "DISPOSITIVO", ["cpu"])[0]
@@ -250,6 +262,7 @@ class _Gravador:
 def _processar(audio, polir: bool) -> None:
     jv = _jv
     try:
+        _proc_ini[0] = time.time()
         if audio is None or audio.size < jv.TAXA * 0.5:
             return
         t0 = time.time()
@@ -264,6 +277,7 @@ def _processar(audio, polir: bool) -> None:
     except Exception as e:  # noqa: BLE001
         _log("erro:", str(e)[:120])
     finally:
+        _proc_ini[0] = 0.0
         jv.DITANDO[0] = False
         jv._ui("ocioso", "", _dit=True)
 
@@ -295,6 +309,11 @@ def _laco(teclas: list) -> None:
                 ativo = False
                 jv.DITANDO[0] = False
                 jv._ui("ocioso", "", _dit=True)
+        elif not ativo and jv.DITANDO[0] and _proc_ini[0] and time.time() - _proc_ini[0] > 45:
+            _log("transcricao demorou demais; liberando o Jarvis")      # vigia: nunca fica preso em "Transcrevendo"
+            _proc_ini[0] = 0.0
+            jv.DITANDO[0] = False
+            jv._ui("ocioso", "", _dit=True)
         elif ativo and (not apertado or time.time() - inicio > 120):
             ativo = False
             polir = _tecla("shift") and "shift" not in teclas
@@ -314,4 +333,4 @@ def iniciar(jv) -> None:
     _log("ligado: segure", "+".join(teclas).upper(), "e fale (Shift junto = polir o texto)")
     threading.Thread(target=_laco, args=(teclas,), daemon=True, name="ditado").start()
     # aquece o modelo maior em segundo plano para o primeiro ditado ja sair rapido
-    threading.Thread(target=lambda: (time.sleep(15), _obter_modelo()), daemon=True).start()
+    threading.Thread(target=lambda: (time.sleep(15), _obter_modelo(True)), daemon=True).start()
