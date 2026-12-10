@@ -1269,6 +1269,18 @@ class Ilha(QWidget):
             return av["w"], av["h"]
         if self.estilo == "linha" and self.estado == "ocioso":
             return 130.0, 6.0
+        if self.sutil and self.estilo == "notch" and not self.minimo:
+            fm = QFontMetrics(fonte(9.5, QFont.DemiBold))
+            if self.estado == "falando" and self.texto:
+                self._modo_sutil = True
+                return float(min(460, 98 + fm.horizontalAdvance(self.texto) + 6)), float(SUTIL_H)
+            if self.estado in ("ouvindo", "pensando"):
+                self._modo_sutil = True
+                return 176.0, float(SUTIL_H)
+            letra = self._texto_letra()
+            if letra:
+                self._modo_sutil = True
+                return float(max(150, min(460, 98 + fm.horizontalAdvance(letra) + 6))), float(SUTIL_H)
         if self.estado == "falando" and self.texto:
             tw = min(300, QFontMetrics(fonte(10)).horizontalAdvance(self.texto) + 6)
             return float(min(500, 112 + tw + 56)), float(COMPACTO_H)
@@ -1675,7 +1687,7 @@ class Ilha(QWidget):
         av = None if self.expandida else self._aviso_ativo()
         if av:
             raio = min(raio, 28.0)
-        sutil = self._modo_sutil and not av and not self.expandida and self.estado == "ocioso" and not letra
+        sutil = self._modo_sutil and not av and not self.expandida
         if not sutil:
             self._sombra(p, r, raio)
         caminho = self._forma(r, raio)
@@ -1782,6 +1794,35 @@ class Ilha(QWidget):
         cy = r.top() + SUTIL_H / 2 - 0.5
         desenhar_mascote(p, r.left() + 21, cy + 0.5, 21, self.estado, t, cor,
                          self._olhar(MARGEM + 21, MARGEM + SUTIL_H / 2), humor)
+        letra = self._texto_letra()
+        if self.estado != "ocioso" or letra:
+            ativo = self.estado != "ocioso"
+            c = cor if ativo else QColor(61, 220, 151)
+            pulso = 0.75 + 0.25 * math.sin(t * 6)
+            p.setPen(Qt.NoPen)
+            p.setBrush(com_alfa(c, 0.28 * pulso))
+            p.drawEllipse(QPointF(r.left() + 52, cy), 5.6, 5.6)
+            p.setBrush(c)
+            p.drawEllipse(QPointF(r.left() + 52, cy), 2.8, 2.8)
+            for i in range(4):   # ondas na cor do estado
+                if self.estado == "ouvindo":
+                    a = 0.3 + 0.7 * abs(math.sin(t * 6 + i * 1.7) * math.sin(t * 2.3 + i))
+                elif self.estado == "falando":
+                    a = 0.25 + 0.75 * abs(math.sin(t * 9 + i * 0.9))
+                elif self.estado == "pensando":
+                    a = 0.2 + 0.6 * max(0, math.sin(t * 5 - i * 0.8))
+                else:
+                    a = 0.4 + 0.6 * abs(math.sin(t * 5.5 + i * 1.5))
+                hh = 3 + 11 * a
+                p.setBrush(c)
+                p.drawRoundedRect(QRectF(r.left() + 66 + i * 5, cy - hh / 2, 3, hh), 1.5, 1.5)
+            txt = {"ouvindo": "Ouvindo", "pensando": "Pensando"}.get(self.estado) or (self.texto if self.estado == "falando" else letra) or ""
+            p.setPen(QColor(235, 238, 247, 245) if ativo else QColor(190, 198, 222, 235))
+            p.setFont(fonte(9.5, QFont.DemiBold))
+            fm = QFontMetrics(p.font())
+            p.drawText(QRectF(r.left() + 90, r.top(), r.width() - 98, r.height()), Qt.AlignVCenter | Qt.AlignLeft,
+                       fm.elidedText(str(txt), Qt.ElideRight, int(r.width() - 98)))
+            return
         if self.mudo:
             self._icone_mic(p, r.left() + 50, cy, 10.0, QColor(235, 238, 247, 230), True)
             p.setPen(QColor(200, 205, 222, 220))
