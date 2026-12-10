@@ -4087,8 +4087,10 @@ def garantir_ollama(espera: float = 90.0) -> bool:
             return False
         print("   ligando o Ollama (cerebro local)...")
         try:
-            subprocess.Popen([exe, "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                             stdin=subprocess.DEVNULL, creationflags=0x08000000 | 0x00000200)
+            env = {**os.environ, "OLLAMA_FLASH_ATTENTION": "1", "OLLAMA_KV_CACHE_TYPE": "q8_0",   # menos memoria de video
+                   "OLLAMA_MAX_LOADED_MODELS": "1", "OLLAMA_NUM_PARALLEL": "1"}
+            subprocess.Popen([exe, "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env,
+                             stdin=subprocess.DEVNULL, creationflags=0x08000000 | 0x00000200 | 0x00004000)  # prioridade baixa
         except Exception as e:  # noqa: BLE001
             print("   nao consegui ligar o Ollama:", e)
             return False
@@ -4101,6 +4103,19 @@ def garantir_ollama(espera: float = 90.0) -> bool:
 
 
 GEMMA_GPU = [None]     # % do Gemma que esta na placa de video (None = ainda nao medido)
+GEMMA_PRONTO = threading.Event()     # o cerebro local terminou de carregar (o ditado grande espera por isso)
+
+
+def vram_livre_mb() -> int:
+    """Memoria de video livre agora (nvidia-smi). -1 se nao der para medir."""
+    try:
+        import subprocess
+        r = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"], capture_output=True,
+                           text=True, timeout=6, creationflags=0x08000000)
+        return int(r.stdout.strip().splitlines()[0])
+    except Exception:  # noqa: BLE001
+        return -1
+
 LLM_STATS = {}         # ultima chamada: carga / prompt / geracao (para achar gargalo)
 
 
@@ -4140,7 +4155,7 @@ def _chamar_ollama(mensagens, com_think: bool) -> str:
         "keep_alive": "60m",
         # contexto folgado: com o prompt (~2000 tokens) + historico + notas, 3072 estourava e o Ollama
         # reprocessava tudo a cada pedido (perdia o cache do inicio do prompt)
-        "options": {"num_ctx": 6144, "num_predict": 140, "temperature": 0.3},
+        "options": {"num_ctx": 4096, "num_predict": 140, "temperature": 0.3},
     }
     if com_think:
         corpo["think"] = False  # nao gastar tempo "pensando" em conversa por voz
@@ -4892,6 +4907,8 @@ def main() -> None:
                 diagnosticar_gemma()
             except Exception as e:  # noqa: BLE001
                 print("   nao consegui aquecer o cerebro:", e)
+            finally:
+                GEMMA_PRONTO.set()
 
         threading.Thread(target=_aquecer, daemon=True).start()
     threading.Thread(target=_vigia_timers, daemon=True).start()

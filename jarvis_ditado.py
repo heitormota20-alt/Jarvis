@@ -207,15 +207,17 @@ def _carregar_modelo():
     disp = getattr(jv, "DISPOSITIVO", ["cpu"])[0]
     cfg = jv._config()
     nome = str(cfg.get("ditado_modelo") or ("large-v3-turbo" if disp == "cuda" else jv.MODELO_STT))
-    if disp == "cuda" and not cfg.get("ditado_modelo") and jv.cerebro_atual() == "local":
-        # o Gemma tem prioridade na placa: espera a medicao e, se ele nao coube inteiro, nao disputa a memoria com outro modelo
-        fim = time.time() + 40
-        while getattr(jv, "GEMMA_GPU", [None])[0] is None and time.time() < fim:
-            time.sleep(1)
-        g = getattr(jv, "GEMMA_GPU", [None])[0]
-        if g is not None and 0 <= g < 95:
+    if disp == "cuda" and not cfg.get("ditado_modelo"):
+        # nada de carregar dois modelos pesados ao mesmo tempo (era isso que travava o PC):
+        # espera o Gemma terminar de subir e so entao confere se sobrou memoria de video
+        if jv.cerebro_atual() == "local":
+            _log("esperando o cerebro local terminar de carregar antes do ditado grande...")
+            jv.GEMMA_PRONTO.wait(240)
+            time.sleep(5)
+        livre = jv.vram_livre_mb()
+        if 0 <= livre < 3000:
             nome = jv.MODELO_STT
-            _log(f"Gemma esta so {g}% na placa: ditado usa o modelo leve para nao disputar memoria")
+            _log(f"so {livre} MB de memoria de video livres: ditado usa o modelo leve (evita travar o PC)")
     if nome == jv.MODELO_STT or jv.STT_ATUAL[0] is None:
         _modelo_ditado[0] = jv.STT_ATUAL[0]
         return _modelo_ditado[0]
