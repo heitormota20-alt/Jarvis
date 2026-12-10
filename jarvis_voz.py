@@ -50,7 +50,7 @@ except Exception as _e:  # noqa: BLE001
     HAB = None
     print("(habitos indisponiveis:", _e, ")")
 
-VERSAO = "v36 (ditado + gpu)"
+VERSAO = "v37 (voz ElevenLabs)"
 # Ajustes da escuta (se ainda cortar a fala, aumente SILENCIO_FIM; se pegar barulho demais, aumente SENSIBILIDADE)
 SILENCIO_FIM = 1.3    # segundos de silencio para considerar que voce terminou
 FALA_MAXIMA = 30      # segundos maximos de uma fala
@@ -4235,6 +4235,97 @@ def aplicar_efeito(audio, taxa: int, nivel: str):
 
 _CACHE_VOZ: dict = {}
 
+# ------------------------------------------------ ElevenLabs (voz estilo J.A.R.V.I.S., igual a do video do Kobi)
+# Config: elevenlabs_api_key, elevenlabs_voz (id da voz), elevenlabs_modelo, voz_motor ("local" desliga)
+ELEVEN_VOZ_PADRAO = "onwK4e9ZLuTAKqWW03F9"      # "Daniel": grave, britanico, formal (voz da biblioteca da ElevenLabs)
+ELEVEN_MODELO_PADRAO = "eleven_multilingual_v2"
+_ELEVEN_PAUSA = [0.0]                           # ate quando ficar so na voz local (erro, sem creditos, sem internet)
+ARQ_CACHE_VOZ = os.path.join(PASTA, "cache_voz")
+
+
+def _eleven_chave() -> str:
+    return str(_config().get("elevenlabs_api_key", "")).strip() or os.environ.get("ELEVENLABS_API_KEY", "").strip()
+
+
+def _eleven_ativo() -> bool:
+    return bool(_eleven_chave()) and str(_config().get("voz_motor", "")).lower() != "local" and time.time() >= _ELEVEN_PAUSA[0]
+
+
+def _gerar_elevenlabs(texto: str):
+    """Voz da ElevenLabs. Frases ate 140 caracteres ficam guardadas em disco (cache_voz) para nao gastar creditos de novo."""
+    import hashlib
+    import soundfile as sf
+
+    cfg = _config()
+    voz = str(cfg.get("elevenlabs_voz") or ELEVEN_VOZ_PADRAO)
+    modelo = str(cfg.get("elevenlabs_modelo") or ELEVEN_MODELO_PADRAO)
+    arq = None
+    if len(texto) <= 140:
+        h = hashlib.sha1(f"{voz}|{modelo}|{texto}".encode("utf-8")).hexdigest()[:20]
+        arq = os.path.join(ARQ_CACHE_VOZ, h + ".flac")
+        if os.path.exists(arq):
+            dados, taxa = sf.read(arq, dtype="float32")
+            return dados, taxa
+    corpo = {"text": texto, "model_id": modelo,
+             "voice_settings": {"stability": float(cfg.get("elevenlabs_estabilidade", 0.45)),
+                                "similarity_boost": float(cfg.get("elevenlabs_similaridade", 0.8)),
+                                "style": float(cfg.get("elevenlabs_estilo", 0.3)), "use_speaker_boost": True}}
+    req = urllib.request.Request(
+        f"https://api.elevenlabs.io/v1/text-to-speech/{voz}?output_format=pcm_24000",
+        data=json.dumps(corpo).encode("utf-8"),
+        headers={"xi-api-key": _eleven_chave(), "Content-Type": "application/json", "Accept": "audio/pcm"})
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=25) as r:
+            bruto = r.read()
+    except urllib.error.HTTPError as e:
+        detalhe = ""
+        try:
+            detalhe = e.read().decode("utf-8", "replace")[:160]
+        except Exception:  # noqa: BLE001
+            pass
+        _ELEVEN_PAUSA[0] = time.time() + (600 if e.code in (401, 402, 429) else 120)
+        raise RuntimeError(f"ElevenLabs HTTP {e.code} {detalhe}")
+    except Exception as e:  # noqa: BLE001
+        _ELEVEN_PAUSA[0] = time.time() + 120
+        raise RuntimeError(f"ElevenLabs sem resposta: {str(e)[:80]}")
+    ULTIMA_GERACAO[0] = time.time() - t0
+    dados = np.frombuffer(bruto, dtype="<i2").astype("float32") / 32768.0
+    if dados.size < 2400:
+        raise RuntimeError("ElevenLabs devolveu audio vazio")
+    if arq:
+        try:
+            os.makedirs(ARQ_CACHE_VOZ, exist_ok=True)
+            sf.write(arq, dados, 24000)
+        except Exception:  # noqa: BLE001
+            pass
+    return dados, 24000
+
+
+def conectar_elevenlabs() -> None:
+    """Cole a chave da ElevenLabs uma vez (jarvis.cmd --conectar-voz); ele testa e liga a voz."""
+    print("Voz J.A.R.V.I.S. (ElevenLabs)\n")
+    print("1. Crie a conta em elevenlabs.io  2. Perfil > API Keys > crie uma chave  3. Cole abaixo.\n")
+    chave = input("Chave da ElevenLabs: ").strip()
+    if not chave:
+        print("Nada colado. Cancelado.")
+        return
+    cfg = _config()
+    cfg["elevenlabs_api_key"] = chave
+    cfg.pop("voz_motor", None)
+    _salvar_config(cfg)
+    _ELEVEN_PAUSA[0] = 0.0
+    try:
+        dados, taxa = _gerar_elevenlabs("Às suas ordens, senhor. Sistemas online.")
+        print("Funcionou! Tocando a voz...")
+        sd.play(dados, taxa)
+        sd.wait()
+        print("Pronto: abra o Jarvis normalmente. Para trocar a voz, mude elevenlabs_voz no jarvis_config.json.")
+    except Exception as e:  # noqa: BLE001
+        print("Nao deu certo:", e)
+        print("Confira a chave (e se a conta tem creditos) e rode de novo.")
+    input("\nEnter para fechar.")
+
 
 def gerar_voz(texto: str):
     """Como _gerar_voz_real, mas lembra as frases curtas (ex.: 'Sim, Heitor?') para responder na hora."""
@@ -4245,7 +4336,7 @@ def gerar_voz(texto: str):
         if chave in _CACHE_VOZ:
             return _CACHE_VOZ[chave]
     r = _gerar_voz_real(texto)
-    if chave is not None and r is not None:
+    if chave is not None and r is not None and not _eleven_ativo():
         if len(_CACHE_VOZ) > 24:
             _CACHE_VOZ.clear()
         _CACHE_VOZ[chave] = r
@@ -4258,6 +4349,11 @@ def _gerar_voz_real(texto: str):
     cfg = _config()
     if "--voz-windows" in sys.argv:
         return None
+    if _eleven_ativo():
+        try:
+            return _gerar_elevenlabs(texto)
+        except Exception as e:  # noqa: BLE001
+            print(f"(ElevenLabs indisponivel, usando a voz local por alguns minutos: {e})")
     if _kokoro_ok and cfg.get("voz_kokoro") and os.path.exists(KOKORO_MODELO):
         try:
             return _gerar_kokoro(texto, str(cfg["voz_kokoro"]), float(cfg.get("velocidade_kokoro", 1.0)),
@@ -4288,6 +4384,8 @@ VOZES = {
     "alex-jarvis": ("Alex Jarvis", "kokoro", "pm_alex", 1.0, 0.95, "jarvis"),
     "alex-ciborgue": ("Alex ciborgue", "kokoro", "pm_alex", 1.0, 0.92, "ciborgue"),
     "santa-grave": ("Santa grave", "kokoro", "pm_santa", 0.95, 0.93, "jarvis"),
+    "mordomo-alex": ("Mordomo Alex", "kokoro", "pm_alex", 0.93, 0.9, "jarvis"),
+    "mordomo-antonio": ("Mordomo Antonio", "edge", "pt-BR-AntonioNeural", "-8%", "-22Hz", "jarvis"),
     "thalita": ("Thalita", "edge", "pt-BR-ThalitaMultilingualNeural", "+0%", "+0Hz", "nenhum"),
     "antonio": ("Antonio", "edge", "pt-BR-AntonioNeural", "-3%", "-10Hz", "nenhum"),
     "antonio-ciborgue": ("Antonio ciborgue", "edge", "pt-BR-AntonioNeural", "-3%", "-10Hz", "ciborgue"),
@@ -4475,7 +4573,8 @@ def _falar_sem_trava(texto: str) -> None:
     _ui("falando", texto)
     if gerada is not None:
         audio, taxa = gerada
-        audio = aplicar_efeito(audio, taxa, _config().get("efeito", "nenhum"))
+        if not (_eleven_ativo() and taxa == 24000 and ARQ_CACHE_VOZ):   # a voz da ElevenLabs ja e natural: sem efeito
+            audio = aplicar_efeito(audio, taxa, _config().get("efeito", "nenhum"))
         sd.play(audio, taxa)
         sd.wait()
     else:
@@ -4490,6 +4589,8 @@ def _falar_sem_trava(texto: str) -> None:
 def saudacao() -> str:
     h = time.localtime().tm_hour
     periodo = "Bom dia" if 5 <= h < 12 else "Boa tarde" if 12 <= h < 18 else "Boa noite"
+    if _eleven_ativo():
+        return f"{periodo}, senhor {NOME}. Todos os sistemas online. Às suas ordens."
     return f"{periodo}, {NOME}. Sistemas online. Estou ouvindo."
 
 
@@ -4594,6 +4695,9 @@ def main() -> None:
         return
     if "--conectar-claude" in sys.argv:
         conectar_claude()
+        return
+    if "--conectar-voz" in sys.argv:
+        conectar_elevenlabs()
         return
     if "--conectar-agenda" in sys.argv:
         conectar_agenda()
