@@ -244,9 +244,6 @@ class Barra(QWidget):
         self.t.start(600)
         self.anim = QTimer(self)
         self.anim.timeout.connect(self._passo)
-        self.vida = QTimer(self)                          # o robozinho do Iniciar pisca e se mexe
-        self.vida.timeout.connect(lambda: self.isVisible() and self.update())
-        self.vida.start(140)
         self._lento = 0
         self._tick()
         self._ajustar_largura()
@@ -426,15 +423,14 @@ class Barra(QWidget):
         # Iniciar
         r = QRectF(X("iniciar"), cy - ICO / 2, ICO, ICO)
         botao(r, "iniciar", None, destaque=True)
-        try:        # o "logo do Iniciar" e o robozinho, no estilo e na cor que voce escolheu para ele
-            hum = None
-            try:
-                hum = self.ilha._humor()
-            except Exception:  # noqa: BLE001
-                pass
-            self._mascote(p, r.center().x(), r.center().y() + 1, 30, "ocioso", time.time(), ac, (0.0, 0.0), hum)
-        except Exception:  # noqa: BLE001
-            pass
+        # logo do Iniciar (os 4 quadradinhos do Windows), pintado com a cor do robozinho
+        sq = 7
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(ac).lighter(112))
+        c0x, c0y = r.center().x() - sq - 1.5, r.center().y() - sq - 1.5
+        for i in range(2):
+            for j in range(2):
+                p.drawRoundedRect(QRectF(c0x + i * (sq + 3), c0y + j * (sq + 3), sq, sq), 1.6, 1.6)
 
         # apps
         for exe, hw in itens:

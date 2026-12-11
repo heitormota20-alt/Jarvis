@@ -156,25 +156,137 @@ def _vel(b: float) -> str:
     return f"{b / 1024:.0f} KB/s"
 
 
-def liberar_memoria(retorno) -> None:
-    """Pede ao Windows para devolver memoria ociosa dos programas (EmptyWorkingSet). Chama retorno(MB liberados)."""
+class _PMC(ctypes.Structure):
+    _fields_ = [("cb", ctypes.c_ulong), ("falhas", ctypes.c_ulong), ("pico", ctypes.c_size_t), ("ws", ctypes.c_size_t),
+                ("a", ctypes.c_size_t), ("b", ctypes.c_size_t), ("c", ctypes.c_size_t), ("d", ctypes.c_size_t),
+                ("e", ctypes.c_size_t), ("f", ctypes.c_size_t)]
+
+
+_TOP = {"t": 0.0, "dados": [], "busy": False}
+
+
+def _nome_bonito(exe: str, pid: int) -> str:
+    n = os.path.splitext(os.path.basename(exe))[0]
+    baixo = n.lower()
+    if pid == os.getpid():
+        return "Jarvis"
+    if baixo.startswith("ollama"):
+        return "Ollama (Gemma)"
+    return (n[:1].upper() + n[1:]).replace("_", " ")
+
+
+def top_processos(n: int = 5) -> list:
+    """Quem mais usa memoria agora: [(nome, MB)], somando os processos de cada programa. Cache de 5 s, lido em segundo plano."""
+    if time.time() - _TOP["t"] > 5.0 and not _TOP["busy"]:
+        _TOP["busy"] = True
+
+        def run():
+            try:
+                if not WIN:
+                    _TOP["dados"] = [("Chrome", 1800.0), ("Ollama (Gemma)", 1200.0), ("Jarvis", 420.0), ("Spotify", 310.0), ("Discord", 260.0)]
+                else:
+                    ps, k = ctypes.windll.psapi, ctypes.windll.kernel32
+                    pids = (ctypes.c_ulong * 4096)()
+                    cnt = ctypes.c_ulong(0)
+                    ps.EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(cnt))
+                    soma: dict = {}
+                    for i in range(cnt.value // 4):
+                        pid = pids[i]
+                        h = k.OpenProcess(0x1000, False, pid)           # QUERY_LIMITED_INFORMATION
+                        if not h:
+                            continue
+                        try:
+                            pm = _PMC()
+                            pm.cb = ctypes.sizeof(pm)
+                            if not ps.GetProcessMemoryInfo(h, ctypes.byref(pm), pm.cb):
+                                continue
+                            buf = ctypes.create_unicode_buffer(520)
+                            tam = ctypes.c_ulong(520)
+                            if not k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(tam)):
+                                continue
+                            nome = _nome_bonito(buf.value, pid)
+                            soma[nome] = soma.get(nome, 0.0) + pm.ws / 2**20
+                        finally:
+                            k.CloseHandle(h)
+                    _TOP["dados"] = sorted(soma.items(), key=lambda kv: -kv[1])[:8]
+            except Exception:  # noqa: BLE001
+                pass
+            _TOP["t"], _TOP["busy"] = time.time(), False
+        threading.Thread(target=run, daemon=True).start()
+    return _TOP["dados"][:n]
+
+
+def _descarregar_gemma() -> bool:
+    """Pede ao Ollama para tirar o Gemma da memoria (ele volta sozinho no proximo pedido, com 1-2 s a mais)."""
+    try:
+        jv = _jv()
+        import urllib.request
+        url = str(jv.OLLAMA_URL).replace("/api/chat", "/api/generate")
+        req = urllib.request.Request(url, data=json.dumps({"model": jv.MODELO_LLM, "keep_alive": 0}).encode("utf-8"),
+                                     headers={"Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=8).read()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+class _Luid(ctypes.Structure):
+    _fields_ = [("baixo", ctypes.c_ulong), ("alto", ctypes.c_long)]
+
+
+class _TokPriv(ctypes.Structure):
+    _fields_ = [("n", ctypes.c_ulong), ("luid", _Luid), ("attr", ctypes.c_ulong)]
+
+
+def _purgar_standby() -> None:
+    """Esvazia a lista de espera de memoria (so funciona com o Jarvis aberto como administrador; sem isso, nao faz nada)."""
+    try:
+        adv, k = ctypes.windll.advapi32, ctypes.windll.kernel32
+        tok = ctypes.c_void_p()
+        if not adv.OpenProcessToken(k.GetCurrentProcess(), 0x28, ctypes.byref(tok)):
+            return
+        luid = _Luid()
+        adv.LookupPrivilegeValueW(None, "SeProfileSingleProcessPrivilege", ctypes.byref(luid))
+        tp = _TokPriv(1, luid, 2)
+        adv.AdjustTokenPrivileges(tok, False, ctypes.byref(tp), 0, None, None)
+        cmd = ctypes.c_int(4)                                              # MemoryPurgeStandbyList
+        ctypes.windll.ntdll.NtSetSystemInformation(80, ctypes.byref(cmd), 4)
+        k.CloseHandle(tok)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _esvaziar_todos() -> None:
+    ps, k = ctypes.windll.psapi, ctypes.windll.kernel32
+    pids = (ctypes.c_ulong * 4096)()
+    n = ctypes.c_ulong(0)
+    ps.EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(n))
+    for i in range(n.value // 4):
+        h = k.OpenProcess(0x0100 | 0x0400, False, pids[i])      # SET_QUOTA | QUERY_INFORMATION
+        if h:
+            ps.EmptyWorkingSet(h)
+            k.CloseHandle(h)
+
+
+def liberar_memoria(retorno, descarregar_ia: bool = True) -> None:
+    """Otimiza a memoria: tira o Gemma da RAM, enxuga o Jarvis e todos os programas e limpa a lista de espera.
+    Chama retorno(MB liberados)."""
     def run():
+        import gc
         if not WIN:
             return retorno(0)
         antes = amostra().get("ram_usada", 0)
         try:
-            ps, k = ctypes.windll.psapi, ctypes.windll.kernel32
-            pids = (ctypes.c_ulong * 4096)()
-            n = ctypes.c_ulong(0)
-            ps.EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(n))
-            for i in range(n.value // 4):
-                h = k.OpenProcess(0x0100 | 0x0400, False, pids[i])      # SET_QUOTA | QUERY_INFORMATION
-                if h:
-                    ps.EmptyWorkingSet(h)
-                    k.CloseHandle(h)
+            if descarregar_ia:
+                _descarregar_gemma()
+            gc.collect()
+            _esvaziar_todos()
+            time.sleep(0.7)
+            _esvaziar_todos()                                   # segunda passada pega o que a primeira soltou
+            _purgar_standby()
         except Exception:  # noqa: BLE001
             pass
-        time.sleep(1.2)
+        time.sleep(1.0)
         _AM["t"] = 0
         depois = amostra().get("ram_usada", antes)
         retorno(max(0, int((antes - depois) * 1024)))
@@ -345,42 +457,81 @@ def pagina_sistema(il, p, area) -> None:
     a = amostra()
     gap = 12.0
     larg = (area.width() - 2 * gap) / 3
-    alt = (area.height() - 52 - gap) / 2
+    alt = 112.0                                  # cartoes mais largos do que altos
     azul, roxo, verde, ambar, rosa = QColor(88, 190, 255), QColor(177, 130, 255), QColor(61, 220, 151), QColor(255, 190, 80), QColor(255, 120, 150)
     bat = a.get("bat")
     h = int(a.get("ligado_s", 0) // 3600)
     m = int(a.get("ligado_s", 0) % 3600 // 60)
-    lig = f"{h}h {m}min" if h else f"{m} min"
+    lig = f"{h}h {m}min" if h else f"{m}m"
     cartoes = [
         ("sistema", "CPU", f"{a.get('cpu', 0):.0f}%", "processador", a.get("cpu", 0) / 100, azul),
-        ("memoria", "Memória", f"{a.get('ram_pct', 0):.0f}%", f"{a.get('ram_usada', 0):.1f} de {a.get('ram_tot', 0):.1f} GB", a.get("ram_pct", 0) / 100, roxo),
-        ("dispositivos", "Rede", "↓ " + _vel(a.get("baixa", 0)), "↑ " + _vel(a.get("sobe", 0)), None, verde),
-        ("shelf", "Disco", f"{a.get('disco_pct', 0):.0f}%", f"{a.get('disco_livre', 0):.0f} GB livres", a.get("disco_pct", 0) / 100, ambar),
-        ("habitos", "Bateria", "—" if bat is None else f"{bat}%", "sem bateria (PC de mesa)" if bat is None else ("carregando" if a.get("carregando") else "na bateria"),
+        ("memoria", "MEMÓRIA", f"{a.get('ram_pct', 0):.0f}%", f"{a.get('ram_usada', 0):.1f} de {a.get('ram_tot', 0):.1f} GB", a.get("ram_pct", 0) / 100, roxo),
+        ("dispositivos", "REDE", "↓ " + _vel(a.get("baixa", 0)), "↑ " + _vel(a.get("sobe", 0)), None, verde),
+        ("shelf", "DISCO", "—" if not a.get("disco_pct") else f"{a.get('disco_pct', 0):.0f}%", f"{a.get('disco_livre', 0):.0f} GB livres", a.get("disco_pct", 0) / 100, ambar),
+        ("habitos", "BATERIA", "—" if bat is None else f"{bat}%", "PC de mesa, sem bateria" if bat is None else ("carregando" if a.get("carregando") else "na bateria"),
          None if bat is None else bat / 100, verde),
-        ("timers", "Ligado há", lig, "desde a última reinicialização", None, rosa),
+        ("timers", "LIGADO HÁ", lig, "desde a última reinicialização", None, rosa),
     ]
     for i, (ic, tit, val, sub, fr, cor) in enumerate(cartoes):
         r = QRectF(area.left() + (i % 3) * (larg + gap), area.top() + (i // 3) * (alt + gap), larg, alt)
         _cartao_metrica(il, p, r, ic, tit, val, sub, fr, cor)
-    botao = QRectF(area.left(), area.bottom() - 40, area.width(), 40)
+    y = area.top() + 2 * alt + gap + 12
+    # botao Otimizar memoria
+    botao = QRectF(area.left(), y, area.width(), 46)
     liberando = getattr(il, "_liberando", None)
     msg = getattr(il, "_liberou", "")
+    sob = False
     p.setPen(QPen(QColor(255, 255, 255, 30), 1))
-    p.setBrush(QColor(255, 255, 255, 18 if not liberando else 8))
-    p.drawRoundedRect(botao, 14, 14)
-    _texto(p, il, botao, "Liberando memória..." if liberando else (msg or "Liberar memória"), 10, BRANCO, QFont.DemiBold, Qt.AlignCenter)
+    p.setBrush(QColor(255, 255, 255, 22 if not liberando else 8))
+    p.drawRoundedRect(botao, 16, 16)
+    rotulo = "Otimizando…" if liberando else (msg or "Otimizar memória")
+    fm = QFontMetrics(_m().fonte(10.5, QFont.DemiBold))
+    tw = fm.horizontalAdvance(rotulo)
+    cx = botao.center().x() - tw / 2 - 12
+    raio = QPainterPath()                                          # raio: icone de "otimizar"
+    c = QPointF(cx, botao.center().y())
+    raio.moveTo(c.x() + 2, c.y() - 8)
+    raio.lineTo(c.x() - 5, c.y() + 1.5)
+    raio.lineTo(c.x() - 0.5, c.y() + 1.5)
+    raio.lineTo(c.x() - 2, c.y() + 8)
+    raio.lineTo(c.x() + 5, c.y() - 1.5)
+    raio.lineTo(c.x() + 0.5, c.y() - 1.5)
+    raio.closeSubpath()
+    p.setPen(Qt.NoPen)
+    p.setBrush(roxo.lighter(130) if not liberando else QColor(150, 150, 170))
+    p.drawPath(raio)
+    _texto(p, il, QRectF(cx + 14, botao.top(), tw + 20, botao.height()), rotulo, 10.5, BRANCO, QFont.DemiBold, Qt.AlignVCenter | Qt.AlignLeft, elide=False)
 
     def _clicou():
         if getattr(il, "_liberando", None):
             return
         il._liberando, il._liberou = True, ""
+        livre_ia = getattr(il, "estado", "ocioso") == "ocioso"          # nao tira o Gemma no meio de uma resposta
 
         def fim(mb):
             il._liberando = None
-            il._liberou = f"Liberei cerca de {mb} MB" if mb > 50 else "Já estava enxuto"
-        liberar_memoria(fim)
+            now = amostra().get("ram_pct", 0)
+            il._liberou = (f"Liberei {mb} MB  ·  memória em {now:.0f}%" if mb > 50 else "Já estava enxuto")
+        liberar_memoria(fim, descarregar_ia=livre_ia)
     il.alvos.append((botao, _clicou))
+    # maiores consumidores de memoria
+    y += 46 + 12
+    resto = QRectF(area.left(), y, area.width(), area.bottom() - y)
+    if resto.height() >= 54:
+        il._cartao(p, resto)
+        _texto(p, il, QRectF(resto.left() + 16, resto.top() + 8, 260, 18), "MAIS USAM MEMÓRIA", 8, CINZA, QFont.DemiBold)
+        top = top_processos(5)
+        if top:
+            mx = max(v for _, v in top) or 1.0
+            n = len(top)
+            cw = (resto.width() - 32) / n
+            for i, (nome, mb) in enumerate(top):
+                x0 = resto.left() + 16 + i * cw
+                _texto(p, il, QRectF(x0, resto.top() + 28, cw - 12, 16), nome, 9, BRANCO, QFont.DemiBold)
+                _barra(p, QRectF(x0, resto.top() + 48, cw - 14, 6), mb / mx, roxo if i else rosa, 5)
+                _texto(p, il, QRectF(x0, resto.top() + 56, cw - 12, 14), f"{mb / 1024:.1f} GB" if mb >= 1024 else f"{mb:.0f} MB", 8, CINZA2)
+        else:
+            _texto(p, il, QRectF(resto.left() + 16, resto.top() + 30, 300, 18), "Lendo os processos…", 9, CINZA2)
 
 
 # =============================================================== foco com tarefas

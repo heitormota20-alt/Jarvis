@@ -48,7 +48,7 @@ CORES = {"ocioso": "#7c9cff", "ouvindo": "#3ddc97", "pensando": "#ffb454", "fala
 ROTULOS = {"ocioso": "Jarvis", "ouvindo": "Ouvindo...", "pensando": "Pensando...", "falando": ""}
 
 COMPACTO_H = 46
-EXP_W, EXP_H = 820, 516
+EXP_W, EXP_H = 860, 480
 SIDE_W = 150   # menu lateral do painel
 BARRA_H = 8    # folga no pe do painel
 MINI_H = 26    # altura do notch minimo (so os olhinhos)
@@ -716,6 +716,25 @@ def desenhar_bateria(p, x, y, w, h, frac, cor, fundo=QColor(255, 255, 255, 40)):
     if fr > 0:
         p.drawRoundedRect(QRectF(x + 1.8, y + 1.8, max(2.0, (w - 3.6) * fr), h - 3.6), h * 0.18, h * 0.18)
     p.restore()
+
+
+def _sair_limpo() -> None:
+    """Fecha o Jarvis devolvendo a barra do Windows ao normal e guardando o que a rede de presenca aprendeu."""
+    try:
+        import jarvis_barra
+        jarvis_barra.restaurar_barra_windows()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        pr = getattr(_ILHA[0], "presenca", None)
+        if pr is not None:
+            pr.salvar()
+    except Exception:  # noqa: BLE001
+        pass
+    os._exit(0)
+
+
+_ILHA = [None]
 
 
 def desenhar_icone(p, nome, cx, cy, s, cor):
@@ -1719,7 +1738,7 @@ class Ilha(QWidget):
             aj.triggered.connect(lambda: (setattr(self, "pagina", 7), setattr(self, "fixa", True), setattr(self, "ultimo_dentro", time.time())))
             m.addAction(aj)
             b = QAction("Sair do Jarvis", self)
-            b.triggered.connect(lambda: os._exit(0))
+            b.triggered.connect(lambda: _sair_limpo())
             m.addAction(b)
             self.menu_aberto = True
             try:
@@ -1813,6 +1832,8 @@ class Ilha(QWidget):
             return
         if av:
             self._aviso(p, r, av, cor, t, humor)
+        elif self.expandida and self.alt > COMPACTO_H + 20:
+            pass                                   # painel aberto: o cabecalho e desenhado dentro do proprio painel
         else:
             cy = r.top() + COMPACTO_H / 2
             desenhar_mascote(p, r.left() + 28, cy + 1, 34, self.estado, t, cor,
@@ -1865,8 +1886,8 @@ class Ilha(QWidget):
                 self._ondas(p, r.right() - 46, cy, cor, t)
             if self.expandida or self.mudo:
                 self._botao_mudo(p, r.right() - 26, cy)
-        if self.expandida and self.alt > COMPACTO_H + 50:
-            p.setOpacity(max(0.0, min(1.0, (self.alt - COMPACTO_H - 50) / 70)))
+        if self.expandida and self.alt > COMPACTO_H + 20:
+            p.setOpacity(max(0.0, min(1.0, (self.alt - COMPACTO_H - 20) / 60)))
             self._painel(p, r, t)
         p.end()
 
@@ -2306,10 +2327,9 @@ class Ilha(QWidget):
     # --------------------------------------------------------------------- painel
     def _painel(self, p, r, t):
         self.alvos, self.tiles_shelf, self.vol_rect, self.abas = [], [], None, []
-        topo = r.top() + COMPACTO_H + 4
-        barra = QRectF(r.left() + 14, topo, r.width() - 28, 38)
-        area = QRectF(r.left() + 14, topo + 38 + 10, r.width() - 28, r.bottom() - 16 - (topo + 38 + 10))
-        self._abas_topo(p, barra)
+        topo = r.top() + 10
+        area = QRectF(r.left() + 14, topo + 40 + 10, r.width() - 28, r.bottom() - 16 - (topo + 40 + 10))
+        self._cabecalho_painel(p, r, t, topo)
         if self.pagina == 0:
             self._pagina_inicio(p, area, t)
         elif self.pagina == 1:
@@ -2320,9 +2340,119 @@ class Ilha(QWidget):
              self._pagina_audio, self._pagina_foco, self._pagina_habitos, self._pagina_lembretes, self._pagina_ajustes, self._pagina_robo, self._pagina_chat, self._pagina_rotinas, self._pagina_memoria, self._pagina_timers, self._pagina_dispositivos,
              self._pagina_sistema, self._pagina_atalhos][self.pagina](p, area)
 
+    def _cabecalho_painel(self, p, r, t, topo):
+        """Topo do painel: abas so com icones a esquerda; a direita o robozinho com a bateria, mic, pin, ajustes e sair."""
+        b, gap = 38.0, 6.0
+        h = 40.0
+        acento = _ac()
+        x = r.right() - 14
+        cor_ic = QColor(190, 197, 216)
+
+        def botao(rect, desenho, fn, ativo=False, perigo=False):
+            p.setPen(QPen(QColor(255, 255, 255, 22), 1))
+            p.setBrush(QColor(255, 96, 112, 60) if perigo else QColor(255, 255, 255, 40 if ativo else 8))
+            p.drawRoundedRect(rect, rect.height() / 2, rect.height() / 2)
+            desenho(rect.center())
+            self.alvos.append((rect, fn))
+
+        # sair (precisa de um segundo clique)
+        r_sair = QRectF(x - b, topo + (h - b) / 2, b, b)
+        armado = time.time() < getattr(self, "_sair_ate", 0.0)
+
+        def d_sair(c):
+            if armado:
+                p.setPen(QColor(255, 190, 196))
+                p.setFont(fonte(7.5, QFont.DemiBold))
+                p.drawText(r_sair, Qt.AlignCenter, "Sair?")
+                return
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(cor_ic, 1.7, Qt.SolidLine, Qt.RoundCap))
+            p.drawArc(QRectF(c.x() - 6.5, c.y() - 6, 13, 13), 130 * 16, 280 * 16)
+            p.drawLine(QPointF(c.x(), c.y() - 8), QPointF(c.x(), c.y() - 1.5))
+
+        def clicou_sair():
+            if time.time() < getattr(self, "_sair_ate", 0.0):
+                _sair_limpo()
+            self._sair_ate = time.time() + 3.0
+        botao(r_sair, d_sair, clicou_sair, perigo=armado)
+        x -= b + gap
+        # ajustes
+        r_aj = QRectF(x - b, topo + (h - b) / 2, b, b)
+        botao(r_aj, lambda c: desenhar_icone(p, "ajustes", c.x(), c.y(), 6.4, QColor(255, 255, 255) if self.pagina == 10 else cor_ic),
+              lambda: (setattr(self, "pagina", 10), setattr(self, "ultimo_dentro", time.time())), ativo=self.pagina == 10)
+        x -= b + gap
+        # pin (fixa o painel aberto)
+
+        def d_pin(c):
+            p.save()
+            p.translate(c.x(), c.y())
+            p.rotate(40)
+            p.setPen(QPen(QColor(255, 255, 255) if self.fixa else cor_ic, 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.setBrush(QColor(255, 255, 255, 200) if self.fixa else Qt.NoBrush)
+            p.drawRoundedRect(QRectF(-3.5, -8, 7, 9), 1.6, 1.6)
+            p.drawLine(QPointF(-6, 1), QPointF(6, 1))
+            p.drawLine(QPointF(0, 1), QPointF(0, 8))
+            p.restore()
+        r_pin = QRectF(x - b, topo + (h - b) / 2, b, b)
+        botao(r_pin, d_pin, lambda: (setattr(self, "fixa", not self.fixa), setattr(self, "ultimo_dentro", time.time())), ativo=self.fixa)
+        x -= b + gap
+        # mic (mudo)
+        r_mic = QRectF(x - b, topo + (h - b) / 2, b, b)
+        botao(r_mic, lambda c: self._botao_mudo(p, c.x(), c.y()), lambda: None, ativo=self.mudo)
+        self.alvo_mudo = r_mic
+        x -= b + gap + 4
+        # robozinho + bateria (de um aparelho Bluetooth conectado, ou a do PC)
+        bat, carregando, origem = None, False, ""
+        bt = self._bt_chips()
+        if bt:
+            bat, origem = bt[0]["bateria"], bt[0].get("nome", "")
+        else:
+            try:
+                import jarvis_paineis
+                am = jarvis_paineis.amostra()
+                bat, carregando, origem = am.get("bat"), bool(am.get("carregando")), "PC"
+            except Exception:  # noqa: BLE001
+                pass
+        fm = QFontMetrics(fonte(9.5, QFont.DemiBold))
+        txt = f"{int(bat)}%" if bat is not None else ""
+        w_bat = (fm.horizontalAdvance(txt) + 8 + 24 + 6) if txt else 0.0
+        w_chip = 48.0 + w_bat
+        chip = QRectF(x - w_chip, topo + (h - 38) / 2, w_chip, 38)
+        p.setPen(QPen(QColor(255, 255, 255, 22), 1))
+        p.setBrush(QColor(255, 255, 255, 8))
+        p.drawRoundedRect(chip, 19, 19)
+        desenhar_mascote(p, chip.left() + 24, chip.center().y() + 1, 30, self.estado, t, cor_estado(self.estado),
+                         self._olhar(chip.left() + 24, chip.center().y()), self._humor())
+        if txt:
+            p.setPen(QColor(235, 238, 248))
+            p.setFont(fonte(9.5, QFont.DemiBold))
+            p.drawText(QRectF(chip.left() + 46, chip.top(), fm.horizontalAdvance(txt) + 4, chip.height()), Qt.AlignVCenter | Qt.AlignLeft, txt)
+            cx_a, cy_a = chip.right() - 6 - 12, chip.center().y()
+            verde = QColor(61, 220, 151) if bat > 20 else QColor(255, 180, 84)
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(QColor(255, 255, 255, 40), 2.4))
+            p.drawEllipse(QPointF(cx_a, cy_a), 9, 9)
+            p.setPen(QPen(verde, 2.4, Qt.SolidLine, Qt.RoundCap))
+            p.drawArc(QRectF(cx_a - 9, cy_a - 9, 18, 18), 90 * 16, int(-max(0.04, min(1.0, bat / 100.0)) * 360 * 16))
+            if carregando:
+                raio = QPainterPath()
+                raio.moveTo(cx_a + 1.5, cy_a - 5)
+                raio.lineTo(cx_a - 3, cy_a + 0.8)
+                raio.lineTo(cx_a, cy_a + 0.8)
+                raio.lineTo(cx_a - 1.5, cy_a + 5)
+                raio.lineTo(cx_a + 3, cy_a - 0.8)
+                raio.lineTo(cx_a, cy_a - 0.8)
+                raio.closeSubpath()
+                p.setPen(Qt.NoPen)
+                p.setBrush(verde)
+                p.drawPath(raio)
+        self.alvos.append((chip, lambda: (setattr(self, "pagina", 0), setattr(self, "ultimo_dentro", time.time()))))
+        x = chip.left() - gap - 4
+        self._abas_topo(p, QRectF(r.left() + 14, topo, x - (r.left() + 14), h))
+
     # ordem e nomes do menu lateral (o indice e o da lista PAGINAS; -1 = abrir a janela de conversa)
     _MENU = [(0, "Início"), (17, "Sistema"), (12, "Conversa"), (14, "Memória"), (5, "Tarefas"), (9, "Lembretes"), (13, "Rotinas"), (8, "Hábitos"), (7, "Foco"), (15, "Timers"),
-             (1, "Letra"), (2, "Copiados"), (3, "Shelf"), (4, "Notas"), (6, "Áudio"), (16, "Bluetooth"), (18, "Atalhos"), (11, "Robô"), (10, "Ajustes")]
+             (1, "Letra"), (2, "Copiados"), (3, "Shelf"), (4, "Notas"), (6, "Áudio"), (16, "Bluetooth"), (18, "Atalhos"), (11, "Robô")]
 
     def _abas_topo(self, p, rect):
         """Barra de abas so com icones, no topo do painel (o nome da aba atual aparece no cabecalho)."""
@@ -2330,8 +2460,8 @@ class Ilha(QWidget):
         p.setBrush(QColor(255, 255, 255, 7))
         p.drawRoundedRect(rect, 19, 19)
         n = len(self._MENU)
-        lado = 34.0
-        gap = min(5.0, max(0.0, (rect.width() - 16 - n * lado) / max(1, n - 1)))
+        lado = min(34.0, (rect.width() - 12) / n)
+        gap = min(5.0, max(0.0, (rect.width() - 12 - n * lado) / max(1, n - 1)))
         x = rect.left() + (rect.width() - (n * lado + (n - 1) * gap)) / 2
         acento = _ac()
         for idx, rotulo in self._MENU:
@@ -5074,7 +5204,7 @@ def _relancar() -> None:
         return
     import subprocess
     subprocess.Popen(["wscript.exe", vbs], creationflags=0x00000008 | 0x00000200, close_fds=True)
-    os._exit(0)
+    _sair_limpo()
 
 
 def iniciar(funcao_jarvis) -> None:
@@ -5087,6 +5217,7 @@ def iniciar(funcao_jarvis) -> None:
     ponte = Ponte()
     ilha = Ilha(ponte)
     ilha.show()
+    _ILHA[0] = ilha
     try:     # rede neural de presenca (humor + aprendizado); Ajustes: "presenca": false desliga
         import jarvis_presenca
         ilha.presenca = jarvis_presenca.iniciar(_config())
@@ -5119,7 +5250,7 @@ def iniciar(funcao_jarvis) -> None:
          "tipo": "notif", "dur": 5.0}))
     menu.addAction(rein)
     sair = QAction("Sair do Jarvis")
-    sair.triggered.connect(lambda: os._exit(0))
+    sair.triggered.connect(lambda: _sair_limpo())
     menu.addAction(sair)
     bandeja.setContextMenu(menu)
 
@@ -5167,7 +5298,7 @@ def iniciar(funcao_jarvis) -> None:
         try:
             funcao_jarvis()
         finally:
-            os._exit(0)
+            _sair_limpo()
 
     threading.Thread(target=rodar, daemon=True).start()
     threading.Thread(target=_laco_dados, args=(ponte,), daemon=True).start()

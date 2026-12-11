@@ -9,6 +9,7 @@ Config (jarvis_config.json):  "menu_fixados": ["Google Chrome", "Spotify", ...] 
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -17,12 +18,14 @@ import threading
 import time
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QLineEdit, QWidget
 
 WIN = sys.platform == "win32"
 PASTA = os.path.dirname(os.path.abspath(__file__))
 ARQ_APPS = os.path.join(PASTA, "jarvis_apps_cache.json")
+PASTA_ICONES = os.path.join(PASTA, "jarvis_icones")
+ARQ_PS_ICONES = os.path.join(PASTA, "jarvis_icones.ps1")
 _SEM_JANELA = 0x08000000
 
 
@@ -146,7 +149,105 @@ class _Base(QWidget):
 
 
 # =================================================================== MENU INICIAR
-_APPS = {"lista": [], "t": 0.0, "carregando": False}
+_APPS = {"lista": [], "t": 0.0, "carregando": False, "icones": False}
+
+
+_PS_ICONES = r"""
+param([string]$Lista, [string]$Pasta, [int]$Tam = 64)
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type -ReferencedAssemblies System.Drawing -Language CSharp -TypeDefinition @'
+using System; using System.Runtime.InteropServices; using System.Drawing; using System.Drawing.Imaging;
+public static class IconeShell {
+  [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IShellItemImageFactory { [PreserveSig] int GetImage(SIZE size, int flags, out IntPtr phbm); }
+  [StructLayout(LayoutKind.Sequential)] struct SIZE { public int cx, cy; }
+  [StructLayout(LayoutKind.Sequential)] struct BITMAP { public int bmType, bmWidth, bmHeight, bmWidthBytes; public short bmPlanes, bmBitsPixel; public IntPtr bmBits; }
+  [StructLayout(LayoutKind.Sequential)] struct BIH { public uint biSize; public int biWidth, biHeight; public ushort biPlanes, biBitCount; public uint biCompression, biSizeImage; public int biXPels, biYPels; public uint biClrUsed, biClrImportant; }
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+  static extern void SHCreateItemFromParsingName(string path, IntPtr pbc, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory ppv);
+  [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+  [DllImport("gdi32.dll")] static extern int GetObject(IntPtr h, int c, ref BITMAP bm);
+  [DllImport("gdi32.dll")] static extern int GetDIBits(IntPtr hdc, IntPtr hbm, uint start, uint lines, byte[] bits, ref BIH bmi, uint usage);
+  [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+  [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+  public static bool Salvar(string appId, string destino, int tam) {
+    IntPtr hbm = IntPtr.Zero;
+    try {
+      Guid iid = new Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b");
+      IShellItemImageFactory f;
+      SHCreateItemFromParsingName("shell:AppsFolder\\" + appId, IntPtr.Zero, ref iid, out f);
+      SIZE s; s.cx = tam; s.cy = tam;
+      if (f.GetImage(s, 0, out hbm) != 0 || hbm == IntPtr.Zero) return false;
+      BITMAP bm = new BITMAP(); GetObject(hbm, Marshal.SizeOf(typeof(BITMAP)), ref bm);
+      int w = bm.bmWidth, h = bm.bmHeight; if (w <= 0 || h <= 0) return false;
+      BIH bih = new BIH(); bih.biSize = (uint)Marshal.SizeOf(typeof(BIH)); bih.biWidth = w; bih.biHeight = -h; bih.biPlanes = 1; bih.biBitCount = 32;
+      byte[] buf = new byte[w * h * 4];
+      IntPtr dc = GetDC(IntPtr.Zero); GetDIBits(dc, hbm, 0, (uint)h, buf, ref bih, 0); ReleaseDC(IntPtr.Zero, dc);
+      using (Bitmap pre = new Bitmap(w, h, PixelFormat.Format32bppPArgb)) {
+        BitmapData d = pre.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
+        Marshal.Copy(buf, 0, d.Scan0, buf.Length); pre.UnlockBits(d);
+        using (Bitmap fim = new Bitmap(w, h, PixelFormat.Format32bppArgb))
+        using (Graphics g = Graphics.FromImage(fim)) { g.DrawImage(pre, 0, 0, w, h); fim.Save(destino, ImageFormat.Png); }
+      }
+      return true;
+    } catch { return false; }
+    finally { if (hbm != IntPtr.Zero) DeleteObject(hbm); }
+  }
+}
+'@
+New-Item -ItemType Directory -Force -Path $Pasta | Out-Null
+$dados = Get-Content -Raw -Encoding UTF8 $Lista | ConvertFrom-Json
+$sha = [System.Security.Cryptography.SHA1]::Create()
+foreach ($a in $dados.apps) {
+  $h = ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($a.id)) | ForEach-Object { $_.ToString('x2') }) -join ''
+  $dest = Join-Path $Pasta ($h.Substring(0, 12) + '.png')
+  if (-not (Test-Path $dest)) { [void][IconeShell]::Salvar($a.id, $dest, $Tam) }
+}
+"""
+
+
+def extrair_icones() -> None:
+    """Pede ao proprio Windows o icone de cada app (os mesmos do menu Iniciar dele) e guarda em PNG. Segundo plano."""
+    if not WIN or _APPS["icones"] or not _APPS["lista"]:
+        return
+    _APPS["icones"] = True
+
+    def run():
+        try:
+            with open(ARQ_PS_ICONES, "w", encoding="utf-8-sig") as f:
+                f.write(_PS_ICONES)
+            subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", ARQ_PS_ICONES,
+                            "-Lista", ARQ_APPS, "-Pasta", PASTA_ICONES], capture_output=True, timeout=240, creationflags=_SEM_JANELA)
+        except Exception:  # noqa: BLE001
+            pass
+        finally:
+            _PIX.clear()
+            _APPS["icones"] = False
+    threading.Thread(target=run, daemon=True).start()
+
+
+_PIX: dict = {}
+
+
+def icone_app(app: dict):
+    """QPixmap do icone do app (do cache em disco) ou None enquanto nao existir."""
+    k = app["id"]
+    if k not in _PIX:
+        arq = os.path.join(PASTA_ICONES, hashlib.sha1(k.encode("utf-8")).hexdigest()[:12] + ".png")
+        pm = QPixmap(arq) if os.path.exists(arq) else QPixmap()
+        _PIX[k] = pm if not pm.isNull() else None
+        if _PIX[k] is None and not _APPS["icones"]:
+            _PIX.pop(k, None)          # ainda nao existe: tenta de novo na proxima vez
+            return None
+    return _PIX.get(k)
+
+
+def _icone_ou_distintivo(p, rect, app, raio=9) -> None:
+    pm = icone_app(app)
+    if pm is not None:
+        p.drawPixmap(rect.toRect(), pm)
+    else:
+        _distintivo(p, rect, app["nome"], raio=raio)
 
 
 def _carregar_cache() -> None:
@@ -163,6 +264,7 @@ def atualizar_apps(forcar: bool = False) -> None:
     if not WIN or _APPS["carregando"]:
         return
     if not forcar and _APPS["lista"] and time.time() - _APPS["t"] < 86400:
+        extrair_icones()               # lista em dia: so completa os icones que faltam
         return
     _APPS["carregando"] = True
 
@@ -185,6 +287,7 @@ def atualizar_apps(forcar: bool = False) -> None:
             pass
         finally:
             _APPS["carregando"] = False
+        extrair_icones()
 
     threading.Thread(target=run, daemon=True).start()
 
@@ -230,6 +333,8 @@ class MenuIniciar(_Base):
         self.busca.textChanged.connect(lambda _t: self._refiltrar())
         self.busca.returnPressed.connect(self._enter)
         self._filtrados: list = []
+        self._t_icones = QTimer(self)
+        self._t_icones.timeout.connect(self._ver_icones)
         _carregar_cache()
 
     def mostrar(self, centro_x: float) -> None:
@@ -239,6 +344,15 @@ class MenuIniciar(_Base):
         self._refiltrar()
         self.abrir(centro_x, self.W, self.H)
         self.busca.setFocus()
+        self._t_icones.start(1000)
+
+    def _ver_icones(self) -> None:
+        if not self.isVisible():
+            self._t_icones.stop()
+            return
+        self.update()
+        if not _APPS["icones"] and not _APPS["carregando"]:
+            self._t_icones.stop()
 
     # --- dados
     def _fixados(self) -> list[dict]:
@@ -301,7 +415,7 @@ class MenuIniciar(_Base):
     # --- desenho
     def paintEvent(self, _e) -> None:
         p = QPainter(self)
-        p.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing | QPainter.SmoothPixmapTransform)
         self.alvos = []
         ac = self._acento()
         self._fundo(p)
@@ -327,7 +441,7 @@ class MenuIniciar(_Base):
                     p.setPen(Qt.NoPen)
                     p.setBrush(QColor(255, 255, 255, 22))
                     p.drawRoundedRect(r.adjusted(3, 2, -3, -2), 12, 12)
-                _distintivo(p, QRectF(r.center().x() - 17, r.top() + 8, 34, 34), a["nome"])
+                _icone_ou_distintivo(p, QRectF(r.center().x() - 17, r.top() + 8, 34, 34), a)
                 p.setPen(QColor(220, 224, 238))
                 p.setFont(_f(8))
                 p.drawText(QRectF(r.left() + 2, r.top() + 46, r.width() - 4, 18), Qt.AlignCenter,
@@ -360,7 +474,7 @@ class MenuIniciar(_Base):
                 p.setPen(Qt.NoPen)
                 p.setBrush(QColor(255, 255, 255, 24 if sob else 14))
                 p.drawRoundedRect(r.adjusted(2, 1, -2, -1), 10, 10)
-            _distintivo(p, QRectF(r.left() + 10, r.center().y() - 12, 24, 24), a["nome"], raio=7)
+            _icone_ou_distintivo(p, QRectF(r.left() + 10, r.center().y() - 12, 24, 24), a, raio=7)
             p.setPen(QColor(232, 235, 246))
             p.setFont(_f(9.5))
             p.drawText(QRectF(r.left() + 44, r.top(), r.width() - 56, lin), Qt.AlignVCenter | Qt.AlignLeft,
