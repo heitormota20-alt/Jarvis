@@ -1,0 +1,659 @@
+"""Paineis novos da ilha expandida: Sistema, Foco com tarefas, Copiados com busca, Atalhos rapidos e o novo Inicio em blocos.
+
+Tudo desenhado com os helpers da propria ilha (cartoes, botoes, fontes). Sem dependencias novas (so ctypes no Windows).
+"""
+from __future__ import annotations
+
+import ctypes
+import datetime as dt
+import json
+import math
+import os
+import re
+import sys
+import threading
+import time
+
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainterPath, QPen
+
+WIN = sys.platform == "win32"
+PASTA = os.path.dirname(os.path.abspath(__file__))
+ARQ_TAREFAS = os.path.join(PASTA, "jarvis_foco_tarefas.json")
+ARQ_FIXADOS = os.path.join(PASTA, "jarvis_copiados_fixados.json")
+
+
+def _m():
+    return sys.modules.get("jarvis_ilha") or sys.modules.get("__main__")
+
+
+def _jv():
+    return sys.modules.get("jarvis_voz")
+
+
+def _cfg() -> dict:
+    try:
+        return _jv()._config()
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _salvar(chave, valor) -> None:
+    try:
+        jv = _jv()
+        c = jv._config()
+        c[chave] = valor
+        jv._salvar_config(c)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+# =============================================================== sistema (ctypes, sem psutil)
+_AM = {"t": 0.0, "dado": {}, "cpu_ant": None, "rede_ant": None}
+
+
+class _FT(ctypes.Structure):
+    _fields_ = [("lo", ctypes.c_ulong), ("hi", ctypes.c_ulong)]
+
+
+class _MEM(ctypes.Structure):
+    _fields_ = [("len", ctypes.c_ulong), ("carga", ctypes.c_ulong), ("total", ctypes.c_ulonglong), ("livre", ctypes.c_ulonglong),
+                ("pf_t", ctypes.c_ulonglong), ("pf_l", ctypes.c_ulonglong), ("v_t", ctypes.c_ulonglong), ("v_l", ctypes.c_ulonglong),
+                ("ext", ctypes.c_ulonglong)]
+
+
+class _PWR(ctypes.Structure):
+    _fields_ = [("ac", ctypes.c_ubyte), ("flag", ctypes.c_ubyte), ("pct", ctypes.c_ubyte), ("res", ctypes.c_ubyte),
+                ("vida", ctypes.c_ulong), ("vida_total", ctypes.c_ulong)]
+
+
+def _ft(x) -> int:
+    return (x.hi << 32) | x.lo
+
+
+def _cpu_pct() -> float:
+    if not WIN:
+        return 23.0
+    i, k, u = _FT(), _FT(), _FT()
+    ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(i), ctypes.byref(k), ctypes.byref(u))
+    ocioso, total = _ft(i), _ft(k) + _ft(u)
+    ant = _AM["cpu_ant"]
+    _AM["cpu_ant"] = (ocioso, total)
+    if not ant or total <= ant[1]:
+        return _AM["dado"].get("cpu", 0.0)
+    dt_, di = total - ant[1], ocioso - ant[0]
+    return max(0.0, min(100.0, 100.0 * (1 - di / dt_)))
+
+
+def _rede_bytes() -> tuple[int, int]:
+    """Soma de bytes recebidos/enviados das interfaces ativas (GetIfTable)."""
+    if not WIN:
+        return (0, 0)
+    try:
+        ip = ctypes.windll.iphlpapi
+        tam = ctypes.c_ulong(0)
+        ip.GetIfTable(None, ctypes.byref(tam), False)
+        buf = ctypes.create_string_buffer(tam.value)
+        if ip.GetIfTable(buf, ctypes.byref(tam), False) != 0:
+            return (0, 0)
+        n = int.from_bytes(buf.raw[0:4], "little")
+        rx = tx = 0
+        for k in range(n):
+            o = 4 + k * 860
+            tipo = int.from_bytes(buf.raw[o + 516:o + 520], "little")
+            oper = int.from_bytes(buf.raw[o + 544:o + 548], "little")
+            if tipo == 24 or oper not in (4, 5):            # loopback / desligada
+                continue
+            rx += int.from_bytes(buf.raw[o + 552:o + 556], "little")
+            tx += int.from_bytes(buf.raw[o + 576:o + 580], "little")
+        return (rx, tx)
+    except Exception:  # noqa: BLE001
+        return (0, 0)
+
+
+def amostra() -> dict:
+    """CPU, memoria, rede, disco, bateria e tempo ligado. Cache de 1,5 s (barato de chamar a cada quadro)."""
+    agora = time.time()
+    if agora - _AM["t"] < 1.5 and _AM["dado"]:
+        return _AM["dado"]
+    d = dict(_AM["dado"])
+    try:
+        d["cpu"] = _cpu_pct()
+        if WIN:
+            m = _MEM()
+            m.len = ctypes.sizeof(m)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+            d["ram_pct"], d["ram_tot"], d["ram_usada"] = float(m.carga), m.total / 2**30, (m.total - m.livre) / 2**30
+            pw = _PWR()
+            ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(pw))
+            d["bat"] = None if pw.pct > 100 else int(pw.pct)
+            d["carregando"] = bool(pw.ac)
+            d["ligado_s"] = ctypes.windll.kernel32.GetTickCount64() / 1000.0
+            import shutil
+            du = shutil.disk_usage(os.environ.get("SystemDrive", "C:") + "\\")
+            d["disco_pct"], d["disco_livre"] = 100.0 * du.used / du.total, du.free / 2**30
+        else:
+            d.update(ram_pct=58.0, ram_tot=15.9, ram_usada=9.2, bat=82, carregando=True, ligado_s=3600.0, disco_pct=64.0, disco_livre=210.0)
+        rx, tx = _rede_bytes() if WIN else (0, 0)
+        ant = _AM["rede_ant"]
+        _AM["rede_ant"] = (agora, rx, tx)
+        if ant and agora > ant[0]:
+            dtm = agora - ant[0]
+            d["baixa"] = max(0, (rx - ant[1]) % 2**32) / dtm
+            d["sobe"] = max(0, (tx - ant[2]) % 2**32) / dtm
+        else:
+            d.setdefault("baixa", 2.5 * 2**20 if not WIN else 0.0)
+            d.setdefault("sobe", 360 * 1024.0 if not WIN else 0.0)
+    except Exception:  # noqa: BLE001
+        pass
+    _AM["t"], _AM["dado"] = agora, d
+    return d
+
+
+def _vel(b: float) -> str:
+    if b >= 2**20:
+        return f"{b / 2**20:.1f} MB/s"
+    return f"{b / 1024:.0f} KB/s"
+
+
+def liberar_memoria(retorno) -> None:
+    """Pede ao Windows para devolver memoria ociosa dos programas (EmptyWorkingSet). Chama retorno(MB liberados)."""
+    def run():
+        if not WIN:
+            return retorno(0)
+        antes = amostra().get("ram_usada", 0)
+        try:
+            ps, k = ctypes.windll.psapi, ctypes.windll.kernel32
+            pids = (ctypes.c_ulong * 4096)()
+            n = ctypes.c_ulong(0)
+            ps.EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(n))
+            for i in range(n.value // 4):
+                h = k.OpenProcess(0x0100 | 0x0400, False, pids[i])      # SET_QUOTA | QUERY_INFORMATION
+                if h:
+                    ps.EmptyWorkingSet(h)
+                    k.CloseHandle(h)
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(1.2)
+        _AM["t"] = 0
+        depois = amostra().get("ram_usada", antes)
+        retorno(max(0, int((antes - depois) * 1024)))
+    threading.Thread(target=run, daemon=True).start()
+
+
+# =============================================================== utilitarios de desenho
+def _barra(p, rect, frac, cor, alt=6.0):
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(255, 255, 255, 28))
+    p.drawRoundedRect(QRectF(rect.left(), rect.center().y() - alt / 2, rect.width(), alt), alt / 2, alt / 2)
+    p.setBrush(cor)
+    p.drawRoundedRect(QRectF(rect.left(), rect.center().y() - alt / 2, max(alt, rect.width() * max(0.0, min(1.0, frac))), alt), alt / 2, alt / 2)
+
+
+def _texto(p, il, rect, txt, tam, cor, peso=QFont.Normal, alin=Qt.AlignLeft | Qt.AlignVCenter, elide=True):
+    f = _m().fonte(tam, peso)
+    p.setFont(f)
+    p.setPen(cor)
+    if elide:
+        txt = QFontMetrics(f).elidedText(str(txt), Qt.ElideRight, int(rect.width()))
+    p.drawText(rect, alin, txt)
+
+
+BRANCO, CINZA, CINZA2 = QColor(245, 247, 255), QColor(150, 158, 182), QColor(120, 128, 150)
+
+
+# =============================================================== atalhos rapidos
+PRESETS = [("Explorador", "app", "explorer"), ("Chrome", "app", "Chrome"), ("Claude", "site", "claude.ai"), ("Figma", "site", "figma.com"),
+           ("Photoshop", "app", "Photoshop"), ("Illustrator", "app", "Illustrator"), ("Spotify", "app", "Spotify"),
+           ("VS Code", "app", "Visual Studio Code"), ("Obsidian", "app", "Obsidian"), ("ClickUp", "app", "ClickUp"),
+           ("WhatsApp", "site", "web.whatsapp.com"), ("Gmail", "site", "mail.google.com"), ("YouTube", "site", "youtube.com"),
+           ("Trello", "site", "trello.com"), ("ChatGPT", "site", "chatgpt.com"), ("Configurações", "app", "Configurações")]
+PADRAO = ["Explorador", "Chrome", "Claude", "Figma", "Photoshop", "Spotify"]
+CORES = [(88, 190, 255), (255, 170, 80), (177, 130, 255), (61, 220, 151), (255, 120, 150), (255, 205, 80)]
+
+
+def atalhos_ativos() -> list:
+    nomes = _cfg().get("atalhos_rapidos")
+    if not isinstance(nomes, list):
+        nomes = PADRAO
+    por_nome = {n: (n, t, a) for n, t, a in PRESETS}
+    return [por_nome[n] for n in nomes if n in por_nome]
+
+
+def abrir_atalho(nome, tipo, alvo) -> None:
+    def run():
+        try:
+            _jv().executar_acao({"tipo": "abrir_site" if tipo == "site" else "abrir_app", "alvo": alvo})
+        except Exception:  # noqa: BLE001
+            pass
+    threading.Thread(target=run, daemon=True).start()
+
+
+def alternar_atalho(nome) -> None:
+    cur = _cfg().get("atalhos_rapidos")
+    cur = list(cur) if isinstance(cur, list) else list(PADRAO)
+    if nome in cur:
+        cur.remove(nome)
+    elif len(cur) < 8:
+        cur.append(nome)
+    _salvar("atalhos_rapidos", cur)
+
+
+def faixa_atalhos(il, p, rect) -> None:
+    """Fileira 'Atalhos rapidos' (usada no Inicio)."""
+    _texto(p, il, QRectF(rect.left() + 2, rect.top(), 200, 16), "Atalhos rápidos", 8.5, QColor(200, 206, 224), QFont.DemiBold)
+    _texto(p, il, QRectF(rect.left() + 104, rect.top(), 120, 16), "· 1 clique", 8, CINZA2)
+    pers = QRectF(rect.right() - 92, rect.top() - 2, 92, 20)
+    _texto(p, il, pers, "Personalizar", 8, CINZA, QFont.DemiBold, Qt.AlignRight | Qt.AlignVCenter)
+    il.alvos.append((pers, lambda: setattr(il, "pagina", 18)))
+    itens = atalhos_ativos()[:6]
+    if not itens:
+        return
+    gap = 8.0
+    w = (rect.width() - gap * (len(itens) - 1)) / len(itens)
+    y = rect.top() + 22
+    h = rect.height() - 22
+    for i, (nome, tipo, alvo) in enumerate(itens):
+        r = QRectF(rect.left() + i * (w + gap), y, w, h)
+        p.setPen(QPen(QColor(255, 255, 255, 26), 1))
+        p.setBrush(QColor(255, 255, 255, 12))
+        p.drawRoundedRect(r, 12, 12)
+        cor = QColor(*CORES[i % len(CORES)])
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(cor.red(), cor.green(), cor.blue(), 60))
+        bad = QRectF(r.left() + 10, r.center().y() - 11, 22, 22)
+        p.drawRoundedRect(bad, 7, 7)
+        _texto(p, il, bad, nome[:1].upper(), 9, cor.lighter(130), QFont.Bold, Qt.AlignCenter)
+        _texto(p, il, QRectF(bad.right() + 7, r.top(), r.width() - 48, r.height()), nome, 9, QColor(235, 238, 248), QFont.DemiBold)
+        il.alvos.append((r, lambda n=nome, t=tipo, a=alvo: abrir_atalho(n, t, a)))
+
+
+def pagina_atalhos(il, p, area) -> None:
+    _texto(p, il, QRectF(area.left() + 16, area.top() + 10, 300, 22), "Atalhos rápidos", 12, BRANCO, QFont.DemiBold)
+    _texto(p, il, QRectF(area.left() + 16, area.top() + 32, area.width() - 32, 16),
+           "Toque para ligar ou desligar. Os escolhidos aparecem no Início (até 8; os 6 primeiros ficam visíveis).", 8.5, CINZA)
+    ativos = [n for n, _, _ in atalhos_ativos()]
+    fm = QFontMetrics(_m().fonte(9, QFont.DemiBold))
+    x, y = area.left() + 16, area.top() + 64
+    for nome, tipo, alvo in PRESETS:
+        w = fm.horizontalAdvance(nome) + 34
+        if x + w > area.right() - 16:
+            x, y = area.left() + 16, y + 38
+        r = QRectF(x, y, w, 30)
+        on = nome in ativos
+        p.setPen(QPen(_m()._ac2(170) if on else QColor(255, 255, 255, 30), 1))
+        p.setBrush(_m()._ac(110) if on else QColor(255, 255, 255, 12))
+        p.drawRoundedRect(r, 15, 15)
+        if on:
+            p.setPen(QPen(QColor(255, 255, 255), 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawLine(QPointF(r.left() + 11, r.center().y()), QPointF(r.left() + 15, r.center().y() + 4))
+            p.drawLine(QPointF(r.left() + 15, r.center().y() + 4), QPointF(r.left() + 21, r.center().y() - 4))
+        _texto(p, il, QRectF(r.left() + 25, r.top(), r.width() - 28, r.height()), nome, 9, BRANCO if on else QColor(185, 191, 210), QFont.DemiBold)
+        il.alvos.append((r, lambda n=nome: alternar_atalho(n)))
+        x += w + 8
+    _texto(p, il, QRectF(area.left() + 16, area.bottom() - 28, area.width() - 32, 16),
+           "Para outro programa, diga: \"Jarvis, abre o ...\"  ·  os apps abrem pelo nome instalado no Windows", 8, CINZA2)
+
+
+# =============================================================== sistema
+def _cartao_metrica(il, p, rect, icone, titulo, valor, sub, frac, cor):
+    il._cartao(p, rect)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(cor.red(), cor.green(), cor.blue(), 55))
+    p.drawRoundedRect(QRectF(rect.left() + 14, rect.top() + 13, 18, 18), 6, 6)
+    _m().desenhar_icone(p, icone, rect.left() + 23, rect.top() + 22, 4.6, cor.lighter(140))
+    _texto(p, il, QRectF(rect.left() + 38, rect.top() + 10, rect.width() - 50, 24), titulo, 8.5, CINZA, QFont.DemiBold)
+    _texto(p, il, QRectF(rect.left() + 16, rect.top() + 36, rect.width() - 30, 32), valor, 19, BRANCO, QFont.Bold)
+    if frac is not None:
+        _barra(p, QRectF(rect.left() + 16, rect.bottom() - 30, rect.width() - 32, 8), frac, cor, 6)
+    _texto(p, il, QRectF(rect.left() + 16, rect.bottom() - 22, rect.width() - 30, 16), sub, 8, CINZA2)
+
+
+def pagina_sistema(il, p, area) -> None:
+    a = amostra()
+    gap = 12.0
+    larg = (area.width() - 2 * gap) / 3
+    alt = (area.height() - 52 - gap) / 2
+    azul, roxo, verde, ambar, rosa = QColor(88, 190, 255), QColor(177, 130, 255), QColor(61, 220, 151), QColor(255, 190, 80), QColor(255, 120, 150)
+    bat = a.get("bat")
+    h = int(a.get("ligado_s", 0) // 3600)
+    m = int(a.get("ligado_s", 0) % 3600 // 60)
+    lig = f"{h}h {m}min" if h else f"{m} min"
+    cartoes = [
+        ("sistema", "CPU", f"{a.get('cpu', 0):.0f}%", "processador", a.get("cpu", 0) / 100, azul),
+        ("memoria", "Memória", f"{a.get('ram_pct', 0):.0f}%", f"{a.get('ram_usada', 0):.1f} de {a.get('ram_tot', 0):.1f} GB", a.get("ram_pct", 0) / 100, roxo),
+        ("dispositivos", "Rede", "↓ " + _vel(a.get("baixa", 0)), "↑ " + _vel(a.get("sobe", 0)), None, verde),
+        ("shelf", "Disco", f"{a.get('disco_pct', 0):.0f}%", f"{a.get('disco_livre', 0):.0f} GB livres", a.get("disco_pct", 0) / 100, ambar),
+        ("habitos", "Bateria", "—" if bat is None else f"{bat}%", "sem bateria (PC de mesa)" if bat is None else ("carregando" if a.get("carregando") else "na bateria"),
+         None if bat is None else bat / 100, verde),
+        ("timers", "Ligado há", lig, "desde a última reinicialização", None, rosa),
+    ]
+    for i, (ic, tit, val, sub, fr, cor) in enumerate(cartoes):
+        r = QRectF(area.left() + (i % 3) * (larg + gap), area.top() + (i // 3) * (alt + gap), larg, alt)
+        _cartao_metrica(il, p, r, ic, tit, val, sub, fr, cor)
+    botao = QRectF(area.left(), area.bottom() - 40, area.width(), 40)
+    liberando = getattr(il, "_liberando", None)
+    msg = getattr(il, "_liberou", "")
+    p.setPen(QPen(QColor(255, 255, 255, 30), 1))
+    p.setBrush(QColor(255, 255, 255, 18 if not liberando else 8))
+    p.drawRoundedRect(botao, 14, 14)
+    _texto(p, il, botao, "Liberando memória..." if liberando else (msg or "Liberar memória"), 10, BRANCO, QFont.DemiBold, Qt.AlignCenter)
+
+    def _clicou():
+        if getattr(il, "_liberando", None):
+            return
+        il._liberando, il._liberou = True, ""
+
+        def fim(mb):
+            il._liberando = None
+            il._liberou = f"Liberei cerca de {mb} MB" if mb > 50 else "Já estava enxuto"
+        liberar_memoria(fim)
+    il.alvos.append((botao, _clicou))
+
+
+# =============================================================== foco com tarefas
+def _ler(arq, padrao):
+    try:
+        with open(arq, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:  # noqa: BLE001
+        return padrao
+
+
+def _gravar(arq, dado) -> None:
+    try:
+        with open(arq, "w", encoding="utf-8") as f:
+            json.dump(dado, f, ensure_ascii=False)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def tarefas() -> list:
+    return _ler(ARQ_TAREFAS, [])
+
+
+def tarefa_add(txt: str) -> None:
+    txt = txt.strip()
+    if txt:
+        t = tarefas()
+        t.append({"t": txt[:120], "ok": False})
+        _gravar(ARQ_TAREFAS, t[-40:])
+
+
+def tarefa_alternar(i: int) -> None:
+    t = tarefas()
+    if 0 <= i < len(t):
+        t[i]["ok"] = not t[i]["ok"]
+        _gravar(ARQ_TAREFAS, t)
+
+
+def tarefa_apagar(i: int) -> None:
+    t = tarefas()
+    if 0 <= i < len(t):
+        t.pop(i)
+        _gravar(ARQ_TAREFAS, t)
+
+
+def pagina_foco(il, p, area) -> None:
+    d = il._hab()
+    esq = QRectF(area.left(), area.top(), 330, area.height())
+    dir_ = QRectF(esq.right() + 12, area.top(), area.right() - esq.right() - 12, area.height())
+    il._cartao(p, esq)
+    il._cartao(p, dir_)
+    if not d:
+        il._vazio(p, esq, "Modo foco indisponível.")
+    else:
+        f = d["foco"]
+        azul, verde = _m()._ac(), QColor(61, 220, 151)
+        ativo = bool(f["fase"])
+        cor = verde if f["fase"] == "pausa" else azul
+        # abas Foco / Pausa
+        for k, (rot, fase) in enumerate((("Foco", "foco"), ("Pausa", "pausa"))):
+            r = QRectF(esq.left() + 18 + k * 84, esq.top() + 16, 78, 26)
+            on = (f["fase"] == fase) or (not ativo and fase == "foco")
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(245, 247, 255) if on else QColor(255, 255, 255, 14))
+            p.drawRoundedRect(r, 13, 13)
+            _texto(p, il, r, rot, 9, QColor(18, 22, 40) if on else CINZA, QFont.DemiBold, Qt.AlignCenter)
+        m, s_ = divmod(int(f["restante"]) if ativo else 25 * 60, 60)
+        _texto(p, il, QRectF(esq.left() + 18, esq.top() + 56, 200, 56), f"{m:02d}:{s_:02d}", 36, BRANCO if ativo else CINZA, QFont.Bold)
+        frac = f["restante"] / max(1, f["dur"]) if ativo else 1.0
+        _barra(p, QRectF(esq.left() + 18, esq.top() + 118, esq.width() - 36, 6), frac, cor, 5)
+        # play / parar
+        pb = QRectF(esq.right() - 18 - 44, esq.top() + 64, 44, 44)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(245, 247, 255))
+        p.drawEllipse(pb)
+        _m().desenhar_icone(p, "pause" if ativo else "play", pb.center().x() + (0 if ativo else 1.5), pb.center().y(), 6.2, QColor(18, 22, 40))
+        il.alvos.append((pb, (lambda: il._hab_acao("foco_parar")) if ativo else (lambda: il._hab_acao("foco_iniciar", 25))))
+        if not ativo:
+            for k, mins in enumerate((15, 25, 50)):
+                il._botao_painel(p, QRectF(esq.left() + 18 + k * 66, esq.top() + 140, 60, 24), f"{mins} min", mins == 25,
+                                 lambda mm=mins: il._hab_acao("foco_iniciar", mm))
+        _texto(p, il, QRectF(esq.left() + 18, esq.top() + 178, 280, 16), f"Hoje: {f['blocos']} bloco{'s' if f['blocos'] != 1 else ''} · {f['min']} min",
+               8.5, QColor(200, 206, 224), QFont.DemiBold)
+        p.setPen(Qt.NoPen)
+        for i in range(min(12, max(4, f["blocos"]))):
+            p.setBrush(azul if i < f["blocos"] else QColor(255, 255, 255, 26))
+            p.drawEllipse(QPointF(esq.left() + 25 + i * 17, esq.top() + 208), 5.5, 5.5)
+        sem = f["semana"]
+        topo = max([v for _, v in sem] + [60])
+        by, bh = esq.bottom() - 26, 74
+        passo = (esq.width() - 36) / 7
+        for i, (lab, v) in enumerate(sem):
+            hh = bh * v / topo
+            p.setPen(Qt.NoPen)
+            p.setBrush(azul if i == len(sem) - 1 else _m()._ac(110))
+            p.drawRoundedRect(QRectF(esq.left() + 18 + i * passo + (passo - 22) / 2, by - max(3, hh), 22, max(3, hh)), 5, 5)
+            _texto(p, il, QRectF(esq.left() + 18 + i * passo, by + 3, passo, 12), lab, 7, CINZA, QFont.Normal, Qt.AlignCenter)
+    # tarefas
+    ts = tarefas()
+    feitas = sum(1 for t in ts if t["ok"])
+    _texto(p, il, QRectF(dir_.left() + 18, dir_.top() + 14, 120, 22), "Tarefas", 11.5, BRANCO, QFont.DemiBold)
+    _texto(p, il, QRectF(dir_.left() + 90, dir_.top() + 16, 120, 18), f"{feitas}/{len(ts)} feitas", 8.5, CINZA)
+    y = dir_.top() + 48
+    cab = dir_.bottom() - 52
+    if not ts:
+        _texto(p, il, QRectF(dir_.left() + 18, y + 6, dir_.width() - 36, 40), "Nenhuma tarefa ainda. Escreva abaixo e aperte Enter.", 9, CINZA, QFont.Normal,
+               Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, False)
+    for i, t in enumerate(ts):
+        if y + 30 > cab:
+            break
+        circ = QRectF(dir_.left() + 18, y + 6, 18, 18)
+        p.setPen(QPen(QColor(255, 255, 255, 90) if not t["ok"] else QColor(61, 220, 151), 1.6))
+        p.setBrush(QColor(61, 220, 151) if t["ok"] else Qt.NoBrush)
+        p.drawEllipse(circ)
+        if t["ok"]:
+            p.setPen(QPen(QColor(10, 30, 20), 2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawLine(QPointF(circ.left() + 4.5, circ.center().y()), QPointF(circ.left() + 8, circ.center().y() + 3.2))
+            p.drawLine(QPointF(circ.left() + 8, circ.center().y() + 3.2), QPointF(circ.left() + 13.5, circ.center().y() - 3.5))
+        linha = QRectF(dir_.left() + 44, y, dir_.width() - 44 - 40, 30)
+        _texto(p, il, linha, t["t"], 9.5, CINZA2 if t["ok"] else QColor(235, 238, 248))
+        if t["ok"]:
+            fm = QFontMetrics(_m().fonte(9.5))
+            w = min(linha.width(), fm.horizontalAdvance(t["t"]))
+            p.setPen(QPen(CINZA2, 1))
+            p.drawLine(QPointF(linha.left(), linha.center().y()), QPointF(linha.left() + w, linha.center().y()))
+        x = QRectF(dir_.right() - 36, y + 5, 20, 20)
+        _texto(p, il, x, "×", 12, QColor(120, 128, 150), QFont.Normal, Qt.AlignCenter)
+        il.alvos.append((QRectF(dir_.left() + 12, y, dir_.width() - 56, 30), lambda ii=i: tarefa_alternar(ii)))
+        il.alvos.append((x.adjusted(-3, -3, 3, 3), lambda ii=i: tarefa_apagar(ii)))
+        y += 32
+    il._campo_em(il.foco_campo, QRectF(dir_.left() + 14, dir_.bottom() - 42, dir_.width() - 28 - 44, 30))
+    plus = QRectF(dir_.right() - 14 - 34, dir_.bottom() - 44, 34, 34)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(255, 255, 255, 26))
+    p.drawEllipse(plus)
+    _texto(p, il, plus, "+", 15, BRANCO, QFont.Normal, Qt.AlignCenter)
+    il.alvos.append((plus, il._foco_enviar))
+
+
+# =============================================================== copiados com busca
+def _fixados() -> list:
+    return _ler(ARQ_FIXADOS, [])
+
+
+def _fixar(txt: str) -> None:
+    f = _fixados()
+    if txt in f:
+        f.remove(txt)
+    else:
+        f.insert(0, txt)
+    _gravar(ARQ_FIXADOS, f[:30])
+
+
+def _tipo(txt: str) -> str:
+    t = txt.strip()
+    if re.match(r"^(https?://|www\.)\S+$", t):
+        return "Link"
+    if re.match(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$", t):
+        return "Cor"
+    return "Texto"
+
+
+def pagina_copiados(il, p, area) -> None:
+    filtro = getattr(il, "_cop_filtro", "Todos")
+    fixados = _fixados()
+    todos = list(il.copiados) + [f for f in fixados if f not in il.copiados]
+    busca = il.cop_busca.text().strip().lower()
+    il._campo_em(il.cop_busca, QRectF(area.left() + 8, area.top() + 8, area.width() - 16, 30))
+    fm = QFontMetrics(_m().fonte(8.5, QFont.DemiBold))
+    contagem = {"Todos": len(todos), "Fixados": len(fixados), "Links": sum(1 for t in todos if _tipo(t) == "Link"),
+                "Cores": sum(1 for t in todos if _tipo(t) == "Cor"), "Texto": sum(1 for t in todos if _tipo(t) == "Texto")}
+    x = area.left() + 8
+    for nome, n in contagem.items():
+        rot = f"{nome} {n}"
+        w = fm.horizontalAdvance(rot) + 22
+        r = QRectF(x, area.top() + 46, w, 24)
+        on = filtro == nome
+        p.setPen(QPen(QColor(255, 255, 255, 30), 1))
+        p.setBrush(QColor(245, 247, 255) if on else QColor(255, 255, 255, 12))
+        p.drawRoundedRect(r, 12, 12)
+        _texto(p, il, r, rot, 8.5, QColor(18, 22, 40) if on else QColor(185, 191, 210), QFont.DemiBold, Qt.AlignCenter)
+        il.alvos.append((r, lambda nn=nome: setattr(il, "_cop_filtro", nn)))
+        x += w + 6
+
+    def passa(t):
+        if filtro == "Fixados" and t not in fixados:
+            return False
+        if filtro == "Links" and _tipo(t) != "Link":
+            return False
+        if filtro == "Cores" and _tipo(t) != "Cor":
+            return False
+        if filtro == "Texto" and _tipo(t) != "Texto":
+            return False
+        return not busca or busca in t.lower()
+    itens = [t for t in todos if passa(t)]
+    itens.sort(key=lambda t: t not in fixados)
+    y = area.top() + 80
+    if not itens:
+        _texto(p, il, QRectF(area.left() + 16, y + 6, area.width() - 32, 40),
+               "Nada por aqui. Copie um texto, link ou cor e ele aparece." if not busca else "Nada encontrado nessa busca.", 9, CINZA, QFont.Normal,
+               Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, False)
+    for t in itens:
+        if y + 38 > area.bottom() - 18:
+            break
+        r = QRectF(area.left() + 8, y, area.width() - 16, 34)
+        fix = t in fixados
+        p.setPen(QPen(_m()._ac2(120) if fix else QColor(255, 255, 255, 22), 1))
+        p.setBrush(QColor(255, 255, 255, 14))
+        p.drawRoundedRect(r, 11, 11)
+        tipo = _tipo(t)
+        tag = QRectF(r.left() + 10, r.top() + 8, 40, 18)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 22))
+        p.drawRoundedRect(tag, 6, 6)
+        _texto(p, il, tag, tipo, 7.5, QColor(200, 206, 224), QFont.DemiBold, Qt.AlignCenter)
+        if tipo == "Cor":
+            p.setBrush(QColor(t.strip()))
+            p.drawEllipse(QRectF(r.right() - 84, r.center().y() - 7, 14, 14))
+        _texto(p, il, QRectF(tag.right() + 10, r.top(), r.width() - 160 - 20, r.height()), " ".join(t.split()), 9, QColor(235, 238, 248))
+        pin = QRectF(r.right() - 64, r.top() + 5, 24, 24)
+        _m().desenhar_icone(p, "foco", pin.center().x(), pin.center().y(), 4.6, _m()._ac2() if fix else QColor(130, 138, 160))
+        cp = QRectF(r.right() - 34, r.top() + 5, 24, 24)
+        _m().desenhar_icone(p, "copiados", cp.center().x(), cp.center().y(), 4.6, QColor(170, 178, 200))
+        il.alvos.append((pin, lambda tt=t: _fixar(tt)))
+        il.alvos.append((r, lambda tt=t: __import__("PySide6.QtWidgets", fromlist=["QApplication"]).QApplication.clipboard().setText(tt)))
+        y += 38
+    _texto(p, il, QRectF(area.left() + 14, area.bottom() - 18, area.width() - 28, 12),
+           "Clique para copiar de novo. Fixados ficam salvos; o resto só na memória. Senhas de gerenciadores são ignoradas.", 7.5, CINZA2)
+
+
+# =============================================================== inicio em blocos
+def pagina_inicio(il, p, area, t) -> None:
+    jv = _jv()
+    nome = getattr(jv, "NOME", "amigo")
+    acento = _m()._ac()
+    gap = 12.0
+    h1 = 206.0
+    # --- cartao do Jarvis (mascote)
+    w1 = 200.0
+    c1 = QRectF(area.left(), area.top(), w1, h1)
+    il._cartao(p, c1)
+    il._rotulo(p, c1, "Jarvis", acento)
+    _m().desenhar_mascote(p, c1.center().x(), c1.top() + 76, 66, il.estado, t, acento, (0.0, 0.0), il.humor)
+    _texto(p, il, QRectF(c1.left() + 8, c1.top() + 116, c1.width() - 16, 24), f"Olá, {nome}!", 13, BRANCO, QFont.Bold, Qt.AlignCenter)
+    estado = {"ouvindo": "Ouvindo...", "pensando": "Pensando...", "falando": "Falando..."}.get(il.estado, "Pronto para ajudar")
+    _texto(p, il, QRectF(c1.left() + 8, c1.top() + 140, c1.width() - 16, 16), estado, 8.5, acento if il.estado != "ocioso" else CINZA, QFont.Normal, Qt.AlignCenter)
+    b_fala = QRectF(c1.left() + 16, c1.bottom() - 40, c1.width() - 16 - 52, 28)
+    p.setPen(QPen(QColor(255, 255, 255, 30), 1))
+    p.setBrush(QColor(255, 255, 255, 18))
+    p.drawRoundedRect(b_fala, 14, 14)
+    _texto(p, il, b_fala, "Conversar", 9, QColor(235, 238, 248), QFont.DemiBold, Qt.AlignCenter)
+    il.alvos.append((b_fala, il.abrir_chat))
+    mic = QRectF(c1.right() - 16 - 30, c1.bottom() - 41, 30, 30)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(255, 255, 255, 26) if il.mudo else acento)
+    p.drawEllipse(mic)
+    il._icone_mic(p, mic.center().x(), mic.center().y() + 0.5, 13.0, QColor(245, 247, 252) if il.mudo else QColor(18, 22, 40), il.mudo)
+    il.alvos.append((mic.adjusted(-4, -4, 4, 4), il._alternar_mudo))
+    # --- musica
+    w3 = 270.0
+    w2 = area.width() - w1 - w3 - 2 * gap
+    c2 = QRectF(c1.right() + gap, area.top(), w2, h1)
+    il._cartao(p, c2)
+    il._cartao_musica(p, c2, t)
+    # --- sistema + fone
+    c3 = QRectF(c2.right() + gap, area.top(), w3, h1)
+    il._cartao(p, c3)
+    il._rotulo(p, c3, "Sistema", QColor(88, 190, 255))
+    a = amostra()
+    linhas = (("CPU", a.get("cpu", 0), QColor(88, 190, 255)), ("RAM", a.get("ram_pct", 0), QColor(177, 130, 255)))
+    y = c3.top() + 36
+    for rot, v, cor in linhas:
+        _texto(p, il, QRectF(c3.left() + 16, y, 36, 18), rot, 8.5, CINZA, QFont.DemiBold)
+        _barra(p, QRectF(c3.left() + 52, y + 9, c3.width() - 52 - 56, 8), v / 100, cor, 6)
+        _texto(p, il, QRectF(c3.right() - 52, y, 38, 18), f"{v:.0f}%", 8.5, BRANCO, QFont.DemiBold, Qt.AlignRight | Qt.AlignVCenter)
+        y += 24
+    _texto(p, il, QRectF(c3.left() + 16, y + 2, 50, 18), "Rede", 8.5, CINZA, QFont.DemiBold)
+    _texto(p, il, QRectF(c3.left() + 58, y + 2, c3.width() - 72, 18), f"↓ {_vel(a.get('baixa', 0))}   ↑ {_vel(a.get('sobe', 0))}", 8.5, BRANCO, QFont.Normal,
+           Qt.AlignRight | Qt.AlignVCenter)
+    y += 30
+    # fone / dispositivo Bluetooth conectado
+    bt = [d for d in (il.dados.get("bluetooth") or []) if d.get("conectado")]
+    rb = QRectF(c3.left() + 12, y, c3.width() - 24, c3.bottom() - y - 12)
+    p.setPen(QPen(QColor(255, 255, 255, 24), 1))
+    p.setBrush(QColor(255, 255, 255, 10))
+    p.drawRoundedRect(rb, 12, 12)
+    if bt:
+        d = bt[0]
+        _m().desenhar_icone_bt(p, d.get("tipo", "fone"), rb.left() + 22, rb.center().y(), 7.0, QColor(210, 216, 235))
+        _texto(p, il, QRectF(rb.left() + 40, rb.top(), rb.width() - 100, rb.height()), d.get("nome", "Dispositivo"), 9, QColor(235, 238, 248), QFont.DemiBold)
+        bat = d.get("bat_txt") or (f"{d['bateria']}%" if d.get("bateria") is not None else "")
+        _texto(p, il, QRectF(rb.right() - 58, rb.top(), 48, rb.height()), bat, 9, BRANCO, QFont.DemiBold, Qt.AlignRight | Qt.AlignVCenter)
+    else:
+        _texto(p, il, rb.adjusted(14, 0, -10, 0), "Nenhum fone conectado", 8.5, CINZA)
+    il.alvos.append((c3, lambda: setattr(il, "pagina", 17)))
+    # --- resumos
+    y = area.top() + h1 + gap
+    h2 = 78.0
+    wt = (area.width() - 2 * gap) / 3
+    xs = [area.left() + i * (wt + gap) for i in range(3)]
+    for x in xs:
+        il._tile(p, QRectF(x, y, wt, h2))
+    il._tile_agenda(p, QRectF(xs[0], y, wt, h2))
+    il._tile_lembretes(p, QRectF(xs[1], y, wt, h2))
+    il._tile_agua(p, QRectF(xs[2], y, wt, h2))
+    # --- atalhos
+    y += h2 + gap
+    faixa_atalhos(il, p, QRectF(area.left(), y, area.width(), max(60.0, area.bottom() - y)))

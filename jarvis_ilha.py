@@ -48,7 +48,7 @@ CORES = {"ocioso": "#7c9cff", "ouvindo": "#3ddc97", "pensando": "#ffb454", "fala
 ROTULOS = {"ocioso": "Jarvis", "ouvindo": "Ouvindo...", "pensando": "Pensando...", "falando": ""}
 
 COMPACTO_H = 46
-EXP_W, EXP_H = 820, 472
+EXP_W, EXP_H = 820, 516
 SIDE_W = 150   # menu lateral do painel
 BARRA_H = 8    # folga no pe do painel
 MINI_H = 26    # altura do notch minimo (so os olhinhos)
@@ -847,6 +847,19 @@ def desenhar_icone(p, nome, cx, cy, s, cor):
             p.setBrush(cor)
             p.drawEllipse(QPointF(kx * s, y), 0.24 * s, 0.24 * s)
             p.setBrush(Qt.NoBrush)
+    elif nome == "sistema":
+        c = QPainterPath()
+        c.moveTo(-s, 0.1 * s)
+        c.lineTo(-0.45 * s, 0.1 * s)
+        c.lineTo(-0.2 * s, -0.85 * s)
+        c.lineTo(0.25 * s, 0.85 * s)
+        c.lineTo(0.5 * s, 0.1 * s)
+        c.lineTo(s, 0.1 * s)
+        p.drawPath(c)
+    elif nome == "atalhos":
+        for gx in (-0.55, 0.55):
+            for gy in (-0.55, 0.55):
+                p.drawRoundedRect(QRectF((gx - 0.38) * s, (gy - 0.38) * s, 0.76 * s, 0.76 * s), 1.6, 1.6)
     elif nome == "prev" or nome == "next":
         lado = -1 if nome == "prev" else 1
         p.setPen(Qt.NoPen)
@@ -932,7 +945,7 @@ def _excluir_da_captura(win_id) -> bool:
 
 PAGINAS = [("inicio", "Início"), ("letra", "Letra"), ("copiados", "Copiados"), ("shelf", "Shelf"),
            ("notas", "Notas"), ("trello", "Trello"), ("audio", "Saída de áudio"), ("foco", "Foco"), ("habitos", "Hábitos"), ("lembretes", "Lembretes"),
-           ("ajustes", "Ajustes"), ("robo", "Robô"), ("chat", "Conversa"), ("rotinas", "Rotinas"), ("memoria", "Memória"), ("timers", "Timers"), ("dispositivos", "Dispositivos")]
+           ("ajustes", "Ajustes"), ("robo", "Robô"), ("chat", "Conversa"), ("rotinas", "Rotinas"), ("memoria", "Memória"), ("timers", "Timers"), ("dispositivos", "Dispositivos"), ("sistema", "Sistema"), ("atalhos", "Atalhos")]
 
 
 # ------------------------------------------------------------------- a ilha
@@ -1171,7 +1184,7 @@ class Ilha(QWidget):
             if texto in self.copiados:
                 self.copiados.remove(texto)
             self.copiados.insert(0, texto)
-            del self.copiados[12:]
+            del self.copiados[40:]
         except Exception:  # noqa: BLE001
             pass
 
@@ -1669,7 +1682,7 @@ class Ilha(QWidget):
                 if self.aviso.get("tipo") == "notif":
                     _abrir_app(self.aviso)
                 self.aviso = None
-            elif self.fixa and self.pagina not in (12, 14) and not any(c.hasFocus() for c, _ in self._campos):
+            elif self.fixa and self.pagina not in (2, 7, 12, 14) and not any(c.hasFocus() for c, _ in self._campos):
                 self.fixa = False          # clicar com o painel fixado solta ele
             elif not self.sobre:
                 self.fixa = True
@@ -2260,9 +2273,9 @@ class Ilha(QWidget):
     def _painel(self, p, r, t):
         self.alvos, self.tiles_shelf, self.vol_rect, self.abas = [], [], None, []
         topo = r.top() + COMPACTO_H + 4
-        lat = QRectF(r.left() + 14, topo, SIDE_W, r.bottom() - 14 - topo)
-        area = QRectF(lat.right() + 20, topo + 2, r.right() - 24 - lat.right() - 20, r.bottom() - 16 - topo - 2)
-        self._lateral(p, r, lat)
+        barra = QRectF(r.left() + 14, topo, r.width() - 28, 38)
+        area = QRectF(r.left() + 14, topo + 38 + 10, r.width() - 28, r.bottom() - 16 - (topo + 38 + 10))
+        self._abas_topo(p, barra)
         if self.pagina == 0:
             self._pagina_inicio(p, area, t)
         elif self.pagina == 1:
@@ -2270,11 +2283,45 @@ class Ilha(QWidget):
         else:
             self._cartao(p, area)
             [None, None, self._pagina_copiados, self._pagina_shelf, self._pagina_notas, self._pagina_trello,
-             self._pagina_audio, self._pagina_foco, self._pagina_habitos, self._pagina_lembretes, self._pagina_ajustes, self._pagina_robo, self._pagina_chat, self._pagina_rotinas, self._pagina_memoria, self._pagina_timers, self._pagina_dispositivos][self.pagina](p, area)
+             self._pagina_audio, self._pagina_foco, self._pagina_habitos, self._pagina_lembretes, self._pagina_ajustes, self._pagina_robo, self._pagina_chat, self._pagina_rotinas, self._pagina_memoria, self._pagina_timers, self._pagina_dispositivos,
+             self._pagina_sistema, self._pagina_atalhos][self.pagina](p, area)
 
     # ordem e nomes do menu lateral (o indice e o da lista PAGINAS; -1 = abrir a janela de conversa)
-    _MENU = [(0, "Início"), (12, "Conversa"), (14, "Memória"), (5, "Tarefas"), (9, "Lembretes"), (13, "Rotinas"), (8, "Hábitos"), (7, "Foco"), (15, "Timers"), (1, "Letra"),
-             (2, "Copiados"), (3, "Shelf"), (4, "Notas"), (6, "Áudio"), (16, "Bluetooth"), (11, "Robô"), (10, "Ajustes")]
+    _MENU = [(0, "Início"), (17, "Sistema"), (12, "Conversa"), (14, "Memória"), (5, "Tarefas"), (9, "Lembretes"), (13, "Rotinas"), (8, "Hábitos"), (7, "Foco"), (15, "Timers"),
+             (1, "Letra"), (2, "Copiados"), (3, "Shelf"), (4, "Notas"), (6, "Áudio"), (16, "Bluetooth"), (18, "Atalhos"), (11, "Robô"), (10, "Ajustes")]
+
+    def _abas_topo(self, p, rect):
+        """Barra de abas so com icones, no topo do painel (o nome da aba atual aparece no cabecalho)."""
+        p.setPen(QPen(QColor(255, 255, 255, 26), 1))
+        p.setBrush(QColor(255, 255, 255, 9))
+        p.drawRoundedRect(rect, 19, 19)
+        n = len(self._MENU)
+        lado = 34.0
+        gap = min(5.0, max(0.0, (rect.width() - 16 - n * lado) / max(1, n - 1)))
+        x = rect.left() + (rect.width() - (n * lado + (n - 1) * gap)) / 2
+        acento = _ac()
+        for idx, rotulo in self._MENU:
+            item = QRectF(x, rect.top() + 2, lado, rect.height() - 4)
+            ativa = idx == self.pagina
+            if ativa:
+                p.setPen(Qt.NoPen)
+                p.setBrush(com_alfa(acento, 0.34))
+                p.drawRoundedRect(item, 15, 15)
+            nome_ic = "chat" if idx < 0 else PAGINAS[idx][0]
+            desenhar_icone(p, nome_ic, item.center().x(), item.center().y(), 6.4, QColor(255, 255, 255) if ativa else QColor(158, 166, 188))
+            selo = self._selo_menu(idx)
+            if selo and selo != "0%":
+                fm = QFontMetrics(fonte(7, QFont.DemiBold))
+                w = max(13.0, fm.horizontalAdvance(selo) + 7)
+                bx = QRectF(item.right() - w + 1, item.top() - 1, w, 13)
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(255, 160, 60))
+                p.drawRoundedRect(bx, 6.5, 6.5)
+                p.setPen(QColor(30, 18, 6))
+                p.setFont(fonte(7, QFont.DemiBold))
+                p.drawText(bx, Qt.AlignCenter, selo)
+            self.abas.append((item, idx))
+            x += lado + gap
 
     def _lateral(self, p, r, rect):
         p.setPen(Qt.NoPen)
@@ -2339,6 +2386,16 @@ class Ilha(QWidget):
         return ""
 
     def _pagina_inicio(self, p, area, t):
+        try:
+            import jarvis_paineis
+            return jarvis_paineis.pagina_inicio(self, p, area, t)
+        except Exception as e:  # noqa: BLE001
+            if not getattr(self, "_err_ini", False):
+                self._err_ini = True
+                print("inicio novo indisponivel, usando o antigo:", str(e)[:100], flush=True)
+        return self._pagina_inicio_antigo(p, area, t)
+
+    def _pagina_inicio_antigo(self, p, area, t):
         jv = sys.modules.get("jarvis_voz")
         nome = getattr(jv, "NOME", "amigo")
         acento = _ac()
@@ -2548,7 +2605,25 @@ class Ilha(QWidget):
         p.setFont(fonte(7.5))
         p.drawText(QRectF(area.left() + 14, area.bottom() - 18, area.width() - 28, 12), Qt.AlignLeft, rodape)
 
+    def _pagina_sistema(self, p, area):
+        import jarvis_paineis
+        jarvis_paineis.pagina_sistema(self, p, area)
+
+    def _pagina_atalhos(self, p, area):
+        import jarvis_paineis
+        jarvis_paineis.pagina_atalhos(self, p, area)
+
+    def _foco_enviar(self):
+        import jarvis_paineis
+        jarvis_paineis.tarefa_add(self.foco_campo.text())
+        self.foco_campo.clear()
+
     def _pagina_copiados(self, p, area):
+        try:
+            import jarvis_paineis
+            return jarvis_paineis.pagina_copiados(self, p, area)
+        except Exception as e:  # noqa: BLE001
+            print("copiados novo indisponivel:", str(e)[:100], flush=True)
         self._linhas(p, area, self.copiados, True, "Nada copiado ainda. Copie um texto e ele aparece aqui.",
                      "Clique em um item para copiar de novo. Fica só na memória; senhas de gerenciadores são ignoradas.")
 
@@ -2803,6 +2878,11 @@ class Ilha(QWidget):
         threading.Thread(target=run, daemon=True).start()
 
     def _pagina_foco(self, p, area):
+        try:
+            import jarvis_paineis
+            return jarvis_paineis.pagina_foco(self, p, area)
+        except Exception as e:  # noqa: BLE001
+            print("foco novo indisponivel:", str(e)[:100], flush=True)
         d = self._hab()
         if not d:
             return self._vazio(p, area, "Modo foco indisponível.")
@@ -3598,6 +3678,11 @@ class Ilha(QWidget):
         self.gm_user.returnPressed.connect(lambda: self.gm_senha.setFocus())
         gm_vis = lambda: self.pagina == 10 and getattr(self, "aj_secao", "") == "gmail" and not self._gmail_ligado()
         self.cb_sel = ""            # cerebro em configuracao (pedindo a chave)
+        self.cop_busca = QLineEdit(self)
+        self.cop_busca.setPlaceholderText("Buscar nos copiados...")
+        self.foco_campo = QLineEdit(self)
+        self.foco_campo.setPlaceholderText("Adicionar uma tarefa e apertar Enter")
+        self.foco_campo.returnPressed.connect(lambda: self._foco_enviar())
         self.cb_chave = QLineEdit(self)
         self.cb_chave.setPlaceholderText("Cole aqui a chave")
         self.cb_chave.setEchoMode(_LE.Password)
@@ -3605,7 +3690,7 @@ class Ilha(QWidget):
         cb_vis = lambda: self.pagina == 10 and getattr(self, "aj_secao", "") == "cerebro" and bool(self.cb_sel) and not self._cb_tem(self.cb_sel)
         self._campos = [(self.chat_campo, lambda: self.pagina == 12), (self.mem_busca, lambda: self.pagina == 14),
                         (self.mem_guardar, lambda: self.pagina == 14), (self.gm_user, gm_vis), (self.gm_senha, gm_vis),
-                        (self.cb_chave, cb_vis)]
+                        (self.cb_chave, cb_vis), (self.cop_busca, lambda: self.pagina == 2), (self.foco_campo, lambda: self.pagina == 7)]
         for c, _ in self._campos:
             c.hide()
 
