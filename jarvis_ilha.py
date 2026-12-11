@@ -1407,6 +1407,14 @@ class Ilha(QWidget):
                 threading.Thread(target=jarvis_paineis.aparar_memoria, daemon=True).start()
             except Exception:  # noqa: BLE001
                 pass
+        if agora - getattr(self, "_t_pesado", 0.0) > 30.0:
+            self._t_pesado = agora   # Photoshop/After/Premiere/Blender na frente: libera o Gemma da memoria
+            if _config().get("gemma_liberar_apps_pesados", True):
+                try:
+                    import jarvis_paineis
+                    threading.Thread(target=jarvis_paineis.liberar_gemma_se_app_pesado, daemon=True).start()
+                except Exception:  # noqa: BLE001
+                    pass
         self._capturar_fundo()
         self.update()
         # taxa de quadros adaptativa: fluida so quando ha movimento; em repouso economiza CPU

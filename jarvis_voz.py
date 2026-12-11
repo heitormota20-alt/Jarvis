@@ -1291,7 +1291,7 @@ def _ollama_livre(mensagens, tokens=320):
         except Exception as e:  # noqa: BLE001
             print(f"({_PROVS[_prov]['nome']} indisponivel, usando o Gemma local: {str(e)[:80]})")
     corpo = {"model": MODELO_LLM, "messages": mensagens, "stream": False, "think": False, "keep_alive": _keep_alive(),
-             "options": {"num_ctx": 8192, "num_predict": tokens, "temperature": 0.3}}
+             "options": {"num_ctx": _llm_ctx(), "num_predict": tokens, "temperature": 0.3}}
     req = urllib.request.Request(OLLAMA_URL, data=json.dumps(corpo).encode("utf-8"), headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=300) as r:
@@ -4152,10 +4152,19 @@ def diagnosticar_gemma() -> None:
 def _keep_alive() -> str:
     """Quanto tempo o Gemma fica na memoria depois do ultimo pedido (liberta RAM/VRAM). Config: llm_keep_alive."""
     try:
-        v = str(_config().get("llm_keep_alive") or "8m")
-        return v if re.fullmatch(r"\d+[smh]", v) else "8m"
+        v = str(_config().get("llm_keep_alive") or "4m")
+        return v if re.fullmatch(r"\d+[smh]", v) else "4m"
     except Exception:  # noqa: BLE001
-        return "8m"
+        return "4m"
+
+
+def _llm_ctx() -> int:
+    """Contexto do Gemma. Tem que ser IGUAL em todas as chamadas: se mudar, o Ollama recarrega o modelo e
+    o cache de contexto (KV) ocupa mais RAM/VRAM. Config: llm_ctx (2048 a 8192, padrao 4096)."""
+    try:
+        return max(2048, min(8192, int(_config().get("llm_ctx") or 4096)))
+    except Exception:  # noqa: BLE001
+        return 4096
 
 
 def _chamar_ollama(mensagens, com_think: bool) -> str:
@@ -4164,7 +4173,7 @@ def _chamar_ollama(mensagens, com_think: bool) -> str:
         "keep_alive": _keep_alive(),
         # contexto folgado: com o prompt (~2000 tokens) + historico + notas, 3072 estourava e o Ollama
         # reprocessava tudo a cada pedido (perdia o cache do inicio do prompt)
-        "options": {"num_ctx": 4096, "num_predict": 140, "temperature": 0.3},
+        "options": {"num_ctx": _llm_ctx(), "num_predict": 140, "temperature": 0.3},
     }
     if com_think:
         corpo["think"] = False  # nao gastar tempo "pensando" em conversa por voz

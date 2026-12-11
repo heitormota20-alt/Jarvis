@@ -230,6 +230,38 @@ def _descarregar_gemma() -> bool:
         return False
 
 
+_PESADOS = ("photoshop.exe", "afterfx.exe", "adobe premiere pro.exe", "illustrator.exe", "indesign.exe", "blender.exe",
+            "davinciresolve.exe", "resolve.exe", "cinema 4d.exe", "figma.exe")
+
+
+def _gemma_carregado() -> bool:
+    try:
+        jv = _jv()
+        import urllib.request
+        url = str(jv.OLLAMA_URL).replace("/api/chat", "/api/ps")
+        with urllib.request.urlopen(url, timeout=2) as r:
+            ms = json.load(r).get("models", [])
+        return any(str(m.get("name", "")).startswith(jv.MODELO_LLM.split(":")[0]) for m in ms)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def liberar_gemma_se_app_pesado() -> bool:
+    """Se o app em primeiro plano e pesado (Photoshop, After, Premiere, Blender...), tira o Gemma da memoria
+    para sobrar RAM/VRAM para ele. O Gemma volta sozinho no proximo comando de voz."""
+    if not WIN:
+        return False
+    try:
+        import jarvis_barra as _b
+        h = ctypes.windll.user32.GetForegroundWindow()
+        exe, _pid = _b._exe_da_janela(h) if h else ("", 0)
+        if os.path.basename(exe).lower() in _PESADOS and _gemma_carregado():
+            return _descarregar_gemma()
+    except Exception:  # noqa: BLE001
+        pass
+    return False
+
+
 class _Luid(ctypes.Structure):
     _fields_ = [("baixo", ctypes.c_ulong), ("alto", ctypes.c_long)]
 
