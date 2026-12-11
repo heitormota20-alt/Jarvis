@@ -1,0 +1,562 @@
+"""Barra de baixo do Jarvis: uma barra de tarefas flutuante, escura e arredondada, no centro da tela.
+
+  Iniciar | apps fixados e abertos | musica | rede, volume | hora e data | notificacoes
+
+Config (jarvis_config.json):
+  "barra_tarefas": true            liga/desliga a barra (padrao: ligada)
+  "barra_esconder_windows": false  esconde a barra do Windows (modo "ocultar automaticamente"); volta sozinha ao sair
+  "barra_apps": ["C:\\\\...\\\\chrome.exe", ...]   apps fixados (padrao: Explorer e Chrome)
+"""
+from __future__ import annotations
+
+import atexit
+import ctypes
+import datetime as dt
+import os
+import sys
+import threading
+import time
+
+from PySide6.QtCore import QFileInfo, QPointF, QRectF, Qt, QTimer
+from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QApplication, QFileIconProvider, QMenu, QWidget
+
+WIN = sys.platform == "win32"
+H = 52               # altura da barra
+ICO = 36             # tamanho de cada botao
+GAP = 4
+MARGEM = 10          # distancia da borda de baixo
+_ICONES = [None]
+
+
+# ------------------------------------------------------------------ Windows
+def _u32():
+    return ctypes.windll.user32
+
+
+def _tecla(*vks):
+    """Aperta e solta uma combinacao de teclas (ex.: Win, Win+N)."""
+    if not WIN:
+        return
+    u = _u32()
+    for v in vks:
+        u.keybd_event(v, 0, 0, 0)
+    for v in reversed(vks):
+        u.keybd_event(v, 0, 2, 0)
+
+
+VK_LWIN, VK_N = 0x5B, 0x4E
+VK_MUDO, VK_VOL_MENOS, VK_VOL_MAIS = 0xAD, 0xAE, 0xAF
+
+
+def _exe_da_janela(hwnd) -> tuple[str, int]:
+    pid = ctypes.c_ulong()
+    _u32().GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    k = ctypes.windll.kernel32
+    h = k.OpenProcess(0x1000, False, pid.value)       # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return "", pid.value
+    try:
+        buf = ctypes.create_unicode_buffer(520)
+        n = ctypes.c_ulong(520)
+        if k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)):
+            return buf.value, pid.value
+    finally:
+        k.CloseHandle(h)
+    return "", pid.value
+
+
+def janelas_abertas() -> dict:
+    """{exe_em_minusculo: [hwnd, ...]} das janelas de programas (as que aparecem na barra de tarefas)."""
+    if not WIN:
+        return {}
+    u = _u32()
+    achadas: dict[str, list[int]] = {}
+    eu = os.getpid()
+    CB = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+    def cb(hwnd, _l):
+        try:
+            if not u.IsWindowVisible(hwnd) or u.GetWindow(hwnd, 4):       # GW_OWNER: so janelas principais
+                return True
+            if u.GetWindowTextLengthW(hwnd) == 0:
+                return True
+            if u.GetWindowLongW(hwnd, -20) & 0x80:                        # WS_EX_TOOLWINDOW
+                return True
+            oculta = ctypes.c_int(0)
+            ctypes.windll.dwmapi.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(oculta), 4)   # DWMWA_CLOAKED
+            if oculta.value:
+                return True
+            exe, pid = _exe_da_janela(hwnd)
+            nome = os.path.basename(exe).lower()
+            if not exe or pid == eu or nome in ("applicationframehost.exe", "textinputhost.exe", "searchhost.exe",
+                                                "startmenuexperiencehost.exe", "shellexperiencehost.exe"):
+                return True
+            achadas.setdefault(exe.lower(), []).append(hwnd)
+        except Exception:  # noqa: BLE001
+            pass
+        return True
+
+    u.EnumWindows(CB(cb), 0)
+    return achadas
+
+
+def abrir_ou_trazer(exe: str, hwnds: list[int]) -> None:
+    if not WIN:
+        return
+    u = _u32()
+    if hwnds:
+        frente = u.GetForegroundWindow()
+        if frente in hwnds and not u.IsIconic(frente):
+            u.ShowWindow(frente, 6)                     # SW_MINIMIZE: clicar de novo minimiza
+        else:
+            alvo = hwnds[0]
+            if u.IsIconic(alvo):
+                u.ShowWindow(alvo, 9)                   # SW_RESTORE
+            u.keybd_event(0x12, 0, 0, 0)                # Alt solta a trava do foco do Windows
+            u.keybd_event(0x12, 0, 2, 0)
+            u.SetForegroundWindow(alvo)
+        return
+    try:
+        os.startfile(exe)  # noqa: S606
+    except Exception:  # noqa: BLE001
+        pass
+
+
+class _AppBar(ctypes.Structure):
+    _fields_ = [("cbSize", ctypes.c_ulong), ("hWnd", ctypes.c_void_p), ("uCallbackMessage", ctypes.c_uint),
+                ("uEdge", ctypes.c_uint), ("rc", ctypes.c_long * 4), ("lParam", ctypes.c_long)]
+
+
+_ORIGINAL = [None]      # estado da barra do Windows antes de mexermos (para devolver igual)
+
+
+def _estado_barra_windows(novo=None) -> int:
+    d = _AppBar()
+    d.cbSize = ctypes.sizeof(d)
+    sh = ctypes.windll.shell32
+    atual = int(sh.SHAppBarMessage(4, ctypes.byref(d)))        # ABM_GETSTATE
+    if novo is not None:
+        d.lParam = novo
+        sh.SHAppBarMessage(10, ctypes.byref(d))                 # ABM_SETSTATE
+    return atual
+
+
+def esconder_barra_windows(esconder: bool) -> None:
+    """Liga/desliga o 'ocultar automaticamente' da barra do Windows. Guarda o estado original e devolve ao sair."""
+    if not WIN:
+        return
+    try:
+        if esconder:
+            if _ORIGINAL[0] is None:
+                _ORIGINAL[0] = _estado_barra_windows()
+                atexit.register(restaurar_barra_windows)
+            _estado_barra_windows((_ORIGINAL[0] | 1))           # ABS_AUTOHIDE
+        else:
+            restaurar_barra_windows()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def restaurar_barra_windows() -> None:
+    if not WIN or _ORIGINAL[0] is None:
+        return
+    try:
+        _estado_barra_windows(_ORIGINAL[0])
+    except Exception:  # noqa: BLE001
+        pass
+    _ORIGINAL[0] = None
+
+
+def _tela_cheia_na_frente(tela) -> bool:
+    """Jogo ou video em tela cheia: a barra se esconde."""
+    if not WIN:
+        return False
+    try:
+        u = _u32()
+        h = u.GetForegroundWindow()
+        if not h or h == u.GetDesktopWindow() or h == u.GetShellWindow():
+            return False
+        classe = ctypes.create_unicode_buffer(64)
+        u.GetClassNameW(h, classe, 64)
+        if classe.value in ("WorkerW", "Progman", "Shell_TrayWnd"):
+            return False
+        r = (ctypes.c_long * 4)()
+        u.GetWindowRect(h, r)
+        g, d = tela.geometry(), tela.devicePixelRatio()
+        return (r[0] <= g.x() * d + 1 and r[1] <= g.y() * d + 1 and r[2] >= (g.x() + g.width()) * d - 1
+                and r[3] >= (g.y() + g.height()) * d - 1)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+# ------------------------------------------------------------------ a barra
+def _achar_chrome() -> str:
+    for base in (os.environ.get("ProgramFiles", ""), os.environ.get("ProgramFiles(x86)", ""), os.environ.get("LOCALAPPDATA", "")):
+        c = os.path.join(base, "Google", "Chrome", "Application", "chrome.exe")
+        if base and os.path.exists(c):
+            return c
+    return ""
+
+
+class Barra(QWidget):
+    def __init__(self, ilha, cfg_fn, acento_fn, mascote_fn):
+        super().__init__()
+        self.ilha, self._cfg, self._acento, self._mascote = ilha, cfg_fn, acento_fn, mascote_fn
+        self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.setMouseTracking(True)
+        self.alvos: list[tuple[QRectF, str, object]] = []      # (area, acao, dado)
+        self.sobre = None
+        self.abertas: dict[str, list[int]] = {}
+        self.fixos = self._ler_fixos()
+        self._icones: dict[str, object] = {}
+        self._escondida_por_tela_cheia = False
+        self._largura = 420
+        self.dica = ""
+        self.resize(self._largura, H + 40)               # 40 px extras em cima para a dica ("Iniciar")
+        self.t = QTimer(self)
+        self.t.timeout.connect(self._tick)
+        self.t.start(1000)
+        self._lento = 0
+        self._tick()
+        self._ajustar_largura()
+        self._posicionar()
+
+    # --- dados
+    def _ler_fixos(self) -> list[str]:
+        lista = self._cfg().get("barra_apps")
+        if isinstance(lista, list) and lista:
+            return [str(x) for x in lista]
+        padrao = [os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "explorer.exe"), _achar_chrome()]
+        return [x for x in padrao if x]
+
+    def _icone(self, exe: str):
+        if exe not in self._icones:
+            try:
+                if _ICONES[0] is None:
+                    _ICONES[0] = QFileIconProvider()
+                self._icones[exe] = _ICONES[0].icon(QFileInfo(exe))
+            except Exception:  # noqa: BLE001
+                self._icones[exe] = None
+        return self._icones[exe]
+
+    def _tick(self) -> None:
+        try:
+            self._lento += 1
+            novo = janelas_abertas() if (self._lento % 2 == 0 or not self.abertas) else self.abertas
+            tc = _tela_cheia_na_frente(self.screen() or QGuiApplication.primaryScreen())
+            if tc != self._escondida_por_tela_cheia:
+                self._escondida_por_tela_cheia = tc
+                self.setVisible(not tc)
+            self.abertas = novo
+            self._ajustar_largura()
+            self._posicionar()
+            self.update()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _itens_apps(self) -> list[tuple[str, list[int]]]:
+        itens = [(e, self.abertas.get(e.lower(), [])) for e in self.fixos]
+        pin = {e.lower() for e in self.fixos}
+        itens += [(e, h) for e, h in self.abertas.items() if e not in pin]
+        return itens
+
+    def _musica(self):
+        try:
+            m = self.ilha.dados.get("musica")
+            return m if m and m.get("titulo") else None
+        except Exception:  # noqa: BLE001
+            return None
+
+    # --- geometria
+    def _posicionar(self) -> None:
+        tela = self.screen() or QGuiApplication.primaryScreen()
+        g = tela.availableGeometry()       # acima da barra do Windows quando ela esta visivel
+        x = g.x() + (g.width() - self.width()) // 2
+        self.move(x, g.y() + g.height() - MARGEM - (H + 40))
+
+    def _medir(self):
+        fm_h = QFont("Segoe UI", 9, QFont.DemiBold)
+        fm_d = QFont("Segoe UI", 8)
+        itens = self._itens_apps()
+        mus = self._musica()
+        hora = dt.datetime.now()
+        txt_h, txt_d = hora.strftime("%H:%M"), hora.strftime("%d/%m/%Y")
+        titulo, w_mus = "", 0
+        if mus:
+            titulo = QFontMetrics(fm_d).elidedText(str(mus.get("titulo", "")), Qt.ElideRight, 120)
+            w_mus = ICO + 6 + QFontMetrics(fm_d).horizontalAdvance(titulo) + 12 + ICO
+        w_rel = max(QFontMetrics(fm_h).horizontalAdvance(txt_h), QFontMetrics(fm_d).horizontalAdvance(txt_d)) + 14
+        total = 12 + ICO + GAP + len(itens) * (ICO + GAP) + 10 + (w_mus + 10 if mus else 0) + 2 * (ICO - 6) + 8 + w_rel + GAP + ICO + 12
+        return itens, mus, titulo, txt_h, txt_d, w_rel, int(total)
+
+    def _ajustar_largura(self) -> None:
+        total = self._medir()[-1]
+        if total != self._largura:        # so muda quando entra/sai app ou musica (nunca dentro do paintEvent)
+            self._largura = total
+            self.setFixedWidth(total)
+
+    # --- desenho
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing | QPainter.SmoothPixmapTransform)
+        ac = self._acento()
+        self.alvos = []
+        fm_h = QFont("Segoe UI", 9, QFont.DemiBold)
+        fm_d = QFont("Segoe UI", 8)
+        itens, mus, titulo, txt_h, txt_d, w_rel, _total = self._medir()
+        W = self.width()
+        topo = 40
+        corpo = QRectF(0.5, topo + 0.5, W - 1, H - 1)
+        # fundo
+        cam = QPainterPath()
+        cam.addRoundedRect(corpo, 20, 20)
+        p.fillPath(cam, QColor(9, 9, 12, 250))
+        p.setPen(QPen(QColor(255, 255, 255, 34), 1))
+        p.drawPath(cam)
+        cy = topo + H / 2
+        x = 12.0
+
+        def botao(rect, acao, dado=None, destaque=False):
+            self.alvos.append((rect, acao, dado))
+            if self.sobre and self.sobre[1] == acao and self.sobre[2] == dado or destaque:
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(255, 255, 255, 30 if destaque else 22))
+                p.drawRoundedRect(rect, 10, 10)
+
+        # Iniciar
+        r = QRectF(x, cy - ICO / 2, ICO, ICO)
+        botao(r, "iniciar", None, destaque=True)
+        s = 7
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(235, 240, 255))
+        c0x, c0y = r.center().x() - s - 1.5, r.center().y() - s - 1.5
+        for i in range(2):
+            for j in range(2):
+                p.drawRoundedRect(QRectF(c0x + i * (s + 3), c0y + j * (s + 3), s, s), 1.6, 1.6)
+        x += ICO + GAP
+
+        # apps
+        for exe, hw in itens:
+            r = QRectF(x, cy - ICO / 2, ICO, ICO)
+            botao(r, "app", exe)
+            ic = self._icone(exe)
+            if ic is not None and not ic.isNull():
+                ic.paint(p, int(r.x() + 6), int(r.y() + 6), ICO - 12, ICO - 12)
+            else:
+                p.setPen(QColor(220, 225, 240))
+                p.setFont(fm_h)
+                p.drawText(r, Qt.AlignCenter, os.path.basename(exe)[:1].upper())
+            if hw:       # marca de "aberto": pontinho, alongado no que esta na frente
+                p.setPen(Qt.NoPen)
+                p.setBrush(ac)
+                frente = _u32().GetForegroundWindow() if WIN else 0
+                larg = 12 if frente in hw else 5
+                p.drawRoundedRect(QRectF(r.center().x() - larg / 2, r.bottom() - 2.5, larg, 3), 1.5, 1.5)
+            x += ICO + GAP
+        x += 4
+        p.setPen(QPen(QColor(255, 255, 255, 40), 1))
+        p.drawLine(QPointF(x, cy - 12), QPointF(x, cy + 12))
+        x += 8
+
+        # musica
+        if mus:
+            r = QRectF(x, cy - ICO / 2, ICO, ICO)
+            botao(r, "musica_abrir")
+            self._mascote(p, r.center().x(), r.center().y(), 26, "ocioso", time.time(), ac)
+            x += ICO + 6
+            p.setPen(QColor(205, 210, 225))
+            p.setFont(fm_d)
+            p.drawText(QRectF(x, cy - 10, 125, 20), Qt.AlignVCenter | Qt.AlignLeft, titulo)
+            x += QFontMetrics(fm_d).horizontalAdvance(titulo) + 12
+            r = QRectF(x, cy - ICO / 2 + 2, ICO - 4, ICO - 4)
+            botao(r, "musica_toggle")
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(235, 240, 255))
+            if mus.get("tocando"):
+                p.drawRoundedRect(QRectF(r.center().x() - 5, r.center().y() - 6, 3.6, 12), 1, 1)
+                p.drawRoundedRect(QRectF(r.center().x() + 1.4, r.center().y() - 6, 3.6, 12), 1, 1)
+            else:
+                tri = QPainterPath()
+                tri.moveTo(r.center().x() - 4, r.center().y() - 7)
+                tri.lineTo(r.center().x() + 6, r.center().y())
+                tri.lineTo(r.center().x() - 4, r.center().y() + 7)
+                tri.closeSubpath()
+                p.fillPath(tri, QColor(235, 240, 255))
+            x += ICO + 10
+
+        # rede e volume
+        r = QRectF(x, cy - (ICO - 6) / 2, ICO - 6, ICO - 6)
+        botao(r, "rede")
+        self._icone_rede(p, r, QColor(225, 230, 245))
+        x += ICO - 6
+        r = QRectF(x, cy - (ICO - 6) / 2, ICO - 6, ICO - 6)
+        botao(r, "volume")
+        self._icone_volume(p, r, QColor(225, 230, 245))
+        x += ICO - 6 + 8
+
+        # hora e data
+        r = QRectF(x, cy - ICO / 2, w_rel, ICO)
+        botao(r, "relogio")
+        p.setPen(QColor(240, 243, 252))
+        p.setFont(fm_h)
+        p.drawText(QRectF(r.x(), r.y() + 1, r.width(), 17), Qt.AlignCenter, txt_h)
+        p.setPen(QColor(150, 158, 178))
+        p.setFont(fm_d)
+        p.drawText(QRectF(r.x(), r.y() + 17, r.width(), 15), Qt.AlignCenter, txt_d)
+        x += w_rel + GAP
+
+        # notificacoes
+        r = QRectF(x, cy - ICO / 2, ICO, ICO)
+        botao(r, "notif")
+        self._icone_sino(p, r, QColor(225, 230, 245))
+
+        # dica (tooltip) sobre o botao
+        if self.sobre and self.dica:
+            f = QFont("Segoe UI", 9)
+            p.setFont(f)
+            tw = QFontMetrics(f).horizontalAdvance(self.dica) + 20
+            a = self.sobre[0]
+            bx = max(2.0, min(W - tw - 2, a.center().x() - tw / 2))
+            cx = QRectF(bx, 4, tw, 26)
+            p.setPen(QPen(QColor(255, 255, 255, 34), 1))
+            p.setBrush(QColor(20, 20, 26, 245))
+            p.drawRoundedRect(cx, 9, 9)
+            p.setPen(QColor(235, 238, 248))
+            p.drawText(cx, Qt.AlignCenter, self.dica)
+        p.end()
+
+    @staticmethod
+    def _icone_volume(p, r, cor):
+        c = r.center()
+        p.setPen(Qt.NoPen)
+        p.setBrush(cor)
+        cam = QPainterPath()
+        cam.moveTo(c.x() - 8, c.y() - 3)
+        cam.lineTo(c.x() - 4, c.y() - 3)
+        cam.lineTo(c.x() + 1, c.y() - 8)
+        cam.lineTo(c.x() + 1, c.y() + 8)
+        cam.lineTo(c.x() - 4, c.y() + 3)
+        cam.lineTo(c.x() - 8, c.y() + 3)
+        cam.closeSubpath()
+        p.drawPath(cam)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(cor, 1.6, Qt.SolidLine, Qt.RoundCap))
+        p.drawArc(QRectF(c.x() - 3, c.y() - 4.5, 9, 9), -50 * 16, 100 * 16)
+        p.drawArc(QRectF(c.x() - 5, c.y() - 7.5, 15, 15), -50 * 16, 100 * 16)
+
+    @staticmethod
+    def _icone_rede(p, r, cor):
+        c = r.center()
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(cor, 1.6, Qt.SolidLine, Qt.RoundCap))
+        p.drawRoundedRect(QRectF(c.x() - 8, c.y() - 6, 16, 10), 2.5, 2.5)
+        p.drawLine(QPointF(c.x(), c.y() + 4), QPointF(c.x(), c.y() + 7))
+        p.drawLine(QPointF(c.x() - 4, c.y() + 7.5), QPointF(c.x() + 4, c.y() + 7.5))
+        p.drawLine(QPointF(c.x() - 4, c.y() - 2), QPointF(c.x() - 4, c.y() + 1))
+        p.drawLine(QPointF(c.x(), c.y() - 2), QPointF(c.x(), c.y() + 1))
+        p.drawLine(QPointF(c.x() + 4, c.y() - 2), QPointF(c.x() + 4, c.y() + 1))
+
+    @staticmethod
+    def _icone_sino(p, r, cor):
+        c = r.center()
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(cor, 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        cam = QPainterPath()
+        cam.moveTo(c.x() - 6, c.y() + 5)
+        cam.lineTo(c.x() + 6, c.y() + 5)
+        cam.cubicTo(c.x() + 3.5, c.y() + 3, c.x() + 5, c.y() - 7, c.x(), c.y() - 7)
+        cam.cubicTo(c.x() - 5, c.y() - 7, c.x() - 3.5, c.y() + 3, c.x() - 6, c.y() + 5)
+        p.drawPath(cam)
+        p.drawArc(QRectF(c.x() - 2.2, c.y() + 5.5, 4.4, 4), 180 * 16, 180 * 16)
+
+    # --- mouse
+    def _alvo_em(self, pos):
+        for a, acao, dado in reversed(self.alvos):
+            if a.contains(pos):
+                return (a, acao, dado)
+        return None
+
+    def mouseMoveEvent(self, e) -> None:
+        novo = self._alvo_em(e.position())
+        if novo != self.sobre:
+            self.sobre = novo
+            nomes = {"iniciar": "Iniciar", "rede": "Rede", "volume": "Volume (role para ajustar)", "relogio": "Calendario",
+                     "notif": "Notificacoes", "musica_toggle": "Tocar / pausar", "musica_abrir": "Musica"}
+            self.dica = nomes.get(novo[1], "") if novo else ""
+            if novo and novo[1] == "app":
+                self.dica = os.path.splitext(os.path.basename(novo[2]))[0].capitalize()
+            self.update()
+
+    def leaveEvent(self, _e) -> None:
+        self.sobre, self.dica = None, ""
+        self.update()
+
+    def wheelEvent(self, e) -> None:
+        if self.sobre and self.sobre[1] == "volume":
+            _tecla(VK_VOL_MAIS if e.angleDelta().y() > 0 else VK_VOL_MENOS)
+
+    def mousePressEvent(self, e) -> None:
+        if e.button() == Qt.RightButton:
+            return self._menu(e.globalPosition().toPoint())
+        al = self._alvo_em(e.position())
+        if not al or e.button() != Qt.LeftButton:
+            return
+        _a, acao, dado = al
+        try:
+            if acao == "iniciar":
+                _tecla(VK_LWIN)
+            elif acao == "app":
+                abrir_ou_trazer(dado, self.abertas.get(dado.lower(), []))
+                QTimer.singleShot(400, self._tick)
+            elif acao == "volume":
+                _tecla(VK_MUDO)
+            elif acao == "rede":
+                os.startfile("ms-settings:network")  # noqa: S606
+            elif acao == "notif":
+                _tecla(VK_LWIN, VK_N)
+            elif acao == "relogio":
+                os.startfile("ms-settings:dateandtime")  # noqa: S606
+            elif acao == "musica_toggle":
+                self.ilha._musica_acao("toggle")
+            elif acao == "musica_abrir":
+                self.ilha._musica_acao("next")
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _menu(self, pos) -> None:
+        m = QMenu()
+        esc = bool(self._cfg().get("barra_esconder_windows", False))
+        a1 = m.addAction("Mostrar a barra do Windows" if esc else "Esconder a barra do Windows")
+        a2 = m.addAction("Desligar esta barra")
+        r = m.exec(pos)
+        if r is a1:
+            self._salvar("barra_esconder_windows", not esc)
+            esconder_barra_windows(not esc)
+        elif r is a2:
+            self._salvar("barra_tarefas", False)
+            esconder_barra_windows(False)
+            self.hide()
+
+    def _salvar(self, k, v) -> None:
+        try:
+            import jarvis_voz as jv
+            cfg = jv._config()
+            cfg[k] = v
+            jv._salvar_config(cfg)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def iniciar(ilha, cfg_fn, acento_fn, mascote_fn):
+    """Cria a barra (se ligada). Devolve o widget ou None."""
+    cfg = cfg_fn()
+    if not cfg.get("barra_tarefas", True):
+        return None
+    if cfg.get("barra_esconder_windows", False):
+        esconder_barra_windows(True)
+    b = Barra(ilha, cfg_fn, acento_fn, mascote_fn)
+    b.show()
+    return b

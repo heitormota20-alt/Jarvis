@@ -1579,6 +1579,31 @@ class Ilha(QWidget):
     def _set_atualizar(self, v):
         _salvar_config("atualizar_sozinho", bool(v))
 
+    def _set_barra(self, v):
+        """Liga/desliga a barra de baixo na hora."""
+        _salvar_config("barra_tarefas", bool(v))
+        try:
+            import jarvis_barra
+            b = getattr(self, "barra", None)
+            if v and b is None:
+                self.barra = jarvis_barra.iniciar(self, _config, _acento_base, desenhar_mascote)
+            elif v and b is not None:
+                b.show()
+            elif b is not None:
+                b.hide()
+                jarvis_barra.esconder_barra_windows(False)
+                _salvar_config("barra_esconder_windows", False)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _set_esconder_windows(self, v):
+        _salvar_config("barra_esconder_windows", bool(v))
+        try:
+            import jarvis_barra
+            jarvis_barra.esconder_barra_windows(bool(v) and getattr(self, "barra", None) is not None)
+        except Exception:  # noqa: BLE001
+            pass
+
     def _set_vidro(self, v):
         self.vidro_on = bool(v)
         _salvar_config("vidro", bool(v))
@@ -3960,10 +3985,14 @@ class Ilha(QWidget):
         nivel = str(cfg.get("sarcasmo", "leve")).lower()
         ditado = cfg.get("ditado", True) is not False
         atualizar = cfg.get("atualizar_sozinho", True) is not False
+        barra = cfg.get("barra_tarefas", True) is not False
+        esc_win = bool(cfg.get("barra_esconder_windows", False))
         linhas = [
             ("Sarcasmo", [("Nenhum", "nenhum"), ("Leve", "leve"), ("Médio", "medio")], self._set_sarcasmo, lambda v: nivel == v),
             ("Ditado", [("Ligado", True), ("Desligado", False)], self._set_ditado, lambda v: ditado == v),
             ("Atualizar sozinho", [("Ligado", True), ("Desligado", False)], self._set_atualizar, lambda v: atualizar == v),
+            ("Barra de baixo", [("Ligada", True), ("Desligada", False)], self._set_barra, lambda v: barra == v),
+            ("Barra do Windows", [("Esconder", True), ("Normal", False)], self._set_esconder_windows, lambda v: esc_win == v),
         ]
         fm = QFontMetrics(fonte(8.5, QFont.DemiBold))
         y = c.top() + 4
@@ -3989,6 +4018,7 @@ class Ilha(QWidget):
             "Sarcasmo: o humor seco de mordomo britânico nas respostas. Vale na próxima fala.",
             "Ditado: segure Ctrl+Windows, fale e solte; o texto é digitado onde estiver o cursor. Shift junto = polir o texto.",
             "Atualizar sozinho: ao abrir, o Jarvis traz a versão mais nova do GitHub (vale na próxima abertura).",
+            "Barra de baixo: barra flutuante com Iniciar, apps, música, volume e hora. Esconder deixa a do Windows em 'ocultar automaticamente' (volta ao normal ao fechar).",
         ]
         for t in textos:
             y = self._aj_texto(p, c, y, t, h=34, tam=8)
@@ -4941,6 +4971,11 @@ def iniciar(funcao_jarvis) -> None:
     ponte = Ponte()
     ilha = Ilha(ponte)
     ilha.show()
+    try:     # barra de tarefas flutuante, embaixo (Ajustes > Personalidade liga/desliga)
+        import jarvis_barra
+        ilha.barra = jarvis_barra.iniciar(ilha, _config, _acento_base, desenhar_mascote)
+    except Exception as e:  # noqa: BLE001
+        print("barra de baixo indisponivel:", str(e)[:100])
     bandeja = QSystemTrayIcon(_icone(), app)
     menu = QMenu()
     chat_win = ChatJanela(ponte)
@@ -4967,7 +5002,7 @@ def iniciar(funcao_jarvis) -> None:
     bandeja.setContextMenu(menu)
 
     # atualizacao automatica: quando os arquivos do Jarvis mudam na pasta, ele se reinicia sozinho
-    arquivos = [os.path.join(PASTA, n) for n in ("jarvis_voz.py", "jarvis_ilha.py", "jarvis_claude.py", "jarvis_hook.py", "jarvis_habitos.py", "jarvis_setup.py")]
+    arquivos = [os.path.join(PASTA, n) for n in ("jarvis_voz.py", "jarvis_ilha.py", "jarvis_claude.py", "jarvis_hook.py", "jarvis_habitos.py", "jarvis_setup.py", "jarvis_barra.py")]
 
     def _mtimes():
         return tuple(os.path.getmtime(a) if os.path.exists(a) else 0.0 for a in arquivos)
