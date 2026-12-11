@@ -1755,8 +1755,8 @@ class Ilha(QWidget):
         R = caminho.boundingRect()
         p.save()
         p.setClipPath(caminho)
-        if sutil or av:
-            p.fillRect(R, QColor(9, 9, 12, 252))
+        if sutil or av or self.expandida:
+            p.fillRect(R, QColor(8, 8, 10, 252))      # painel quase preto, cartoes chapados por cima
         else:
             self._vidro(p, R)
         if letra:
@@ -1769,9 +1769,9 @@ class Ilha(QWidget):
         p.save()
         if self.estilo == "notch":
             p.setClipRect(QRectF(r.left() - 30, r.top() + 1.0, r.width() + 60, r.height() + 40))
-        if sutil or av:
+        if sutil or av or self.expandida:
             p.setBrush(Qt.NoBrush)
-            p.setPen(QPen(QColor(255, 255, 255, 20), 1.0))
+            p.setPen(QPen(QColor(255, 255, 255, 22), 1.0))
             p.drawPath(caminho)
         else:
             self._borda(p, caminho, r, raio)
@@ -2212,7 +2212,15 @@ class Ilha(QWidget):
             self._botao(p, QRectF(r.right() - 16 - 92 - 8 - 76, y, 76, 22), "Negar", False, lambda: self._cc_responder("deny", pid))
             p.setPen(QColor(235, 205, 160))
             p.setFont(fonte(8))
-            p.drawText(QRectF(r.left() + 60, y, 170, 22), Qt.AlignVCenter | Qt.AlignLeft, 'ou diga "Jarvis, permite" · Ctrl+Alt+Y')
+            fila = max(0, len(self.cc.get("permissoes") or []) - 1)
+            try:   # tempo restante antes de o Claude Code perguntar no terminal
+                espera = float(getattr(CC, "ESPERA_PADRAO", 25.0)) if CC is not None else 25.0
+                resta = max(0, int(espera - (time.time() - float(pm.get("t", time.time())))))
+            except Exception:  # noqa: BLE001
+                resta = None
+            partes = ([f"+{fila} na fila"] if fila else []) + ([f"{resta}s para responder"] if resta is not None else []) + ["Ctrl+Alt+Y"]
+            p.drawText(QRectF(r.left() + 60, y, 170, 22), Qt.AlignVCenter | Qt.AlignLeft,
+                       QFontMetrics(p.font()).elidedText("  ·  ".join(partes), Qt.ElideRight, 170))
         elif tipo == "claude_fim":
             s = av["s"]
             desenhar_mascote(p, cx, cy - 4, 34, "ocioso", t, verde, (0.0, 0.0), "feliz")
@@ -2260,6 +2268,8 @@ class Ilha(QWidget):
     def _cc_responder(self, decisao, pid):
         if CC is not None:
             CC.responder(decisao, pid)
+        # o robo reage: aprovar anima, negar da um susto leve (a ilha so devolve a decisao; quem executa e o Claude Code)
+        self.humor, self.humor_ate = ("feliz" if decisao == "allow" else "surpreso"), time.time() + 1.8
         self.cc["permissoes"] = [x for x in self.cc.get("permissoes", []) if x["id"] != pid]
 
     def _cc_visto(self, sid):
@@ -2292,8 +2302,8 @@ class Ilha(QWidget):
 
     def _abas_topo(self, p, rect):
         """Barra de abas so com icones, no topo do painel (o nome da aba atual aparece no cabecalho)."""
-        p.setPen(QPen(QColor(255, 255, 255, 26), 1))
-        p.setBrush(QColor(255, 255, 255, 9))
+        p.setPen(QPen(QColor(255, 255, 255, 22), 1))
+        p.setBrush(QColor(255, 255, 255, 7))
         p.drawRoundedRect(rect, 19, 19)
         n = len(self._MENU)
         lado = 34.0
@@ -2305,7 +2315,7 @@ class Ilha(QWidget):
             ativa = idx == self.pagina
             if ativa:
                 p.setPen(Qt.NoPen)
-                p.setBrush(com_alfa(acento, 0.34))
+                p.setBrush(QColor(255, 255, 255, 34))      # aba ativa: pilula cinza, sem cor de destaque
                 p.drawRoundedRect(item, 15, 15)
             nome_ic = "chat" if idx < 0 else PAGINAS[idx][0]
             desenhar_icone(p, nome_ic, item.center().x(), item.center().y(), 6.4, QColor(255, 255, 255) if ativa else QColor(158, 166, 188))
@@ -4391,11 +4401,8 @@ class Ilha(QWidget):
         self._aj_texto(p, c, y, "Assistente de voz para Windows: Gemma (Ollama) ou nuvem, voz Kokoro/Edge, ilha em PySide6.", 40)
 
     def _cartao(self, p, rect):
-        g = QLinearGradient(0, rect.top(), 0, rect.bottom())
-        g.setColorAt(0, QColor(255, 255, 255, 26))
-        g.setColorAt(1, QColor(255, 255, 255, 10))
-        p.setBrush(QBrush(g))
-        p.setPen(QPen(QColor(255, 255, 255, 30), 1))
+        p.setBrush(QColor(255, 255, 255, 9))             # cartao chapado: cinza quase preto com borda fina
+        p.setPen(QPen(QColor(255, 255, 255, 22), 1))
         p.drawRoundedRect(rect, 18, 18)
 
     def _rotulo(self, p, rect, txt, cor):
