@@ -168,6 +168,23 @@ def restaurar_barra_windows() -> None:
     _ORIGINAL[0] = None
 
 
+_SHELL = ("startmenuexperiencehost.exe", "searchhost.exe", "searchapp.exe", "shellexperiencehost.exe", "textinputhost.exe")
+
+
+def _menu_iniciar_aberto() -> bool:
+    """Menu Iniciar / pesquisa / central de notificacoes na frente: a barra sai da frente para nao brigar com eles."""
+    if not WIN:
+        return False
+    try:
+        h = _u32().GetForegroundWindow()
+        if not h:
+            return False
+        exe, _pid = _exe_da_janela(h)
+        return os.path.basename(exe).lower() in _SHELL
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _tela_cheia_na_frente(tela) -> bool:
     """Jogo ou video em tela cheia: a barra se esconde."""
     if not WIN:
@@ -179,7 +196,7 @@ def _tela_cheia_na_frente(tela) -> bool:
             return False
         classe = ctypes.create_unicode_buffer(64)
         u.GetClassNameW(h, classe, 64)
-        if classe.value in ("WorkerW", "Progman", "Shell_TrayWnd"):
+        if classe.value in ("WorkerW", "Progman", "Shell_TrayWnd", "Windows.UI.Core.CoreWindow"):
             return False
         r = (ctypes.c_long * 4)()
         u.GetWindowRect(h, r)
@@ -214,14 +231,22 @@ class Barra(QWidget):
         self._icones: dict[str, object] = {}
         self._escondida_por_tela_cheia = False
         self._largura = 420
+        self._w = 420.0                                  # largura animada da pilula (desliza como a do Windows 11)
+        self._xs: dict = {}                              # x animado de cada item
+        self._al: dict = {}                              # opacidade animada de cada item
+        self._escondida_por_menu = False
         self.dica = ""
         self.resize(self._largura, H + 40)               # 40 px extras em cima para a dica ("Iniciar")
         self.t = QTimer(self)
         self.t.timeout.connect(self._tick)
-        self.t.start(1000)
+        self.t.start(600)
+        self.anim = QTimer(self)
+        self.anim.timeout.connect(self._passo)
         self._lento = 0
         self._tick()
         self._ajustar_largura()
+        self._w = self._alvo_larg                        # primeira vez: sem animar
+        self.setFixedWidth(int(self._w))
         self._posicionar()
 
     # --- dados
@@ -247,9 +272,10 @@ class Barra(QWidget):
             self._lento += 1
             novo = janelas_abertas() if (self._lento % 2 == 0 or not self.abertas) else self.abertas
             tc = _tela_cheia_na_frente(self.screen() or QGuiApplication.primaryScreen())
-            if tc != self._escondida_por_tela_cheia:
-                self._escondida_por_tela_cheia = tc
-                self.setVisible(not tc)
+            menu = _menu_iniciar_aberto()
+            if tc != self._escondida_por_tela_cheia or menu != self._escondida_por_menu:
+                self._escondida_por_tela_cheia, self._escondida_por_menu = tc, menu
+                self.setVisible(not (tc or menu))
             self.abertas = novo
             self._ajustar_largura()
             self._posicionar()
@@ -284,19 +310,82 @@ class Barra(QWidget):
         mus = self._musica()
         hora = dt.datetime.now()
         txt_h, txt_d = hora.strftime("%H:%M"), hora.strftime("%d/%m/%Y")
-        titulo, w_mus = "", 0
+        titulo, adv = "", 0
         if mus:
             titulo = QFontMetrics(fm_d).elidedText(str(mus.get("titulo", "")), Qt.ElideRight, 120)
-            w_mus = ICO + 6 + QFontMetrics(fm_d).horizontalAdvance(titulo) + 12 + ICO
+            adv = QFontMetrics(fm_d).horizontalAdvance(titulo)
         w_rel = max(QFontMetrics(fm_h).horizontalAdvance(txt_h), QFontMetrics(fm_d).horizontalAdvance(txt_d)) + 14
-        total = 12 + ICO + GAP + len(itens) * (ICO + GAP) + 10 + (w_mus + 10 if mus else 0) + 2 * (ICO - 6) + 8 + w_rel + GAP + ICO + 12
-        return itens, mus, titulo, txt_h, txt_d, w_rel, int(total)
+        # posicoes-alvo de cada item (o desenho desliza ate elas)
+        alvo: dict = {}
+        x = 12.0
+        alvo["iniciar"] = x
+        x += ICO + GAP
+        for exe, _h in itens:
+            alvo[("app", exe)] = x
+            x += ICO + GAP
+        x += 4
+        alvo["sep"] = x
+        x += 8
+        if mus:
+            alvo["musica"] = x
+            x += ICO + 6
+            alvo["titulo"] = x
+            x += adv + 12
+            alvo["toggle"] = x
+            x += ICO + 10
+        alvo["rede"] = x
+        x += ICO - 6
+        alvo["volume"] = x
+        x += ICO - 6 + 8
+        alvo["relogio"] = x
+        x += w_rel + GAP
+        alvo["notif"] = x
+        total = int(x + ICO + 12)
+        return itens, mus, titulo, txt_h, txt_d, w_rel, total, alvo
 
     def _ajustar_largura(self) -> None:
-        total = self._medir()[-1]
-        if total != self._largura:        # so muda quando entra/sai app ou musica (nunca dentro do paintEvent)
-            self._largura = total
-            self.setFixedWidth(total)
+        m = self._medir()
+        total, alvo = m[6], m[7]
+        self._alvo_larg, self._alvo_xs = float(total), alvo
+        for k in alvo:                                     # item novo nasce no lugar, com fade-in
+            if k not in self._xs:
+                self._xs[k] = alvo[k]
+                self._al[k] = 0.0 if isinstance(k, tuple) else 1.0
+        for k in list(self._xs):                           # item que saiu some
+            if k not in alvo:
+                self._xs.pop(k, None)
+                self._al.pop(k, None)
+        if not self.anim.isActive():
+            self.anim.start(16)
+
+    def _passo(self) -> None:
+        """Um quadro da animacao: tudo escorrega para o lugar certo (largura, posicoes, fade)."""
+        mexeu = False
+        k = 0.28
+        d = self._alvo_larg - self._w
+        if abs(d) > 0.4:
+            self._w += d * k
+            mexeu = True
+        else:
+            self._w = self._alvo_larg
+        for ch, tx in self._alvo_xs.items():
+            dx = tx - self._xs.get(ch, tx)
+            if abs(dx) > 0.3:
+                self._xs[ch] = self._xs.get(ch, tx) + dx * k
+                mexeu = True
+            else:
+                self._xs[ch] = tx
+            a = self._al.get(ch, 1.0)
+            if a < 1.0:
+                self._al[ch] = min(1.0, a + 0.12)
+                mexeu = True
+        lw = int(round(self._w))
+        if lw != self.width():
+            self.setFixedWidth(lw)
+        self._posicionar()
+        self.update()
+        if not mexeu:
+            self.anim.stop()
 
     # --- desenho
     def paintEvent(self, _e) -> None:
@@ -306,7 +395,8 @@ class Barra(QWidget):
         self.alvos = []
         fm_h = QFont("Segoe UI", 9, QFont.DemiBold)
         fm_d = QFont("Segoe UI", 8)
-        itens, mus, titulo, txt_h, txt_d, w_rel, _total = self._medir()
+        itens, mus, titulo, txt_h, txt_d, w_rel, _total, alvo = self._medir()
+        X = lambda ch: self._xs.get(ch, alvo[ch])          # noqa: E731  x animado do item
         W = self.width()
         topo = 40
         corpo = QRectF(0.5, topo + 0.5, W - 1, H - 1)
@@ -316,8 +406,9 @@ class Barra(QWidget):
         p.fillPath(cam, QColor(9, 9, 12, 250))
         p.setPen(QPen(QColor(255, 255, 255, 34), 1))
         p.drawPath(cam)
+        p.save()
+        p.setClipPath(cam)
         cy = topo + H / 2
-        x = 12.0
 
         def botao(rect, acao, dado=None, destaque=False):
             self.alvos.append((rect, acao, dado))
@@ -327,7 +418,7 @@ class Barra(QWidget):
                 p.drawRoundedRect(rect, 10, 10)
 
         # Iniciar
-        r = QRectF(x, cy - ICO / 2, ICO, ICO)
+        r = QRectF(X("iniciar"), cy - ICO / 2, ICO, ICO)
         botao(r, "iniciar", None, destaque=True)
         s = 7
         p.setPen(Qt.NoPen)
@@ -336,11 +427,11 @@ class Barra(QWidget):
         for i in range(2):
             for j in range(2):
                 p.drawRoundedRect(QRectF(c0x + i * (s + 3), c0y + j * (s + 3), s, s), 1.6, 1.6)
-        x += ICO + GAP
 
         # apps
         for exe, hw in itens:
-            r = QRectF(x, cy - ICO / 2, ICO, ICO)
+            r = QRectF(X(("app", exe)), cy - ICO / 2, ICO, ICO)
+            p.setOpacity(self._al.get(("app", exe), 1.0))
             botao(r, "app", exe)
             ic = self._icone(exe)
             if ic is not None and not ic.isNull():
@@ -355,23 +446,19 @@ class Barra(QWidget):
                 frente = _u32().GetForegroundWindow() if WIN else 0
                 larg = 12 if frente in hw else 5
                 p.drawRoundedRect(QRectF(r.center().x() - larg / 2, r.bottom() - 2.5, larg, 3), 1.5, 1.5)
-            x += ICO + GAP
-        x += 4
+        p.setOpacity(1.0)
         p.setPen(QPen(QColor(255, 255, 255, 40), 1))
-        p.drawLine(QPointF(x, cy - 12), QPointF(x, cy + 12))
-        x += 8
+        p.drawLine(QPointF(X("sep"), cy - 12), QPointF(X("sep"), cy + 12))
 
         # musica
         if mus:
-            r = QRectF(x, cy - ICO / 2, ICO, ICO)
+            r = QRectF(X("musica"), cy - ICO / 2, ICO, ICO)
             botao(r, "musica_abrir")
             self._mascote(p, r.center().x(), r.center().y(), 26, "ocioso", time.time(), ac)
-            x += ICO + 6
             p.setPen(QColor(205, 210, 225))
             p.setFont(fm_d)
-            p.drawText(QRectF(x, cy - 10, 125, 20), Qt.AlignVCenter | Qt.AlignLeft, titulo)
-            x += QFontMetrics(fm_d).horizontalAdvance(titulo) + 12
-            r = QRectF(x, cy - ICO / 2 + 2, ICO - 4, ICO - 4)
+            p.drawText(QRectF(X("titulo"), cy - 10, 125, 20), Qt.AlignVCenter | Qt.AlignLeft, titulo)
+            r = QRectF(X("toggle"), cy - ICO / 2 + 2, ICO - 4, ICO - 4)
             botao(r, "musica_toggle")
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(235, 240, 255))
@@ -385,20 +472,17 @@ class Barra(QWidget):
                 tri.lineTo(r.center().x() - 4, r.center().y() + 7)
                 tri.closeSubpath()
                 p.fillPath(tri, QColor(235, 240, 255))
-            x += ICO + 10
 
         # rede e volume
-        r = QRectF(x, cy - (ICO - 6) / 2, ICO - 6, ICO - 6)
+        r = QRectF(X("rede"), cy - (ICO - 6) / 2, ICO - 6, ICO - 6)
         botao(r, "rede")
         self._icone_rede(p, r, QColor(225, 230, 245))
-        x += ICO - 6
-        r = QRectF(x, cy - (ICO - 6) / 2, ICO - 6, ICO - 6)
+        r = QRectF(X("volume"), cy - (ICO - 6) / 2, ICO - 6, ICO - 6)
         botao(r, "volume")
         self._icone_volume(p, r, QColor(225, 230, 245))
-        x += ICO - 6 + 8
 
         # hora e data
-        r = QRectF(x, cy - ICO / 2, w_rel, ICO)
+        r = QRectF(X("relogio"), cy - ICO / 2, w_rel, ICO)
         botao(r, "relogio")
         p.setPen(QColor(240, 243, 252))
         p.setFont(fm_h)
@@ -406,12 +490,12 @@ class Barra(QWidget):
         p.setPen(QColor(150, 158, 178))
         p.setFont(fm_d)
         p.drawText(QRectF(r.x(), r.y() + 17, r.width(), 15), Qt.AlignCenter, txt_d)
-        x += w_rel + GAP
 
         # notificacoes
-        r = QRectF(x, cy - ICO / 2, ICO, ICO)
+        r = QRectF(X("notif"), cy - ICO / 2, ICO, ICO)
         botao(r, "notif")
         self._icone_sino(p, r, QColor(225, 230, 245))
+        p.restore()
 
         # dica (tooltip) sobre o botao
         if self.sobre and self.dica:
@@ -508,6 +592,9 @@ class Barra(QWidget):
         try:
             if acao == "iniciar":
                 _tecla(VK_LWIN)
+                self._escondida_por_menu = True
+                self.setVisible(False)                 # o menu abre por cima dessa area; volta quando fechar
+                QTimer.singleShot(250, self._tick)
             elif acao == "app":
                 abrir_ou_trazer(dado, self.abertas.get(dado.lower(), []))
                 QTimer.singleShot(400, self._tick)

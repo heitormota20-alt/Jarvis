@@ -1113,6 +1113,12 @@ class Ilha(QWidget):
                 return "dormindo"
             if ocioso > 114:
                 return "bocejo"             # boceja antes de pegar no sono
+            pr = getattr(self, "presenca", None)   # rede neural de presenca: humor vindo do jeito que voce usa o PC
+            if pr is not None:
+                try:
+                    return pr.humor()
+                except Exception:  # noqa: BLE001
+                    pass
         return None
 
     def _pos_ms(self) -> float:
@@ -1675,6 +1681,11 @@ class Ilha(QWidget):
                 self.empurrar_aviso({"app": "Jarvis", "titulo": "Muitos toques de uma vez", "texto": "Da um tempo... volto em 3 segundos.",
                                      "tipo": "resposta", "dur": 3.2})
                 return
+            try:
+                if getattr(self, "presenca", None) is not None:
+                    self.presenca.carinho(0.8)          # toque no robo = carinho: a rede aprende
+            except Exception:  # noqa: BLE001
+                pass
             if not self.humor or agora >= self.humor_ate:
                 self.humor, self.humor_ate = "surpreso", agora + 0.7
         if e.button() == Qt.LeftButton:
@@ -2270,6 +2281,11 @@ class Ilha(QWidget):
             CC.responder(decisao, pid)
         # o robo reage: aprovar anima, negar da um susto leve (a ilha so devolve a decisao; quem executa e o Claude Code)
         self.humor, self.humor_ate = ("feliz" if decisao == "allow" else "surpreso"), time.time() + 1.8
+        try:   # aprovar reforca a rede de presenca; negar da um susto leve
+            if getattr(self, "presenca", None) is not None:
+                self.presenca.carinho(1.0 if decisao == "allow" else -0.3)
+        except Exception:  # noqa: BLE001
+            pass
         self.cc["permissoes"] = [x for x in self.cc.get("permissoes", []) if x["id"] != pid]
 
     def _cc_visto(self, sid):
@@ -5063,6 +5079,12 @@ def iniciar(funcao_jarvis) -> None:
     ponte = Ponte()
     ilha = Ilha(ponte)
     ilha.show()
+    try:     # rede neural de presenca (humor + aprendizado); Ajustes: "presenca": false desliga
+        import jarvis_presenca
+        ilha.presenca = jarvis_presenca.iniciar(_config())
+    except Exception as e:  # noqa: BLE001
+        ilha.presenca = None
+        print("presenca indisponivel:", str(e)[:100])
     try:     # barra de tarefas flutuante, embaixo (Ajustes > Personalidade liga/desliga)
         import jarvis_barra
         ilha.barra = jarvis_barra.iniciar(ilha, _config, _acento_base, desenhar_mascote)
@@ -5094,7 +5116,7 @@ def iniciar(funcao_jarvis) -> None:
     bandeja.setContextMenu(menu)
 
     # atualizacao automatica: quando os arquivos do Jarvis mudam na pasta, ele se reinicia sozinho
-    arquivos = [os.path.join(PASTA, n) for n in ("jarvis_voz.py", "jarvis_ilha.py", "jarvis_claude.py", "jarvis_hook.py", "jarvis_habitos.py", "jarvis_setup.py", "jarvis_barra.py")]
+    arquivos = [os.path.join(PASTA, n) for n in ("jarvis_voz.py", "jarvis_ilha.py", "jarvis_claude.py", "jarvis_hook.py", "jarvis_habitos.py", "jarvis_setup.py", "jarvis_barra.py", "jarvis_paineis.py", "jarvis_presenca.py")]
 
     def _mtimes():
         return tuple(os.path.getmtime(a) if os.path.exists(a) else 0.0 for a in arquivos)
