@@ -181,6 +181,38 @@ def liberar_memoria(retorno) -> None:
     threading.Thread(target=run, daemon=True).start()
 
 
+def aparar_memoria() -> None:
+    """Devolve ao Windows a memoria ociosa do Jarvis e do Ollama (o Gemma na GPU nao e afetado). Silencioso."""
+    if not WIN:
+        return
+    import gc
+    gc.collect()
+    try:
+        ps, k = ctypes.windll.psapi, ctypes.windll.kernel32
+        eu = os.getpid()
+        pids = (ctypes.c_ulong * 4096)()
+        n = ctypes.c_ulong(0)
+        ps.EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(n))
+        for i in range(n.value // 4):
+            pid = pids[i]
+            h = k.OpenProcess(0x0100 | 0x0400 | 0x1000, False, pid)
+            if not h:
+                continue
+            try:
+                alvo = pid == eu
+                if not alvo:
+                    buf = ctypes.create_unicode_buffer(520)
+                    tam = ctypes.c_ulong(520)
+                    if k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(tam)):
+                        alvo = os.path.basename(buf.value).lower().startswith("ollama")
+                if alvo:
+                    ps.EmptyWorkingSet(h)
+            finally:
+                k.CloseHandle(h)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 # =============================================================== utilitarios de desenho
 def _barra(p, rect, frac, cor, alt=6.0):
     p.setPen(Qt.NoPen)

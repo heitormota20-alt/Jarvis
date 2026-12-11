@@ -965,6 +965,7 @@ class Ilha(QWidget):
         self._modo_sutil = False
         self._cache_sombra = (None, None)
         self._t_lemb = 0.0
+        self._t_mem = time.time()
         self.letra_notch = bool(cfg.get("letra_no_notch", True))
         self.vidro_on = bool(cfg.get("vidro", True))
         self.humor, self.humor_ate = None, 0.0
@@ -1380,6 +1381,13 @@ class Ilha(QWidget):
             self._t_lemb = agora
             self._lembretes()
             self._lembretes_trello()
+        if agora - self._t_mem > 150.0 and agora - self.ultima_atividade > 40.0 and self.estado == "ocioso":
+            self._t_mem = agora      # ocioso: devolve a memoria que o Jarvis e o Ollama nao estao usando
+            try:
+                import jarvis_paineis
+                threading.Thread(target=jarvis_paineis.aparar_memoria, daemon=True).start()
+            except Exception:  # noqa: BLE001
+                pass
         self._capturar_fundo()
         self.update()
         # taxa de quadros adaptativa: fluida so quando ha movimento; em repouso economiza CPU

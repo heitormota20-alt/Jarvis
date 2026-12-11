@@ -1290,7 +1290,7 @@ def _ollama_livre(mensagens, tokens=320):
                 return r
         except Exception as e:  # noqa: BLE001
             print(f"({_PROVS[_prov]['nome']} indisponivel, usando o Gemma local: {str(e)[:80]})")
-    corpo = {"model": MODELO_LLM, "messages": mensagens, "stream": False, "think": False, "keep_alive": "60m",
+    corpo = {"model": MODELO_LLM, "messages": mensagens, "stream": False, "think": False, "keep_alive": _keep_alive(),
              "options": {"num_ctx": 8192, "num_predict": tokens, "temperature": 0.3}}
     req = urllib.request.Request(OLLAMA_URL, data=json.dumps(corpo).encode("utf-8"), headers={"Content-Type": "application/json"})
     try:
@@ -4149,10 +4149,19 @@ def diagnosticar_gemma() -> None:
     GEMMA_GPU[0] = GEMMA_GPU[0] if GEMMA_GPU[0] is not None else -1
 
 
+def _keep_alive() -> str:
+    """Quanto tempo o Gemma fica na memoria depois do ultimo pedido (liberta RAM/VRAM). Config: llm_keep_alive."""
+    try:
+        v = str(_config().get("llm_keep_alive") or "8m")
+        return v if re.fullmatch(r"\d+[smh]", v) else "8m"
+    except Exception:  # noqa: BLE001
+        return "8m"
+
+
 def _chamar_ollama(mensagens, com_think: bool) -> str:
     corpo = {
         "model": MODELO_LLM, "messages": mensagens, "stream": False, "format": "json",
-        "keep_alive": "60m",
+        "keep_alive": _keep_alive(),
         # contexto folgado: com o prompt (~2000 tokens) + historico + notas, 3072 estourava e o Ollama
         # reprocessava tudo a cada pedido (perdia o cache do inicio do prompt)
         "options": {"num_ctx": 4096, "num_predict": 140, "temperature": 0.3},
