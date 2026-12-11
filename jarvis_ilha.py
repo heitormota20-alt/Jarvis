@@ -5124,7 +5124,7 @@ def iniciar(funcao_jarvis) -> None:
     bandeja.setContextMenu(menu)
 
     # atualizacao automatica: quando os arquivos do Jarvis mudam na pasta, ele se reinicia sozinho
-    arquivos = [os.path.join(PASTA, n) for n in ("jarvis_voz.py", "jarvis_ilha.py", "jarvis_claude.py", "jarvis_hook.py", "jarvis_habitos.py", "jarvis_setup.py", "jarvis_barra.py", "jarvis_paineis.py", "jarvis_presenca.py")]
+    arquivos = [os.path.join(PASTA, n) for n in ("jarvis_voz.py", "jarvis_ilha.py", "jarvis_claude.py", "jarvis_hook.py", "jarvis_habitos.py", "jarvis_setup.py", "jarvis_barra.py", "jarvis_popups.py", "jarvis_paineis.py", "jarvis_presenca.py")]
 
     def _mtimes():
         return tuple(os.path.getmtime(a) if os.path.exists(a) else 0.0 for a in arquivos)

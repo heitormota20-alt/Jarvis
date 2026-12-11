@@ -17,7 +17,7 @@ import sys
 import threading
 import time
 
-from PySide6.QtCore import QFileInfo, QPointF, QRectF, Qt, QTimer
+from PySide6.QtCore import QFileInfo, QPoint, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QApplication, QFileIconProvider, QMenu, QWidget
 
@@ -235,6 +235,8 @@ class Barra(QWidget):
         self._xs: dict = {}                              # x animado de cada item
         self._al: dict = {}                              # opacidade animada de cada item
         self._escondida_por_menu = False
+        self._pop_menu = None
+        self._pop_vol = None
         self.dica = ""
         self.resize(self._largura, H + 40)               # 40 px extras em cima para a dica ("Iniciar")
         self.t = QTimer(self)
@@ -242,10 +244,14 @@ class Barra(QWidget):
         self.t.start(600)
         self.anim = QTimer(self)
         self.anim.timeout.connect(self._passo)
+        self.vida = QTimer(self)                          # o robozinho do Iniciar pisca e se mexe
+        self.vida.timeout.connect(lambda: self.isVisible() and self.update())
+        self.vida.start(140)
         self._lento = 0
         self._tick()
         self._ajustar_largura()
         self._w = self._alvo_larg                        # primeira vez: sem animar
+        self._al = {k: 1.0 for k in self._al}
         self.setFixedWidth(int(self._w))
         self._posicionar()
 
@@ -420,13 +426,15 @@ class Barra(QWidget):
         # Iniciar
         r = QRectF(X("iniciar"), cy - ICO / 2, ICO, ICO)
         botao(r, "iniciar", None, destaque=True)
-        s = 7
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(235, 240, 255))
-        c0x, c0y = r.center().x() - s - 1.5, r.center().y() - s - 1.5
-        for i in range(2):
-            for j in range(2):
-                p.drawRoundedRect(QRectF(c0x + i * (s + 3), c0y + j * (s + 3), s, s), 1.6, 1.6)
+        try:        # o "logo do Iniciar" e o robozinho, no estilo e na cor que voce escolheu para ele
+            hum = None
+            try:
+                hum = self.ilha._humor()
+            except Exception:  # noqa: BLE001
+                pass
+            self._mascote(p, r.center().x(), r.center().y() + 1, 30, "ocioso", time.time(), ac, (0.0, 0.0), hum)
+        except Exception:  # noqa: BLE001
+            pass
 
         # apps
         for exe, hw in itens:
@@ -567,7 +575,7 @@ class Barra(QWidget):
         novo = self._alvo_em(e.position())
         if novo != self.sobre:
             self.sobre = novo
-            nomes = {"iniciar": "Iniciar", "rede": "Rede", "volume": "Volume (role para ajustar)", "relogio": "Calendario",
+            nomes = {"iniciar": "Iniciar", "rede": "Rede", "volume": "Volume e mixer (role para ajustar)", "relogio": "Calendario",
                      "notif": "Notificacoes", "musica_toggle": "Tocar / pausar", "musica_abrir": "Musica"}
             self.dica = nomes.get(novo[1], "") if novo else ""
             if novo and novo[1] == "app":
@@ -591,15 +599,12 @@ class Barra(QWidget):
         _a, acao, dado = al
         try:
             if acao == "iniciar":
-                _tecla(VK_LWIN)
-                self._escondida_por_menu = True
-                self.setVisible(False)                 # o menu abre por cima dessa area; volta quando fechar
-                QTimer.singleShot(250, self._tick)
+                self._abrir_popup("menu", _a)
+            elif acao == "volume":
+                self._abrir_popup("volume", _a)
             elif acao == "app":
                 abrir_ou_trazer(dado, self.abertas.get(dado.lower(), []))
                 QTimer.singleShot(400, self._tick)
-            elif acao == "volume":
-                _tecla(VK_MUDO)
             elif acao == "rede":
                 os.startfile("ms-settings:network")  # noqa: S606
             elif acao == "notif":
@@ -613,13 +618,36 @@ class Barra(QWidget):
         except Exception:  # noqa: BLE001
             pass
 
+    def _topo_global(self) -> float:
+        return float(self.mapToGlobal(QPoint(0, 40)).y())
+
+    def _abrir_popup(self, qual: str, area) -> None:
+        """Menu Iniciar proprio e mixer de volume (janelinhas acima da barra)."""
+        try:
+            import jarvis_popups as pop
+            if qual == "menu":
+                if self._pop_menu is None:
+                    self._pop_menu = pop.MenuIniciar(self._topo_global, self._acento, self._mascote)
+                self._pop_menu.mostrar(float(self.mapToGlobal(QPoint(self.width() // 2, 0)).x()))
+            else:
+                if self._pop_vol is None:
+                    self._pop_vol = pop.MixerVolume(self._topo_global, self._acento)
+                self._pop_vol.mostrar(float(self.mapToGlobal(QPoint(int(area.center().x()), 0)).x()))
+        except Exception as e:  # noqa: BLE001
+            print("popup da barra indisponivel:", str(e)[:100])
+            if qual == "menu":
+                _tecla(VK_LWIN)
+
     def _menu(self, pos) -> None:
         m = QMenu()
         esc = bool(self._cfg().get("barra_esconder_windows", False))
         a1 = m.addAction("Mostrar a barra do Windows" if esc else "Esconder a barra do Windows")
+        a3 = m.addAction("Abrir o menu Iniciar do Windows")
         a2 = m.addAction("Desligar esta barra")
         r = m.exec(pos)
-        if r is a1:
+        if r is a3:
+            _tecla(VK_LWIN)
+        elif r is a1:
             self._salvar("barra_esconder_windows", not esc)
             esconder_barra_windows(not esc)
         elif r is a2:

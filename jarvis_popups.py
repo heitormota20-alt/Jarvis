@@ -1,0 +1,722 @@
+"""Janelinhas da barra de baixo do Jarvis: menu Iniciar proprio e mixer de volume.
+
+  MenuIniciar  busca + fixados + todos os apps (lista do proprio Windows) + bloquear/suspender/reiniciar/desligar.
+               Nao aperta a tecla Windows, entao a barra original do Windows NAO aparece.
+  MixerVolume  volume geral, saida de audio (trocar de onde sai o som) e volume individual de cada app.
+               Usa pycaw (volume geral e por app) e o modulo de audio que o Jarvis ja tem (trocar a saida).
+
+Config (jarvis_config.json):  "menu_fixados": ["Google Chrome", "Spotify", ...]   nomes dos apps fixados no menu
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QLineEdit, QWidget
+
+WIN = sys.platform == "win32"
+PASTA = os.path.dirname(os.path.abspath(__file__))
+ARQ_APPS = os.path.join(PASTA, "jarvis_apps_cache.json")
+_SEM_JANELA = 0x08000000
+
+
+def _jv():
+    return sys.modules.get("jarvis_voz")
+
+
+def _cfg() -> dict:
+    try:
+        return _jv()._config()
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _f(tam, peso=QFont.Normal):
+    f = QFont("Segoe UI", 1)
+    f.setPointSizeF(tam)
+    f.setWeight(peso)
+    return f
+
+
+def _cor_de(nome: str) -> QColor:
+    h = sum(ord(c) * (i + 3) for i, c in enumerate(nome)) % 360
+    return QColor.fromHsl(h, 120, 92)
+
+
+def _distintivo(p, rect, nome, cor=None, raio=9):
+    p.setPen(Qt.NoPen)
+    p.setBrush(cor or _cor_de(nome))
+    p.drawRoundedRect(rect, raio, raio)
+    p.setPen(QColor(240, 244, 255))
+    p.setFont(_f(rect.height() * 0.30, QFont.DemiBold))
+    p.drawText(rect, Qt.AlignCenter, (nome[:1] or "?").upper())
+
+
+class _Base(QWidget):
+    """Janela flutuante escura com cantos redondos; fecha ao clicar fora (Qt.Popup)."""
+
+    def __init__(self, ancora_fn, acento_fn, mascote_fn=None, extra_flags=Qt.Popup):
+        super().__init__()
+        self.setWindowFlags(Qt.FramelessWindowHint | extra_flags)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setMouseTracking(True)
+        self._ancora, self._acento, self._mascote = ancora_fn, acento_fn, mascote_fn
+        self.alvos: list = []                       # (rect, fn)
+        self.sobre = None
+        self.arrasto = None                         # (rect, setter) do slider sendo arrastado
+
+    def abrir(self, centro_x: float, w: int, h: int) -> None:
+        """centro_x: x global onde a janela se alinha; sempre acima da barra."""
+        topo_barra = self._ancora()
+        tela = QGuiApplication.screenAt(QPoint(int(centro_x), int(topo_barra))) or QGuiApplication.primaryScreen()
+        g = tela.availableGeometry()
+        x = int(max(g.x() + 8, min(g.x() + g.width() - w - 8, centro_x - w / 2)))
+        y = int(max(g.y() + 8, topo_barra - h - 10))
+        self.setGeometry(x, y, w, h)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def _fundo(self, p) -> None:
+        cam = QPainterPath()
+        cam.addRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 20, 20)
+        p.fillPath(cam, QColor(9, 9, 12, 252))
+        p.setPen(QPen(QColor(255, 255, 255, 34), 1))
+        p.drawPath(cam)
+
+    def _btn(self, p, rect, texto, fn, forte=False, perigo=False, ativo=False):
+        sob = self.sobre is not None and self.sobre.toRect() == rect.toRect()
+        p.setPen(Qt.NoPen)
+        if perigo:
+            p.setBrush(QColor(255, 96, 112, 70 if sob else 40))
+        elif forte:
+            p.setBrush(QColor(255, 255, 255, 235))
+        else:
+            p.setBrush(QColor(255, 255, 255, 40 if (sob or ativo) else 18))
+        p.drawRoundedRect(rect, rect.height() / 2, rect.height() / 2)
+        p.setPen(QColor(24, 26, 36) if forte else QColor(255, 200, 205) if perigo else QColor(225, 229, 242))
+        p.setFont(_f(8.5, QFont.DemiBold))
+        p.drawText(rect, Qt.AlignCenter, texto)
+        self.alvos.append((rect, fn))
+
+    def _slider(self, p, rect, frac, cor, setter, mudo=False):
+        h = 6.0
+        trilho = QRectF(rect.left(), rect.center().y() - h / 2, rect.width(), h)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 30))
+        p.drawRoundedRect(trilho, h / 2, h / 2)
+        frac = max(0.0, min(1.0, frac))
+        p.setBrush(QColor(120, 126, 142) if mudo else cor)
+        p.drawRoundedRect(QRectF(trilho.left(), trilho.top(), max(h, trilho.width() * frac), h), h / 2, h / 2)
+        p.setBrush(QColor(245, 247, 252))
+        p.drawEllipse(QPointF(trilho.left() + trilho.width() * frac, rect.center().y()), 7, 7)
+        self.sliders.append((rect, setter))
+
+    # -- mouse
+    def _em(self, pos):
+        for r, fn in reversed(self.alvos):
+            if r.contains(pos):
+                return r, fn
+        return None
+
+    def mouseMoveEvent(self, e) -> None:
+        if self.arrasto is not None:
+            r, setter = self.arrasto
+            setter(max(0.0, min(1.0, (e.position().x() - r.left()) / max(1.0, r.width()))))
+            self.update()
+            return
+        a = self._em(e.position())
+        novo = a[0] if a else None
+        if novo != self.sobre:
+            self.sobre = novo
+            self.update()
+
+    def mouseReleaseEvent(self, _e) -> None:
+        self.arrasto = None
+
+    def leaveEvent(self, _e) -> None:
+        self.sobre = None
+        self.update()
+
+
+# =================================================================== MENU INICIAR
+_APPS = {"lista": [], "t": 0.0, "carregando": False}
+
+
+def _carregar_cache() -> None:
+    try:
+        with open(ARQ_APPS, encoding="utf-8") as f:
+            d = json.load(f)
+        _APPS["lista"], _APPS["t"] = d.get("apps", []), float(d.get("t", 0))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def atualizar_apps(forcar: bool = False) -> None:
+    """Le a lista de apps do proprio Windows (Get-StartApps) em segundo plano e guarda em cache."""
+    if not WIN or _APPS["carregando"]:
+        return
+    if not forcar and _APPS["lista"] and time.time() - _APPS["t"] < 86400:
+        return
+    _APPS["carregando"] = True
+
+    def run():
+        try:
+            r = subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
+                 "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress"],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=40, creationflags=_SEM_JANELA)
+            dados = json.loads(r.stdout or "[]")
+            if isinstance(dados, dict):
+                dados = [dados]
+            apps = sorted(({"nome": d["Name"], "id": d["AppID"]} for d in dados if d.get("Name") and d.get("AppID")),
+                          key=lambda a: a["nome"].lower())
+            if apps:
+                _APPS["lista"], _APPS["t"] = apps, time.time()
+                with open(ARQ_APPS, "w", encoding="utf-8") as f:
+                    json.dump({"t": _APPS["t"], "apps": apps}, f, ensure_ascii=False)
+        except Exception:  # noqa: BLE001
+            pass
+        finally:
+            _APPS["carregando"] = False
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+def _abrir_app(app: dict) -> None:
+    try:
+        subprocess.Popen(["explorer.exe", "shell:AppsFolder\\" + app["id"]], creationflags=_SEM_JANELA)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _sistema(cmd: list[str]) -> None:
+    try:
+        subprocess.Popen(cmd, creationflags=_SEM_JANELA)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+_FIXADOS_PADRAO = ["Google Chrome", "Spotify", "Claude", "Figma", "Photoshop", "Word", "Excel", "Discord", "WhatsApp",
+                   "Configurações", "Calculadora", "Bloco de Notas"]
+
+
+def _sem_acento(t: str) -> str:
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", t.lower()) if unicodedata.category(c) != "Mn")
+
+
+class MenuIniciar(_Base):
+    W, H = 560, 540
+
+    def __init__(self, ancora_fn, acento_fn, mascote_fn):
+        super().__init__(ancora_fn, acento_fn, mascote_fn)
+        self.sliders: list = []
+        self.rolagem = 0.0
+        self.confirmar = None                       # "reiniciar" / "desligar": pede um segundo clique
+        self.busca = QLineEdit(self)
+        self.busca.setPlaceholderText("Buscar apps, configurações…")
+        self.busca.setGeometry(64, 16, self.W - 84, 38)
+        self.busca.setStyleSheet(
+            "QLineEdit{background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);border-radius:19px;"
+            "color:#EEF1FA;padding:0 16px;font-family:'Segoe UI';font-size:10pt;}"
+            "QLineEdit:focus{border:1px solid rgba(255,255,255,0.30);}")
+        self.busca.textChanged.connect(lambda _t: self._refiltrar())
+        self.busca.returnPressed.connect(self._enter)
+        self._filtrados: list = []
+        _carregar_cache()
+
+    def mostrar(self, centro_x: float) -> None:
+        self.busca.clear()
+        self.rolagem, self.confirmar = 0.0, None
+        atualizar_apps()
+        self._refiltrar()
+        self.abrir(centro_x, self.W, self.H)
+        self.busca.setFocus()
+
+    # --- dados
+    def _fixados(self) -> list[dict]:
+        nomes = _cfg().get("menu_fixados") or _FIXADOS_PADRAO
+        saida, usados = [], set()
+        for n in nomes:
+            alvo = _sem_acento(str(n))
+            for a in _APPS["lista"]:
+                if a["id"] in usados:
+                    continue
+                if _sem_acento(a["nome"]).startswith(alvo) or alvo in _sem_acento(a["nome"]):
+                    saida.append(a)
+                    usados.add(a["id"])
+                    break
+        return saida[:12]
+
+    def _refiltrar(self) -> None:
+        q = _sem_acento(self.busca.text().strip())
+        lista = _APPS["lista"]
+        if q:
+            ini = [a for a in lista if _sem_acento(a["nome"]).startswith(q)]
+            meio = [a for a in lista if q in _sem_acento(a["nome"]) and a not in ini]
+            lista = ini + meio
+        self._filtrados = lista
+        self.rolagem = 0.0
+        self.update()
+
+    def _enter(self) -> None:
+        if self._filtrados:
+            self._rodar(self._filtrados[0])
+
+    def _rodar(self, app) -> None:
+        _abrir_app(app)
+        self.close()
+
+    def _acao_sistema(self, nome: str) -> None:
+        if nome in ("reiniciar", "desligar") and self.confirmar != nome:
+            self.confirmar = nome                   # primeiro clique so arma; o segundo executa
+            QTimer.singleShot(4000, lambda: (setattr(self, "confirmar", None), self.update()))
+            self.update()
+            return
+        self.close()
+        if nome == "bloquear":
+            _sistema(["rundll32.exe", "user32.dll,LockWorkStation"])
+        elif nome == "suspender":
+            _sistema(["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"])
+        elif nome == "reiniciar":
+            _sistema(["shutdown", "/r", "/t", "0"])
+        elif nome == "desligar":
+            _sistema(["shutdown", "/s", "/t", "0"])
+        elif nome == "config":
+            try:
+                os.startfile("ms-settings:")  # noqa: S606
+            except Exception:  # noqa: BLE001
+                pass
+        elif nome == "windows":
+            from jarvis_barra import _tecla, VK_LWIN
+            _tecla(VK_LWIN)
+
+    # --- desenho
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing)
+        self.alvos = []
+        ac = self._acento()
+        self._fundo(p)
+        W = self.width()
+        if self._mascote:
+            try:
+                self._mascote(p, 38, 35, 34, "ocioso", time.time(), ac)
+            except Exception:  # noqa: BLE001
+                pass
+        y = 72.0
+        q = self.busca.text().strip()
+        fixos = [] if q else self._fixados()
+        if fixos:
+            p.setPen(QColor(150, 158, 178))
+            p.setFont(_f(8.5, QFont.DemiBold))
+            p.drawText(QRectF(24, y, 200, 18), Qt.AlignVCenter, "Fixados")
+            y += 24
+            cw, ch = (W - 40) / 6.0, 74.0
+            for i, a in enumerate(fixos):
+                r = QRectF(20 + (i % 6) * cw, y + (i // 6) * ch, cw, ch)
+                sob = self.sobre is not None and self.sobre.toRect() == r.toRect()
+                if sob:
+                    p.setPen(Qt.NoPen)
+                    p.setBrush(QColor(255, 255, 255, 22))
+                    p.drawRoundedRect(r.adjusted(3, 2, -3, -2), 12, 12)
+                _distintivo(p, QRectF(r.center().x() - 17, r.top() + 8, 34, 34), a["nome"])
+                p.setPen(QColor(220, 224, 238))
+                p.setFont(_f(8))
+                p.drawText(QRectF(r.left() + 2, r.top() + 46, r.width() - 4, 18), Qt.AlignCenter,
+                           QFontMetrics(p.font()).elidedText(a["nome"], Qt.ElideRight, int(r.width() - 6)))
+                self.alvos.append((r, lambda a=a: self._rodar(a)))
+            y += ch * ((len(fixos) + 5) // 6) + 8
+        topo_lista = y
+        p.setPen(QColor(150, 158, 178))
+        p.setFont(_f(8.5, QFont.DemiBold))
+        titulo = f"Resultados ({len(self._filtrados)})" if q else "Todos os aplicativos"
+        p.drawText(QRectF(24, y, 300, 18), Qt.AlignVCenter, titulo)
+        y += 24
+        rodape = 56.0
+        area = QRectF(12, y, W - 24, self.height() - rodape - y)
+        p.save()
+        p.setClipRect(area)
+        lin = 36.0
+        if not self._filtrados:
+            p.setPen(QColor(150, 158, 178))
+            p.setFont(_f(9))
+            msg = "Carregando a lista de apps…" if _APPS["carregando"] or not _APPS["lista"] else "Nada encontrado."
+            p.drawText(area, Qt.AlignCenter, msg)
+        self.rolagem = max(0.0, min(self.rolagem, max(0.0, len(self._filtrados) * lin - area.height())))
+        for i, a in enumerate(self._filtrados):
+            r = QRectF(area.left(), area.top() + i * lin - self.rolagem, area.width(), lin)
+            if r.bottom() < area.top() or r.top() > area.bottom():
+                continue
+            sob = self.sobre is not None and self.sobre.toRect() == r.toRect()
+            if sob or (q and i == 0):
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(255, 255, 255, 24 if sob else 14))
+                p.drawRoundedRect(r.adjusted(2, 1, -2, -1), 10, 10)
+            _distintivo(p, QRectF(r.left() + 10, r.center().y() - 12, 24, 24), a["nome"], raio=7)
+            p.setPen(QColor(232, 235, 246))
+            p.setFont(_f(9.5))
+            p.drawText(QRectF(r.left() + 44, r.top(), r.width() - 56, lin), Qt.AlignVCenter | Qt.AlignLeft,
+                       QFontMetrics(p.font()).elidedText(a["nome"], Qt.ElideRight, int(r.width() - 60)))
+            self.alvos.append((r.intersected(area), lambda a=a: self._rodar(a)))
+        p.restore()
+        # rodape: usuario + energia
+        ry = self.height() - rodape
+        p.setPen(QPen(QColor(255, 255, 255, 22), 1))
+        p.drawLine(QPointF(16, ry), QPointF(W - 16, ry))
+        usuario = os.environ.get("USERNAME") or os.environ.get("USER") or "Você"
+        p.setPen(QColor(225, 229, 242))
+        p.setFont(_f(9.5, QFont.DemiBold))
+        p.drawText(QRectF(24, ry, 120, rodape), Qt.AlignVCenter, usuario)
+        bw, bh, x = 84.0, 30.0, W - 16.0
+        botoes = [("Desligar", "desligar"), ("Reiniciar", "reiniciar"), ("Suspender", "suspender"), ("Bloquear", "bloquear"),
+                  ("Config.", "config")]
+        for rot, nome in botoes:
+            w = 74.0 if nome in ("config", "bloquear") else bw
+            x -= w
+            r = QRectF(x, ry + (rodape - bh) / 2, w, bh)
+            arm = self.confirmar == nome
+            self._btn(p, r, "Confirmar?" if arm else rot, lambda n=nome: self._acao_sistema(n), perigo=nome in ("desligar", "reiniciar"), ativo=arm)
+            x -= 6
+        p.end()
+
+    def wheelEvent(self, e) -> None:
+        self.rolagem -= e.angleDelta().y() / 120.0 * 54.0
+        self.update()
+
+    def mousePressEvent(self, e) -> None:
+        if e.button() != Qt.LeftButton:
+            return
+        a = self._em(e.position())
+        if a:
+            a[1]()
+
+
+# =================================================================== MIXER DE VOLUME
+def _endpoint():
+    from pycaw.pycaw import AudioUtilities
+    d = AudioUtilities.GetSpeakers()
+    ev = getattr(d, "EndpointVolume", None)
+    if ev is not None:
+        return ev
+    from ctypes import POINTER, cast
+
+    from comtypes import CLSCTX_ALL
+    from pycaw.pycaw import IAudioEndpointVolume
+    return cast(d.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None), POINTER(IAudioEndpointVolume))
+
+
+def _sessoes() -> list[dict]:
+    """Apps que estao com audio: agrupa as sessoes pelo nome do programa."""
+    from pycaw.pycaw import AudioUtilities
+    grupos: dict = {}
+    for s in AudioUtilities.GetAllSessions():
+        try:
+            if s.State == 2:                      # expirada
+                continue
+            proc = s.Process
+            nome = proc.name() if proc else (s.DisplayName or "Sons do sistema")
+            if not nome:
+                continue
+            exe = ""
+            try:
+                exe = proc.exe() if proc else ""
+            except Exception:  # noqa: BLE001
+                pass
+            g = grupos.setdefault(nome, {"nome": nome, "exe": exe, "sess": []})
+            g["sess"].append(s.SimpleAudioVolume)
+        except Exception:  # noqa: BLE001
+            continue
+    saida = []
+    for g in grupos.values():
+        try:
+            vol = max(v.GetMasterVolume() for v in g["sess"])
+            mudo = all(bool(v.GetMute()) for v in g["sess"])
+        except Exception:  # noqa: BLE001
+            continue
+        bonito = os.path.splitext(g["nome"])[0].replace("_", " ").replace("-", " ")
+        saida.append({"nome": bonito[:1].upper() + bonito[1:], "exe": g["exe"], "vol": float(vol), "mudo": mudo, "sess": g["sess"]})
+    return sorted(saida, key=lambda a: a["nome"].lower())
+
+
+class MixerVolume(_Base):
+    W = 372
+
+    def __init__(self, ancora_fn, acento_fn, mascote_fn=None):
+        super().__init__(ancora_fn, acento_fn, mascote_fn)
+        self.sliders: list = []
+        self.mestre, self.mudo = 0.0, False
+        self.apps: list = []
+        self.disp: list = []
+        self.erro = ""
+        self.ep = None
+        self._icones: dict = {}
+        self.t = QTimer(self)
+        self.t.timeout.connect(self._ler)
+
+    def mostrar(self, centro_x: float) -> None:
+        self.ep = None
+        self._ler()
+        self._listar_saidas()
+        self.t.start(1200)
+        self._centro = centro_x
+        self._reposicionar()
+
+    def _reposicionar(self) -> None:
+        h = self._altura()
+        self.abrir(self._centro, self.W, h)
+
+    def hideEvent(self, e) -> None:
+        self.t.stop()
+        super().hideEvent(e)
+
+    def _altura(self) -> int:
+        h = 18 + 74 + 30 + (len(self.disp) * 32 if self.disp else 32) + 34
+        h += (len(self.apps) * 50 + 8) if self.apps else 40
+        return int(h + 58)
+
+    # --- dados
+    def _ler(self) -> None:
+        if self.arrasto is not None:
+            return
+        try:
+            if self.ep is None:
+                self.ep = _endpoint()
+            self.mestre = float(self.ep.GetMasterVolumeLevelScalar())
+            self.mudo = bool(self.ep.GetMute())
+            self.apps = _sessoes()
+            self.erro = ""
+        except ImportError:
+            self.erro = "Volume por app precisa do módulo pycaw. Feche o Jarvis e abra de novo pelo atalho."
+        except Exception as e:  # noqa: BLE001
+            self.erro = "Não consegui ler o volume: " + str(e)[:60]
+            self.ep = None
+        if self.isVisible():
+            h = self._altura()
+            if h != self.height():
+                self._reposicionar()
+            self.update()
+
+    def _listar_saidas(self) -> None:
+        def run():
+            try:
+                jv = _jv()
+                self.disp = [d for d in jv.listar_audio("Playback", forcar=True)]
+            except Exception:  # noqa: BLE001
+                self.disp = []
+            QTimer.singleShot(0, self._ler)
+        threading.Thread(target=run, daemon=True).start()
+
+    def _set_mestre(self, v: float) -> None:
+        self.mestre = v
+        try:
+            if self.ep is None:
+                self.ep = _endpoint()
+            self.ep.SetMasterVolumeLevelScalar(float(v), None)
+            if v > 0 and self.mudo:
+                self.mudo = False
+                self.ep.SetMute(0, None)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _alternar_mudo(self) -> None:
+        try:
+            if self.ep is None:
+                self.ep = _endpoint()
+            self.mudo = not self.mudo
+            self.ep.SetMute(1 if self.mudo else 0, None)
+        except Exception:  # noqa: BLE001
+            pass
+        self.update()
+
+    def _set_app(self, app: dict, v: float) -> None:
+        app["vol"] = v
+        for s in app["sess"]:
+            try:
+                s.SetMasterVolume(float(v), None)
+                if v > 0 and app["mudo"]:
+                    s.SetMute(0, None)
+            except Exception:  # noqa: BLE001
+                pass
+        if v > 0:
+            app["mudo"] = False
+
+    def _mudo_app(self, app: dict) -> None:
+        app["mudo"] = not app["mudo"]
+        for s in app["sess"]:
+            try:
+                s.SetMute(1 if app["mudo"] else 0, None)
+            except Exception:  # noqa: BLE001
+                pass
+        self.update()
+
+    def _trocar_saida(self, d: dict) -> None:
+        for x in self.disp:
+            x["padrao"] = x["id"] == d["id"]
+        self.update()
+
+        def run():
+            try:
+                _jv().trocar_audio_id(d["id"])
+            except Exception:  # noqa: BLE001
+                pass
+            self.ep = None
+            QTimer.singleShot(600, self._ler)
+        threading.Thread(target=run, daemon=True).start()
+
+    def _icone(self, exe: str):
+        if exe and exe not in self._icones:
+            try:
+                from PySide6.QtCore import QFileInfo
+                from PySide6.QtWidgets import QFileIconProvider
+                self._icones[exe] = QFileIconProvider().icon(QFileInfo(exe))
+            except Exception:  # noqa: BLE001
+                self._icones[exe] = None
+        return self._icones.get(exe)
+
+    # --- desenho
+    def _icone_alto_falante(self, p, c, cor, mudo):
+        p.setPen(Qt.NoPen)
+        p.setBrush(cor)
+        cam = QPainterPath()
+        cam.moveTo(c.x() - 8, c.y() - 3)
+        cam.lineTo(c.x() - 4, c.y() - 3)
+        cam.lineTo(c.x() + 1, c.y() - 8)
+        cam.lineTo(c.x() + 1, c.y() + 8)
+        cam.lineTo(c.x() - 4, c.y() + 3)
+        cam.lineTo(c.x() - 8, c.y() + 3)
+        cam.closeSubpath()
+        p.drawPath(cam)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(cor, 1.6, Qt.SolidLine, Qt.RoundCap))
+        if mudo:
+            p.drawLine(QPointF(c.x() + 5, c.y() - 4), QPointF(c.x() + 11, c.y() + 4))
+            p.drawLine(QPointF(c.x() + 11, c.y() - 4), QPointF(c.x() + 5, c.y() + 4))
+        else:
+            p.drawArc(QRectF(c.x() - 3, c.y() - 4.5, 9, 9), -50 * 16, 100 * 16)
+            p.drawArc(QRectF(c.x() - 5, c.y() - 7.5, 15, 15), -50 * 16, 100 * 16)
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing | QPainter.SmoothPixmapTransform)
+        self.alvos, self.sliders = [], []
+        ac = self._acento()
+        self._fundo(p)
+        W = self.width()
+        y = 18.0
+        # volume geral
+        r = QRectF(16, y, 36, 36)
+        self.alvos.append((r, self._alternar_mudo))
+        self._icone_alto_falante(p, r.center(), QColor(235, 240, 255), self.mudo)
+        self._slider(p, QRectF(62, y + 4, W - 62 - 62, 28), self.mestre, ac, self._set_mestre, self.mudo)
+        p.setPen(QColor(235, 240, 255))
+        p.setFont(_f(10, QFont.DemiBold))
+        p.drawText(QRectF(W - 56, y, 44, 36), Qt.AlignCenter, f"{int(round(self.mestre * 100))}")
+        y += 52
+        p.setPen(QColor(150, 158, 178))
+        p.setFont(_f(8))
+        p.drawText(QRectF(18, y - 8, W - 36, 16), Qt.AlignVCenter, "Volume geral")
+        y += 22
+        # saida
+        p.setPen(QColor(150, 158, 178))
+        p.setFont(_f(8.5, QFont.DemiBold))
+        p.drawText(QRectF(18, y, W - 36, 18), Qt.AlignVCenter, "De onde sai o som")
+        y += 24
+        if not self.disp:
+            p.setPen(QColor(130, 138, 158))
+            p.setFont(_f(8.5))
+            p.drawText(QRectF(18, y, W - 36, 24), Qt.AlignVCenter, "Procurando dispositivos…")
+            y += 32
+        for d in self.disp:
+            r = QRectF(10, y, W - 20, 30)
+            sob = self.sobre is not None and self.sobre.toRect() == r.toRect()
+            if sob:
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(255, 255, 255, 20))
+                p.drawRoundedRect(r, 10, 10)
+            p.setPen(QPen(QColor(235, 240, 255) if d["padrao"] else QColor(120, 126, 142), 1.6))
+            p.setBrush(ac if d["padrao"] else Qt.NoBrush)
+            p.drawEllipse(QPointF(r.left() + 16, r.center().y()), 6, 6)
+            p.setPen(QColor(235, 238, 248) if d["padrao"] else QColor(185, 191, 208))
+            p.setFont(_f(9, QFont.DemiBold if d["padrao"] else QFont.Normal))
+            p.drawText(QRectF(r.left() + 32, r.top(), r.width() - 40, r.height()), Qt.AlignVCenter,
+                       QFontMetrics(p.font()).elidedText(d["nome"], Qt.ElideRight, int(r.width() - 44)))
+            self.alvos.append((r, lambda d=d: self._trocar_saida(d)))
+            y += 32
+        y += 8
+        p.setPen(QPen(QColor(255, 255, 255, 22), 1))
+        p.drawLine(QPointF(16, y), QPointF(W - 16, y))
+        y += 10
+        p.setPen(QColor(150, 158, 178))
+        p.setFont(_f(8.5, QFont.DemiBold))
+        p.drawText(QRectF(18, y, W - 36, 18), Qt.AlignVCenter, "Volume de cada app")
+        y += 26
+        if self.erro:
+            p.setPen(QColor(255, 190, 120))
+            p.setFont(_f(8.5))
+            p.drawText(QRectF(18, y, W - 36, 38), Qt.AlignTop | Qt.TextWordWrap, self.erro)
+            y += 40
+        elif not self.apps:
+            p.setPen(QColor(130, 138, 158))
+            p.setFont(_f(8.5))
+            p.drawText(QRectF(18, y, W - 36, 24), Qt.AlignVCenter, "Nenhum app tocando som agora.")
+            y += 36
+        for a in self.apps:
+            r = QRectF(14, y, 34, 34)
+            self.alvos.append((r, lambda a=a: self._mudo_app(a)))
+            ic = self._icone(a["exe"])
+            if ic is not None and not ic.isNull():
+                p.setOpacity(0.4 if a["mudo"] else 1.0)
+                ic.paint(p, int(r.x() + 4), int(r.y() + 4), 26, 26)
+                p.setOpacity(1.0)
+            else:
+                _distintivo(p, QRectF(r.x() + 2, r.y() + 2, 30, 30), a["nome"], raio=8)
+            p.setPen(QColor(225, 229, 242))
+            p.setFont(_f(9, QFont.DemiBold))
+            p.drawText(QRectF(56, y - 2, W - 56 - 60, 18), Qt.AlignVCenter,
+                       QFontMetrics(p.font()).elidedText(a["nome"], Qt.ElideRight, int(W - 120)))
+            self._slider(p, QRectF(56, y + 18, W - 56 - 60, 18), a["vol"], ac, lambda v, a=a: self._set_app(a, v), a["mudo"])
+            p.setPen(QColor(180, 186, 204))
+            p.setFont(_f(8.5))
+            p.drawText(QRectF(W - 52, y + 14, 40, 26), Qt.AlignCenter, "mudo" if a["mudo"] else f"{int(round(a['vol'] * 100))}")
+            y += 50
+        y += 4
+        p.setPen(QPen(QColor(255, 255, 255, 22), 1))
+        p.drawLine(QPointF(16, y), QPointF(W - 16, y))
+        y += 10
+        self._btn(p, QRectF(14, y, W - 28, 30), "Abrir configurações de som do Windows", self._abrir_windows)
+        p.end()
+
+    def _abrir_windows(self) -> None:
+        self.close()
+        try:
+            os.startfile("ms-settings:sound")  # noqa: S606
+        except Exception:  # noqa: BLE001
+            pass
+
+    # --- mouse
+    def mousePressEvent(self, e) -> None:
+        if e.button() != Qt.LeftButton:
+            return
+        pos = e.position()
+        for r, setter in self.sliders:
+            if r.adjusted(-4, -6, 4, 6).contains(pos):
+                self.arrasto = (r, setter)
+                setter(max(0.0, min(1.0, (pos.x() - r.left()) / max(1.0, r.width()))))
+                self.update()
+                return
+        a = self._em(pos)
+        if a:
+            a[1]()
+
+    def wheelEvent(self, e) -> None:
+        passo = 0.04 if e.angleDelta().y() > 0 else -0.04
+        self._set_mestre(max(0.0, min(1.0, self.mestre + passo)))
+        self.update()
