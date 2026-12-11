@@ -1041,6 +1041,7 @@ class Ilha(QWidget):
         ponte.chat.connect(lambda: setattr(self, "chat_scroll", 0))
         ponte.abrir.connect(self.abrir_chat)
         self.timer = QTimer(self)
+        self.timer.setTimerType(Qt.PreciseTimer)
         self.timer.timeout.connect(self._tick)
         self.timer.start(22)
         self._ajustar(forcar=True)
@@ -1229,6 +1230,8 @@ class Ilha(QWidget):
         av["w"] = larg
         av["h"] = float(max(44, 10 + 16 + linhas * fm.lineSpacing() + 10))
         av["linhas"] = linhas
+        if av.get("botoes"):
+            av["h"] += 30.0
         self.avisos.append(av)
 
     # ------------------------------------------------------------------ geometria
@@ -1350,11 +1353,26 @@ class Ilha(QWidget):
 
     def _ajustar(self, forcar=False) -> None:
         aw, ah = self._alvo()
+        agora = time.perf_counter()
+        dt = min(0.05, max(0.001, agora - getattr(self, "_t_mola", agora - 0.016)))
+        self._t_mola = agora
         if forcar:
             self.larg, self.alt = aw, ah
+            self._v_larg = self._v_alt = 0.0
         else:
-            self.larg += (aw - self.larg) * 0.2
-            self.alt += (ah - self.alt) * 0.2
+            # mola criticamente amortecida: leva o mesmo tempo (~250 ms) em qualquer taxa de quadros, sem quicar
+            w0 = 21.0
+            for _ in range(max(1, int(dt / 0.004))):
+                h = dt / max(1, int(dt / 0.004))
+                for nome, alvo in (("larg", aw), ("alt", ah)):
+                    x, v = getattr(self, nome), getattr(self, "_v_" + nome, 0.0)
+                    v += (w0 * w0 * (alvo - x) - 2 * w0 * v) * h
+                    setattr(self, nome, x + v * h)
+                    setattr(self, "_v_" + nome, v)
+            for nome, alvo in (("larg", aw), ("alt", ah)):
+                if abs(alvo - getattr(self, nome)) < 0.25 and abs(getattr(self, "_v_" + nome, 0.0)) < 3.0:
+                    setattr(self, nome, alvo)
+                    setattr(self, "_v_" + nome, 0.0)
         tela = QGuiApplication.primaryScreen().geometry()
         w, h = int((self.larg + 2 * MARGEM) * self.esc), int((self.alt + 2 * MARGEM) * self.esc)
         x = tela.x() + (tela.width() - w) // 2
@@ -1407,6 +1425,13 @@ class Ilha(QWidget):
                 threading.Thread(target=jarvis_paineis.aparar_memoria, daemon=True).start()
             except Exception:  # noqa: BLE001
                 pass
+        if agora - getattr(self, "_t_saude", 0.0) > 30.0:
+            self._t_saude = agora      # alerta de RAM alta e aviso de limpeza (temporarios, lixeira, cache)
+            try:
+                import jarvis_paineis
+                jarvis_paineis.checar_saude(self, _config())
+            except Exception:  # noqa: BLE001
+                pass
         if agora - getattr(self, "_t_pesado", 0.0) > 30.0:
             self._t_pesado = agora   # Photoshop/After/Premiere/Blender na frente: libera o Gemma da memoria
             if _config().get("gemma_liberar_apps_pesados", True):
@@ -1421,7 +1446,7 @@ class Ilha(QWidget):
         aw, ah = self._alvo()
         movendo = (self.expandida or abs(self.larg - aw) > 0.4 or abs(self.alt - ah) > 0.4 or self.aviso or self.avisos
                    or self.estado != "ocioso" or agora < self.check_ate or agora < getattr(self, "humor_ate", 0.0) + 0.5)
-        ms = 22 if movendo else 100
+        ms = 16 if movendo else 100
         if self.timer.interval() != ms:
             self.timer.setInterval(ms)
 
@@ -1430,9 +1455,12 @@ class Ilha(QWidget):
         if self.fundo_teste is not None:
             self.fundo = self.fundo_teste
             return
-        if not self.captura_ok or not self.vidro_on or time.time() - self.ultima_captura < 1.0:
+        if not self.captura_ok or not self.vidro_on or time.time() - self.ultima_captura < 8.0:
             return
-        if not (self.expandida or self.alt > COMPACTO_H + 6):   # o fundo desfocado so aparece no painel/avisos
+        # a captura da tela trava ~30 ms: so em repouso (nunca durante a animacao nem com o painel aberto,
+        # que e opaco e nao usa o vidro)
+        aw, ah = self._alvo()
+        if self.expandida or self.aviso or self.avisos or abs(self.alt - ah) > 0.5 or abs(self.larg - aw) > 0.5:
             return
         self.ultima_captura = time.time()
         tela = QGuiApplication.primaryScreen()
@@ -2006,10 +2034,14 @@ class Ilha(QWidget):
 
     def _sombra(self, p, r, raio):
         w, h = int(r.width() + 2 * MARGEM), int(r.height() + 2 * MARGEM)
-        chave = (w, h, int(raio))
+        # tamanho arredondado em degraus de 24 px: durante a animacao a sombra e esticada em vez de refeita a cada quadro
+        qw, qh = ((w + 23) // 24) * 24, ((h + 23) // 24) * 24
+        chave = (qw, qh, int(raio) // 4)
         if self._cache_sombra[0] == chave and self._cache_sombra[1] is not None:
             p.drawImage(QRectF(0, 0, w, h), self._cache_sombra[1])
             return
+        rq = QRectF(r.left(), r.top(), qw - 2 * MARGEM, qh - 2 * MARGEM)
+        r, w, h = rq, qw, qh
         peq = QImage(max(1, w // 4), max(1, h // 4), QImage.Format_ARGB32_Premultiplied)
         peq.fill(Qt.transparent)
         q = QPainter(peq)
@@ -2020,7 +2052,7 @@ class Ilha(QWidget):
         q.end()
         grande = peq.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
         self._cache_sombra = (chave, grande)
-        p.drawImage(QRectF(0, 0, w, h), grande)
+        p.drawImage(QRectF(0, 0, int(rq.width() + 2 * MARGEM), int(rq.height() + 2 * MARGEM)), grande)
 
     def _vidro(self, p, R):
         if self.vidro_on and self.fundo is not None and (self.captura_ok or self.fundo_teste is not None):
@@ -2222,6 +2254,11 @@ class Ilha(QWidget):
         if alt_real > area.height() + 2:
             texto = texto[: max(10, int(len(texto) * area.height() / alt_real) - 3)].rstrip() + "..."
         p.drawText(area, Qt.AlignLeft | Qt.TextWordWrap, texto)
+        x = r.right() - 16
+        for rot, forte, fn in reversed(av.get("botoes") or []):
+            w = QFontMetrics(fonte(8.5, QFont.DemiBold)).horizontalAdvance(rot) + 24
+            self._botao(p, QRectF(x - w, r.bottom() - 30, w, 22), rot, forte, fn)
+            x -= w + 8
 
     # --- Claude Code: cartoes de trabalho, permissao e fim
     def _botao(self, p, rect, texto, forte, fn):
@@ -5218,6 +5255,11 @@ def _relancar() -> None:
 def iniciar(funcao_jarvis) -> None:
     """Abre a ilha no topo da tela e roda o Jarvis (voz) em segundo plano."""
     _instancia_unica()
+    try:     # relogio do Windows a 1 ms: sem isso os temporizadores do Qt andam de 15,6 em 15,6 ms e a animacao engasga
+        import ctypes
+        ctypes.windll.winmm.timeBeginPeriod(1)
+    except Exception:  # noqa: BLE001
+        pass
     threading.Thread(target=baixar_icones, daemon=True).start()
     jv = _jv()
     app = QApplication.instance() or QApplication(sys.argv)

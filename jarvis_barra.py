@@ -17,7 +17,7 @@ import sys
 import threading
 import time
 
-from PySide6.QtCore import QFileInfo, QPoint, QPointF, QRectF, Qt, QTimer
+from PySide6.QtCore import QFileInfo, QObject, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QApplication, QFileIconProvider, QMenu, QWidget
 
@@ -43,6 +43,71 @@ def _tecla(*vks):
         u.keybd_event(v, 0, 0, 0)
     for v in reversed(vks):
         u.keybd_event(v, 0, 2, 0)
+
+
+# ------------------------------------------------------------------ tecla Windows
+class GanchoWin(QObject):
+    """Intercepta a tecla Windows sozinha (sem combinacao): nao deixa o Windows abrir o menu Iniciar dele
+    (nem trazer a barra original de volta) e avisa a barra para abrir o menu do Jarvis. Win+E, Win+D etc. continuam
+    funcionando. Truque: uma tecla 'fantasma' injetada entre o Win apertado e solto faz o Windows achar que foi
+    uma combinacao."""
+
+    apertou = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self._win = False
+        self._combo = False
+        self._ref = None
+        threading.Thread(target=self._laco, daemon=True).start()
+
+    def _laco(self) -> None:
+        if not WIN:
+            return
+        from ctypes import wintypes
+        u = ctypes.windll.user32
+        HOOK = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+
+        class KBD(ctypes.Structure):
+            _fields_ = [("vk", wintypes.DWORD), ("scan", wintypes.DWORD), ("flags", wintypes.DWORD),
+                        ("time", wintypes.DWORD), ("extra", ctypes.c_size_t)]
+
+        u.CallNextHookEx.argtypes = [ctypes.c_void_p, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM]
+        u.CallNextHookEx.restype = ctypes.c_ssize_t
+        u.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOK, ctypes.c_void_p, wintypes.DWORD]
+        u.SetWindowsHookExW.restype = ctypes.c_void_p
+
+        def cb(n, wp, lp):
+            try:
+                if n == 0:
+                    k = KBD.from_address(lp)
+                    if not (k.flags & 0x10):                       # ignora teclas injetadas (as nossas)
+                        descendo = wp in (0x100, 0x104)
+                        if k.vk in (0x5B, 0x5C):                   # Win esquerda / direita
+                            if descendo:
+                                if not self._win:
+                                    self._win, self._combo = True, False
+                            else:
+                                if self._win and not self._combo:
+                                    u.keybd_event(0xE8, 0, 0, 0)    # tecla fantasma: cancela o menu Iniciar do Windows
+                                    u.keybd_event(0xE8, 0, 2, 0)
+                                    self.apertou.emit()
+                                self._win = False
+                        elif self._win and descendo:
+                            self._combo = True                      # Win + outra tecla: atalho normal do Windows
+            except Exception:  # noqa: BLE001
+                pass
+            return u.CallNextHookEx(None, n, wp, lp)
+
+        self._ref = HOOK(cb)                                         # precisa continuar vivo
+        h = u.SetWindowsHookExW(13, self._ref, ctypes.windll.kernel32.GetModuleHandleW(None), 0)
+        if not h:
+            print("gancho da tecla Windows indisponivel")
+            return
+        msg = wintypes.MSG()
+        while u.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            u.TranslateMessage(ctypes.byref(msg))
+            u.DispatchMessageW(ctypes.byref(msg))
 
 
 VK_LWIN, VK_N = 0x5B, 0x4E
@@ -617,6 +682,13 @@ class Barra(QWidget):
     def _topo_global(self) -> float:
         return float(self.mapToGlobal(QPoint(0, 40)).y())
 
+    def alternar_menu(self) -> None:
+        """Tecla Windows: abre o menu Iniciar do Jarvis (ou fecha, se ja estiver aberto)."""
+        if self._pop_menu is not None and self._pop_menu.isVisible():
+            self._pop_menu.hide()
+        else:
+            self._abrir_popup("menu", None)
+
     def _abrir_popup(self, qual: str, area) -> None:
         """Menu Iniciar proprio e mixer de volume (janelinhas acima da barra)."""
         try:
@@ -670,4 +742,10 @@ def iniciar(ilha, cfg_fn, acento_fn, mascote_fn):
         esconder_barra_windows(True)
     b = Barra(ilha, cfg_fn, acento_fn, mascote_fn)
     b.show()
+    if WIN and cfg.get("tecla_win_jarvis", True):     # Ajustes/config: "tecla_win_jarvis": false devolve a tecla ao Windows
+        try:
+            b._gancho_win = GanchoWin()
+            b._gancho_win.apertou.connect(b.alternar_menu)
+        except Exception as e:  # noqa: BLE001
+            print("tecla Windows nao interceptada:", str(e)[:80])
     return b

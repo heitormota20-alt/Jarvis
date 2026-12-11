@@ -111,6 +111,31 @@ def _rede_bytes() -> tuple[int, int]:
         return (0, 0)
 
 
+_VRAM = {"t": 0.0, "busy": False, "usada": None, "total": None, "gpu": None}
+
+
+def _ler_vram() -> None:
+    try:
+        import subprocess
+        r = subprocess.run(["nvidia-smi", "--query-gpu=memory.used,memory.total,utilization.gpu", "--format=csv,noheader,nounits"],
+                           capture_output=True, text=True, timeout=6, creationflags=0x08000000)
+        u, t, g = [float(x) for x in r.stdout.strip().splitlines()[0].split(",")]
+        _VRAM.update(usada=u / 1024.0, total=t / 1024.0, gpu=g)
+    except Exception:  # noqa: BLE001
+        _VRAM.update(usada=None, total=None, gpu=None)
+    _VRAM["busy"] = False
+
+
+def vram() -> tuple[float | None, float | None, float | None]:
+    """(usada GB, total GB, uso % da GPU) da placa NVIDIA; None sem placa/nvidia-smi. Atualiza a cada 4 s em segundo plano."""
+    if not WIN:
+        return 5.2, 12.0, 31.0
+    if time.time() - _VRAM["t"] > 4.0 and not _VRAM["busy"]:
+        _VRAM["t"], _VRAM["busy"] = time.time(), True
+        threading.Thread(target=_ler_vram, daemon=True).start()
+    return _VRAM["usada"], _VRAM["total"], _VRAM["gpu"]
+
+
 def amostra() -> dict:
     """CPU, memoria, rede, disco, bateria e tempo ligado. Cache de 1,5 s (barato de chamar a cada quadro)."""
     agora = time.time()
@@ -485,6 +510,13 @@ def _cartao_metrica(il, p, rect, icone, titulo, valor, sub, frac, cor):
     _texto(p, il, QRectF(rect.left() + 16, rect.bottom() - 22, rect.width() - 30, 16), sub, 8, CINZA2)
 
 
+def _cartao_vram(cor) -> tuple:
+    u, t, g = vram()
+    if not t:
+        return ("atalhos", "VRAM", "—", "sem placa NVIDIA detectada", None, cor)
+    return ("atalhos", "VRAM", f"{100 * u / t:.0f}%", f"{u:.1f} de {t:.1f} GB · GPU {g:.0f}%", u / t, cor)
+
+
 def pagina_sistema(il, p, area) -> None:
     a = amostra()
     gap = 12.0
@@ -496,13 +528,13 @@ def pagina_sistema(il, p, area) -> None:
     m = int(a.get("ligado_s", 0) % 3600 // 60)
     lig = f"{h}h {m}min" if h else f"{m}m"
     cartoes = [
-        ("sistema", "CPU", f"{a.get('cpu', 0):.0f}%", "processador", a.get("cpu", 0) / 100, azul),
+        ("sistema", "CPU", f"{a.get('cpu', 0):.0f}%", f"processador · ligado há {lig}", a.get("cpu", 0) / 100, azul),
         ("memoria", "MEMÓRIA", f"{a.get('ram_pct', 0):.0f}%", f"{a.get('ram_usada', 0):.1f} de {a.get('ram_tot', 0):.1f} GB", a.get("ram_pct", 0) / 100, roxo),
         ("dispositivos", "REDE", "↓ " + _vel(a.get("baixa", 0)), "↑ " + _vel(a.get("sobe", 0)), None, verde),
         ("shelf", "DISCO", "—" if not a.get("disco_pct") else f"{a.get('disco_pct', 0):.0f}%", f"{a.get('disco_livre', 0):.0f} GB livres", a.get("disco_pct", 0) / 100, ambar),
         ("habitos", "BATERIA", "—" if bat is None else f"{bat}%", "PC de mesa, sem bateria" if bat is None else ("carregando" if a.get("carregando") else "na bateria"),
          None if bat is None else bat / 100, verde),
-        ("timers", "LIGADO HÁ", lig, "desde a última reinicialização", None, rosa),
+        _cartao_vram(rosa),
     ]
     for i, (ic, tit, val, sub, fr, cor) in enumerate(cartoes):
         r = QRectF(area.left() + (i % 3) * (larg + gap), area.top() + (i // 3) * (alt + gap), larg, alt)
@@ -872,3 +904,165 @@ def pagina_inicio(il, p, area, t) -> None:
     # --- atalhos
     y += h2 + gap
     faixa_atalhos(il, p, QRectF(area.left(), y, area.width(), max(60.0, area.bottom() - y)))
+
+
+# ------------------------------------------------------------------ saude da maquina: alerta de RAM e limpeza
+_SAUDE = {"acima": 0, "ult_ram": 0.0, "medindo": False, "limpeza": None}
+
+
+def _pastas_limpaveis() -> list[str]:
+    e = os.environ
+    cand = [e.get("TEMP", ""), os.path.join(e.get("LOCALAPPDATA", ""), "Temp"), os.path.join(e.get("SystemRoot", "C:\\Windows"), "Temp"),
+            os.path.join(e.get("LOCALAPPDATA", ""), "Microsoft", "Windows", "INetCache"),
+            os.path.join(e.get("LOCALAPPDATA", ""), "D3DSCache"), os.path.join(e.get("LOCALAPPDATA", ""), "CrashDumps")]
+    vistos, out = set(), []
+    for c in cand:
+        k = os.path.normcase(os.path.abspath(c)) if c else ""
+        if k and k not in vistos and os.path.isdir(c):
+            vistos.add(k)
+            out.append(c)
+    return out
+
+
+def _tamanho_pasta(raiz: str, idade_min_s: float = 0.0) -> int:
+    total, agora = 0, time.time()
+    for d, _ds, fs in os.walk(raiz, onerror=lambda _e: None):
+        for f in fs:
+            try:
+                fp = os.path.join(d, f)
+                st = os.stat(fp)
+                if agora - st.st_mtime >= idade_min_s:
+                    total += st.st_size
+            except OSError:
+                pass
+    return total
+
+
+class _RBINFO(ctypes.Structure):
+    _fields_ = [("cb", ctypes.c_ulong), ("tam", ctypes.c_longlong), ("n", ctypes.c_longlong)]
+
+
+def _tamanho_lixeira() -> int:
+    if not WIN:
+        return 0
+    try:
+        i = _RBINFO()
+        i.cb = ctypes.sizeof(i)
+        if ctypes.windll.shell32.SHQueryRecycleBinW(None, ctypes.byref(i)) == 0:
+            return int(i.tam)
+    except Exception:  # noqa: BLE001
+        pass
+    return 0
+
+
+def medir_limpeza() -> dict:
+    """Quanto da pra liberar: temporarios e cache (so arquivos com mais de 1 dia) e lixeira, em bytes."""
+    tmp = sum(_tamanho_pasta(p, 86400.0) for p in _pastas_limpaveis())
+    return {"temp": tmp, "lixeira": _tamanho_lixeira()}
+
+
+def limpar_temporarios(retorno) -> None:
+    """Apaga temporarios e cache com mais de 1 dia (arquivos em uso sao pulados). Devolve os bytes liberados."""
+    def run():
+        antes = sum(_tamanho_pasta(p, 86400.0) for p in _pastas_limpaveis())
+        agora = time.time()
+        for raiz in _pastas_limpaveis():
+            for d, _ds, fs in os.walk(raiz, topdown=False, onerror=lambda _e: None):
+                for f in fs:
+                    fp = os.path.join(d, f)
+                    try:
+                        if agora - os.stat(fp).st_mtime >= 86400.0:
+                            os.remove(fp)
+                    except OSError:
+                        pass
+                if d != raiz:
+                    try:
+                        os.rmdir(d)                       # so remove pasta vazia
+                    except OSError:
+                        pass
+        depois = sum(_tamanho_pasta(p, 86400.0) for p in _pastas_limpaveis())
+        retorno(max(0, antes - depois))
+    threading.Thread(target=run, daemon=True).start()
+
+
+def esvaziar_lixeira(retorno) -> None:
+    def run():
+        antes = _tamanho_lixeira()
+        try:
+            ctypes.windll.shell32.SHEmptyRecycleBinW(None, None, 0x7)      # sem confirmacao, sem barra, sem som
+        except Exception:  # noqa: BLE001
+            pass
+        retorno(max(0, antes - _tamanho_lixeira()))
+    threading.Thread(target=run, daemon=True).start()
+
+
+def _fmt_bytes(b: float) -> str:
+    return f"{b / 2**30:.1f} GB" if b >= 2**30 else f"{b / 2**20:.0f} MB"
+
+
+def checar_saude(il, cfg: dict) -> None:
+    """Chamado ~a cada 30 s pela ilha. Empurra avisos: memoria alta e limpeza disponivel (cada um com botao)."""
+    if not WIN or not cfg.get("alertas_saude", True):
+        return
+    agora = time.time()
+    a = amostra()
+    limite = float(cfg.get("alerta_ram", 85) or 85)
+    if a.get("ram_pct", 0) >= limite:
+        _SAUDE["acima"] += 1
+    else:
+        _SAUDE["acima"] = 0
+    if _SAUDE["acima"] >= 3 and agora - _SAUDE["ult_ram"] > 1800:        # 3 leituras seguidas (~1,5 min) e no maximo 1 aviso / 30 min
+        _SAUDE["ult_ram"] = agora
+        top = top_processos(3)
+        quem = ", ".join(n for n, _ in top[:3]) if top else ""
+
+        def otimizar():
+            il.aviso = None
+
+            def fim(mb):
+                il.empurrar_aviso({"app": "Sistema", "titulo": "Memória otimizada",
+                                   "texto": f"Liberei {mb} MB · agora em {amostra().get('ram_pct', 0):.0f}%", "tipo": "notif", "dur": 5.0})
+            liberar_memoria(fim, descarregar_ia=getattr(il, "estado", "ocioso") == "ocioso")
+        il.empurrar_aviso({"app": "Sistema", "titulo": f"Memória em {a.get('ram_pct', 0):.0f}%",
+                           "texto": ("Mais usam: " + quem) if quem else "O PC está no limite da memória.", "tipo": "saude", "dur": 15.0,
+                           "botoes": [("Otimizar", True, otimizar)]})
+        return
+    # limpeza: mede em segundo plano e avisa no maximo a cada 3 dias, so se passar do minimo
+    try:
+        ult = float(cfg.get("limpeza_ultimo_aviso", 0) or 0)
+    except (TypeError, ValueError):
+        ult = 0.0
+    if agora - ult < 3 * 86400 or _SAUDE["medindo"] or getattr(il, "estado", "ocioso") != "ocioso":
+        return
+    _SAUDE["medindo"] = True
+
+    def medir():
+        try:
+            m = medir_limpeza()
+            minimo = float(cfg.get("limpeza_min_mb", 1024) or 1024) * 2**20
+            if m["temp"] + m["lixeira"] < minimo:
+                return
+            jv = _jv()
+            c = jv._config()
+            c["limpeza_ultimo_aviso"] = time.time()
+            jv._salvar_config(c)
+
+            def feito(b, o="Liberei"):
+                il.empurrar_aviso({"app": "Sistema", "titulo": "Limpeza concluída", "texto": f"{o} {_fmt_bytes(b)}", "tipo": "notif", "dur": 5.0})
+
+            def lim():
+                il.aviso = None
+                limpar_temporarios(feito)
+
+            def lix():
+                il.aviso = None
+                esvaziar_lixeira(feito)
+            botoes = [("Limpar temp e cache", True, lim)]
+            if m["lixeira"] > 50 * 2**20:
+                botoes.insert(0, ("Esvaziar lixeira", False, lix))
+            il.empurrar_aviso({"app": "Sistema", "titulo": f"{_fmt_bytes(m['temp'] + m['lixeira'])} para limpar",
+                               "texto": f"Temporários e cache {_fmt_bytes(m['temp'])} · lixeira {_fmt_bytes(m['lixeira'])}",
+                               "tipo": "saude", "dur": 20.0, "botoes": botoes})
+        finally:
+            _SAUDE["medindo"] = False
+    threading.Thread(target=medir, daemon=True).start()
