@@ -10,9 +10,9 @@ py -3.13 "%USERPROFILE%\Documents\jarvis-voz\jarvis_atualizar.py" >> "%LOG%" 2>&
 cd /d "%LOCALAPPDATA%\OpenJarvis\src"
 echo pasta: %CD% >> "%LOG%"
 rem primeiro tenta com as bibliotecas da placa NVIDIA (voz na GPU); se nao der, abre normal na CPU
-py -3.13 -m uv run --with edge-tts --with spotipy --with kokoro-onnx --with PySide6-Essentials --with icalendar --with recurring-ical-events --with nvidia-cublas-cu12 --with nvidia-cudnn-cu12 python -u "%USERPROFILE%\Documents\jarvis-voz\jarvis_voz.py" %* >> "%LOG%" 2>&1
+py -3.13 -m uv run --with edge-tts --with spotipy --with kokoro-onnx --with PySide6-Essentials --with icalendar --with recurring-ical-events --with pycaw --with nvidia-cublas-cu12 --with nvidia-cudnn-cu12 python -u "%USERPROFILE%\Documents\jarvis-voz\jarvis_voz.py" %* >> "%LOG%" 2>&1
 if errorlevel 1 (
   echo [%date% %time%] falhou com GPU, abrindo sem as bibliotecas NVIDIA >> "%LOG%"
-  py -3.13 -m uv run --with edge-tts --with spotipy --with kokoro-onnx --with PySide6-Essentials --with icalendar --with recurring-ical-events python -u "%USERPROFILE%\Documents\jarvis-voz\jarvis_voz.py" %* >> "%LOG%" 2>&1
+  py -3.13 -m uv run --with edge-tts --with spotipy --with kokoro-onnx --with PySide6-Essentials --with icalendar --with recurring-ical-events --with pycaw python -u "%USERPROFILE%\Documents\jarvis-voz\jarvis_voz.py" %* >> "%LOG%" 2>&1
 )
 echo [%date% %time%] terminou codigo %ERRORLEVEL% >> "%LOG%"
