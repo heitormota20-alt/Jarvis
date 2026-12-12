@@ -4663,7 +4663,7 @@ $ErrorActionPreference = "SilentlyContinue"
 $vbs = "@@VBS@@"; $pasta = Split-Path -Parent $vbs
 $ws = New-Object -ComObject WScript.Shell
 $feitos = @()
-foreach ($d in @([Environment]::GetFolderPath("Startup"), [Environment]::GetFolderPath("Desktop"), [Environment]::GetFolderPath("CommonDesktopDirectory"))) {
+foreach ($d in @([Environment]::GetFolderPath("Startup"), [Environment]::GetFolderPath("Desktop"), [Environment]::GetFolderPath("CommonDesktopDirectory"), [Environment]::GetFolderPath("CommonStartup"))) {
   if (-not $d -or -not (Test-Path $d)) { continue }
   foreach ($f in Get-ChildItem -Path $d -Filter *.lnk) {
     $l = $ws.CreateShortcut($f.FullName)
@@ -4677,12 +4677,26 @@ foreach ($d in @([Environment]::GetFolderPath("Startup"), [Environment]::GetFold
     }
   }
 }
-$k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
-$props = Get-ItemProperty $k
-foreach ($n in $props.PSObject.Properties) {
-  if ($n.Value -is [string] -and $n.Value -match 'Jarvis\.vbs') {
-    $m = [regex]::Match($n.Value, '[A-Za-z]:\\[^"]*?Jarvis\.vbs')
-    if ($m.Success -and -not (Test-Path $m.Value)) { Set-ItemProperty $k $n.Name ('wscript.exe "' + $vbs + '"'); $feitos += "Run:" + $n.Name }
+foreach ($k in @("HKCU:\Software\Microsoft\Windows\CurrentVersion\Run", "HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce", "HKLM:\Software\Microsoft\Windows\CurrentVersion\Run")) {
+  $props = Get-ItemProperty $k
+  foreach ($n in $props.PSObject.Properties) {
+    if ($n.Value -is [string] -and $n.Value -match 'Jarvis\.vbs') {
+      $m = [regex]::Match($n.Value, '[A-Za-z]:\\[^"]*?Jarvis\.vbs')
+      if ($m.Success -and -not (Test-Path $m.Value)) { Set-ItemProperty $k $n.Name ('"' + $env:WINDIR + '\System32\wscript.exe" "' + $vbs + '"'); $feitos += "Run:" + $n.Name }
+    }
+  }
+}
+foreach ($t in Get-ScheduledTask) {
+  foreach ($a in $t.Actions) {
+    $txt = ($a.Execute + " " + $a.Arguments)
+    if ($txt -match 'Jarvis\.vbs') {
+      $m = [regex]::Match($txt, '[A-Za-z]:\\[^"]*?Jarvis\.vbs')
+      if ($m.Success -and -not (Test-Path $m.Value)) {
+        $a.Arguments = '"' + $vbs + '"'
+        Set-ScheduledTask -TaskName $t.TaskName -TaskPath $t.TaskPath -Action $t.Actions | Out-Null
+        $feitos += "Tarefa:" + $t.TaskName
+      }
+    }
   }
 }
 $feitos -join "; "
