@@ -18,6 +18,7 @@ import datetime as dt
 import html
 import json
 import math
+import ctypes
 import os
 import re
 import sys
@@ -788,6 +789,9 @@ def desenhar_icone(p, nome, cx, cy, s, cor):
         p.setBrush(cor)
         p.drawRoundedRect(QRectF(-0.62 * s, -0.55 * s, 0.5 * s, 1.25 * s), 1, 1)
         p.drawRoundedRect(QRectF(0.12 * s, -0.55 * s, 0.5 * s, 0.8 * s), 1, 1)
+    elif nome == "todoist":
+        p.drawRoundedRect(QRectF(-s, -s, 2 * s, 2 * s), 3, 3)
+        p.drawPolyline([QPointF(-0.5 * s, 0.05 * s), QPointF(-0.1 * s, 0.45 * s), QPointF(0.55 * s, -0.4 * s)])
     elif nome == "audio":
         c = QPainterPath()
         c.moveTo(-s, -0.35 * s)
@@ -964,10 +968,18 @@ def _excluir_da_captura(win_id) -> bool:
 
 PAGINAS = [("inicio", "Início"), ("letra", "Letra"), ("copiados", "Copiados"), ("shelf", "Shelf"),
            ("notas", "Notas"), ("trello", "Trello"), ("audio", "Saída de áudio"), ("foco", "Foco"), ("habitos", "Hábitos"), ("lembretes", "Lembretes"),
-           ("ajustes", "Ajustes"), ("robo", "Robô"), ("chat", "Conversa"), ("rotinas", "Rotinas"), ("memoria", "Memória"), ("timers", "Timers"), ("dispositivos", "Dispositivos"), ("sistema", "Sistema"), ("atalhos", "Atalhos")]
+           ("ajustes", "Ajustes"), ("robo", "Robô"), ("chat", "Conversa"), ("rotinas", "Rotinas"), ("memoria", "Memória"), ("timers", "Timers"), ("dispositivos", "Dispositivos"), ("sistema", "Sistema"), ("atalhos", "Atalhos"), ("todoist", "Todoist")]
 
 
 # ------------------------------------------------------------------- a ilha
+def _log_musica(msg: str) -> None:
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "jarvis_log.txt"), "a", encoding="utf-8") as f:
+            f.write(f"[musica] {msg}\n")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 class Ilha(QWidget):
     def __init__(self, ponte: Ponte):
         super().__init__()
@@ -1596,12 +1608,35 @@ class Ilha(QWidget):
 
     # --- musica e volume
     def _musica_acao(self, nome: str) -> None:
+        """Play/pausa/proxima/anterior. No PC usa as teclas de midia do Windows (funcionam com o Spotify do
+        computador sem depender da API); se o Spotify do PC nao estiver aberto, cai na API web."""
         m = self.dados.get("musica")
 
+        def tecla_midia() -> bool:
+            if sys.platform != "win32":
+                return False
+            try:
+                import subprocess
+                out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq Spotify.exe", "/NH"], capture_output=True,
+                                     text=True, creationflags=0x08000000, timeout=4).stdout
+                if "spotify.exe" not in out.lower():
+                    return False
+                vk = {"toggle": 0xB3, "next": 0xB0, "prev": 0xB1}[nome]
+                u = ctypes.windll.user32
+                u.keybd_event(vk, 0, 1, 0)
+                u.keybd_event(vk, 0, 1 | 2, 0)
+                return True
+            except Exception as e:  # noqa: BLE001
+                _log_musica(f"tecla de midia falhou: {e}")
+                return False
+
         def rodar():
+            if tecla_midia():
+                return
             try:
                 sp = _jv()._spotify_cliente()
                 if sp is None:
+                    _log_musica("spotify sem login (API)")
                     return
                 if nome == "next":
                     sp.next_track()
@@ -1609,8 +1644,8 @@ class Ilha(QWidget):
                     sp.previous_track()
                 elif nome == "toggle":
                     sp.pause_playback() if (m and m.get("tocando")) else sp.start_playback()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as e:  # noqa: BLE001
+                _log_musica(f"API do Spotify recusou {nome}: {str(e)[:160]}")
         if nome == "toggle" and m:
             m["pos_ms"], m["quando"] = self._pos_ms(), time.time()
             m["tocando"] = not m.get("tocando", True)
@@ -2561,7 +2596,7 @@ class Ilha(QWidget):
             self._cartao(p, area)
             [None, None, self._pagina_copiados, self._pagina_shelf, self._pagina_notas, self._pagina_trello,
              self._pagina_audio, self._pagina_foco, self._pagina_habitos, self._pagina_lembretes, self._pagina_ajustes, self._pagina_robo, self._pagina_chat, self._pagina_rotinas, self._pagina_memoria, self._pagina_timers, self._pagina_dispositivos,
-             self._pagina_sistema, self._pagina_atalhos][self.pagina](p, area)
+             self._pagina_sistema, self._pagina_atalhos, self._pagina_todoist][self.pagina](p, area)
 
     def _cabecalho_painel(self, p, r, t, topo):
         """Topo do painel: abas so com icones a esquerda; a direita o robozinho com a bateria, mic, pin, ajustes e sair."""
@@ -2674,7 +2709,7 @@ class Ilha(QWidget):
         self._abas_topo(p, QRectF(r.left() + 14, topo, x - (r.left() + 14), h))
 
     # ordem e nomes do menu lateral (o indice e o da lista PAGINAS; -1 = abrir a janela de conversa)
-    _MENU = [(0, "Início"), (17, "Sistema"), (12, "Conversa"), (14, "Memória"), (5, "Tarefas"), (9, "Lembretes"), (13, "Rotinas"), (8, "Hábitos"), (7, "Foco"), (15, "Timers"),
+    _MENU = [(0, "Início"), (17, "Sistema"), (12, "Conversa"), (14, "Memória"), (5, "Tarefas"), (19, "Todoist"), (9, "Lembretes"), (13, "Rotinas"), (8, "Hábitos"), (7, "Foco"), (15, "Timers"),
              (1, "Letra"), (2, "Copiados"), (3, "Shelf"), (4, "Notas"), (6, "Áudio"), (16, "Bluetooth"), (18, "Atalhos"), (11, "Robô")]
 
     def _abas_topo(self, p, rect):
@@ -2748,6 +2783,11 @@ class Ilha(QWidget):
     def _selo_menu(self, idx):
         """Contadorzinho ao lado do item do menu (tarefas pendentes, lembretes, agua)."""
         try:
+            if idx == 19:
+                T = self.dados.get("todoist") or {}
+                hj = T.get("hoje")
+                n = sum(1 for t in (T.get("tarefas") or []) if hj and t.get("dia", "9") <= hj) if T.get("conectado") else 0
+                return str(n) if n else ""
             if idx == 5:
                 T = self.dados.get("trello") or {}
                 n = len(T.get("cartoes") or []) if T.get("conectado") else 0
@@ -3217,6 +3257,79 @@ class Ilha(QWidget):
             p.setPen(QColor(150, 158, 178))
             p.setFont(fonte(7.5))
             p.drawText(QRectF(area.left() + 14, area.bottom() - 16, area.width() - 28, 12), Qt.AlignRight, f"+{len(cs) - 5} cartões")
+
+    # --- todoist
+    def _todoist_concluir(self, t) -> None:
+        T = self.dados.get("todoist") or {}
+        T["tarefas"] = [x for x in (T.get("tarefas") or []) if x.get("id") != t.get("id")]      # some na hora
+
+        def rodar():
+            jv = _jv()
+            if not jv.todoist_concluir_id(t.get("id")):
+                _log_musica("todoist: nao consegui concluir")
+        threading.Thread(target=rodar, daemon=True).start()
+
+    def _pagina_todoist(self, p, area):
+        T = self.dados.get("todoist")
+        if not T:
+            return self._vazio(p, area, "Buscando suas tarefas...")
+        if not T.get("conectado"):
+            return self._vazio(p, area, "Conecte o Todoist:\njarvis --conectar-todoist")
+        ts = T.get("tarefas") or []
+        if not ts:
+            return self._vazio(p, area, "Nada atrasado nem marcado para os próximos 7 dias. 🎉")
+        hoje = T.get("hoje") or dt.date.today().isoformat()
+        amanha = (dt.date.fromisoformat(hoje) + dt.timedelta(days=1)).isoformat()
+        leitura = bool(T.get("somente_leitura"))
+        y = area.top() + 6
+        grupo_ant = None
+        linhas = 0
+        for t in ts:
+            if y > area.bottom() - 34:
+                break
+            dia = t.get("dia", hoje)
+            if dia < hoje:
+                grupo, cor = "ATRASADAS", QColor(255, 107, 107)
+            elif dia == hoje:
+                grupo, cor = "HOJE", QColor(255, 196, 92)
+            elif dia == amanha:
+                grupo, cor = "AMANHÃ", _ac()
+            else:
+                grupo, cor = "PRÓXIMOS DIAS", QColor(150, 158, 178)
+            if grupo != grupo_ant:
+                p.setPen(cor)
+                p.setFont(fonte(7.5, QFont.DemiBold))
+                p.drawText(QRectF(area.left() + 14, y, 200, 12), Qt.AlignLeft | Qt.AlignVCenter, grupo)
+                y += 14
+                grupo_ant = grupo
+            rect = QRectF(area.left() + 8, y, area.width() - 16, 24)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255, 14))
+            p.drawRoundedRect(rect, 9, 9)
+            bola = QRectF(rect.left() + 8, rect.center().y() - 7, 14, 14)
+            p.setPen(QPen(cor, 1.5))
+            p.setBrush(Qt.NoBrush)
+            p.drawEllipse(bola)
+            rot = t.get("hora") or (dt.date.fromisoformat(dia).strftime("%d/%m") if grupo in ("ATRASADAS", "PRÓXIMOS DIAS") else "")
+            larg_rot = QFontMetrics(fonte(8, QFont.DemiBold)).horizontalAdvance(rot) + 6 if rot else 0
+            p.setPen(QColor(240, 243, 250))
+            p.setFont(fonte(9))
+            p.drawText(QRectF(rect.left() + 30, rect.top(), rect.width() - 40 - larg_rot, rect.height()), Qt.AlignVCenter | Qt.AlignLeft,
+                       QFontMetrics(p.font()).elidedText(t.get("nome", ""), Qt.ElideRight, int(rect.width() - 40 - larg_rot)))
+            if rot:
+                p.setPen(cor)
+                p.setFont(fonte(8, QFont.DemiBold))
+                p.drawText(QRectF(rect.right() - larg_rot - 10, rect.top(), larg_rot, rect.height()), Qt.AlignVCenter | Qt.AlignRight, rot)
+            if not leitura and t.get("id"):
+                self.alvos.append((bola.adjusted(-5, -5, 5, 5), lambda t=t: self._todoist_concluir(t)))
+            y += 27
+            linhas += 1
+        p.setPen(QColor(150, 158, 178))
+        p.setFont(fonte(7.5))
+        dica = "Só leitura (link do calendário)" if leitura else "Clique na bolinha para concluir  ·  ou diga: \"Jarvis, cria uma tarefa no Todoist...\""
+        p.drawText(QRectF(area.left() + 14, area.bottom() - 16, area.width() - 28, 12), Qt.AlignLeft, dica)
+        if linhas < len(ts):
+            p.drawText(QRectF(area.left() + 14, area.bottom() - 16, area.width() - 28, 12), Qt.AlignRight, f"+{len(ts) - linhas} tarefas")
 
     # --- troca de saida de audio
     def _pagina_audio(self, p, area):
@@ -4235,7 +4348,7 @@ class Ilha(QWidget):
     # ---- Ajustes: menu proprio por secoes (Geral / Assistente / Conexoes) ----
     _AJ_MENU = [("ASSISTENTE", [("cerebro", "Cérebro (IA)"), ("personalidade", "Personalidade"), ("funcoes", "Funções")]),
                 ("CONEXÕES", [("spotify", "Spotify"), ("agenda", "Agenda"), ("trello", "Trello"),
-                              ("gmail", "Gmail"), ("celular", "Celular")]),
+                              ("todoist", "Todoist"), ("gmail", "Gmail"), ("celular", "Celular")]),
                 ("", [("sobre", "Sobre")])]
 
     def _pagina_ajustes(self, p, area):
@@ -4718,6 +4831,11 @@ class Ilha(QWidget):
     def _aj_trello(self, p, c):
         ok = bool(_config().get("trello_key"))
         self._aj_status(p, c, c.top() + 2, ok, "Trello", "Tarefas = cartões, com prazo e anexos", "No terminal: jarvis --conectar-trello")
+
+    def _aj_todoist(self, p, c):
+        cfg = _config()
+        ok = bool(cfg.get("todoist_token") or cfg.get("todoist_ics"))
+        self._aj_status(p, c, c.top() + 2, ok, "Todoist", "Ver, criar e concluir tarefas (token da API)", "No terminal: jarvis --conectar-todoist")
 
     def _interruptor(self, p, rect, ligado, ocupado=False):
         p.setPen(Qt.NoPen)
@@ -5302,6 +5420,13 @@ def _laco_dados(ponte: Ponte) -> None:
             except Exception as e:  # noqa: BLE001
                 prox["trello"] = agora + 90
                 print("Trello: nao consegui atualizar:", str(e)[:80])
+        if agora >= prox.get("todoist", 0):
+            prox["todoist"] = agora + 120
+            try:
+                ponte.dados.emit({"todoist": jv.todoist_painel()})
+            except Exception as e:  # noqa: BLE001
+                prox["todoist"] = agora + 90
+                print("Todoist: nao consegui atualizar:", str(e)[:80])
         if agora >= prox["agenda"]:
             prox["agenda"] = agora + 600
             try:

@@ -183,9 +183,14 @@ def abrir_ou_trazer(exe: str, hwnds: list[int]) -> None:
             u.SetForegroundWindow(alvo)
         return
     try:
-        os.startfile(exe)  # noqa: S606
+        import jarvis_jumplist as _jl
+        if not _jl.abrir_app(exe):
+            os.startfile(exe)  # noqa: S606
     except Exception:  # noqa: BLE001
-        pass
+        try:
+            os.startfile(exe)  # noqa: S606
+        except Exception:  # noqa: BLE001
+            pass
 
 
 class _AppBar(ctypes.Structure):
@@ -352,7 +357,7 @@ class Barra(QWidget):
     # --- dados
     def _ler_fixos(self) -> list[str]:
         lista = self._cfg().get("barra_apps")
-        if isinstance(lista, list) and lista:
+        if isinstance(lista, list):                    # lista vazia = o usuario desafixou tudo
             return [str(x) for x in lista]
         padrao = [os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "explorer.exe"), _achar_chrome()]
         return [x for x in padrao if x]
@@ -730,6 +735,12 @@ class Barra(QWidget):
 
     def mousePressEvent(self, e) -> None:
         if e.button() == Qt.RightButton:
+            al = self._alvo_em(e.position())
+            if al and al[1] == "app":
+                try:
+                    return self._menu_app(al[2], al[0])
+                except Exception as ex:  # noqa: BLE001
+                    print("menu do app falhou:", str(ex)[:100])
             return self._menu(e.globalPosition().toPoint())
         al = self._alvo_em(e.position())
         if not al or e.button() != Qt.LeftButton:
@@ -788,6 +799,80 @@ class Barra(QWidget):
             print("popup da barra indisponivel:", str(e)[:100])
             if qual == "menu":
                 _tecla(VK_LWIN)
+
+    # --- menu do botao direito de um icone (igual ao do Windows: Jump List + fixar + fechar)
+    _ESTILO_MENU = (
+        "QMenu{background:#1e1f24;color:#eceef2;border:1px solid #34363e;border-radius:12px;padding:6px;font-size:13px;}"
+        "QMenu::item{padding:8px 16px 8px 10px;border-radius:7px;margin:1px 0;}"
+        "QMenu::item:selected{background:#32343c;}"
+        "QMenu::item:disabled{color:#8b90a0;font-size:12px;background:transparent;padding:6px 10px 3px 10px;}"
+        "QMenu::separator{height:1px;background:#34363e;margin:5px 8px;}"
+        "QMenu::icon{padding-left:6px;}")
+
+    def _menu_app(self, exe: str, area) -> None:
+        import jarvis_jumplist as jl
+        hwnds = list(self.abertas.get(exe.lower(), []))
+        icone = self._icone(exe)
+        import ntpath
+        nome = ntpath.splitext(ntpath.basename(exe))[0]
+        nome = (nome[:1].upper() + nome[1:]) if nome.islower() else nome
+        m = QMenu()
+        m.setWindowFlags(m.windowFlags() | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+        m.setAttribute(Qt.WA_TranslucentBackground)
+        m.setStyleSheet(self._ESTILO_MENU)
+        acoes: dict = {}
+
+        def add(texto, fn, ic=None):
+            txt = texto if len(texto) <= 42 else texto[:41] + "…"
+            a = m.addAction(ic, txt) if ic is not None else m.addAction(txt)
+            acoes[a] = fn
+            return a
+        try:
+            grupos = jl.menus_do_app(exe)
+        except Exception as ex:  # noqa: BLE001
+            print("jump list indisponivel:", str(ex)[:100])
+            grupos = []
+        for g in grupos:
+            if g["titulo"]:
+                cab = m.addAction(g["titulo"])
+                cab.setEnabled(False)
+            for it in g["itens"]:
+                add(it["titulo"], (lambda it=it: jl.abrir_item(it)), icone)
+            m.addSeparator()
+        if hwnds:
+            add(nome, lambda: abrir_ou_trazer(exe, hwnds), icone)
+        else:
+            add(nome, lambda: abrir_ou_trazer(exe, []), icone)
+        fixado = exe.lower() in {x.lower() for x in self.fixos}
+        add("Desafixar da barra de tarefas" if fixado else "Fixar na barra de tarefas", lambda: self._fixar(exe, not fixado))
+        if hwnds:
+            add("Fechar janela" if len(hwnds) == 1 else "Fechar todas as janelas", lambda: self._fechar_janelas(hwnds))
+        m.adjustSize()
+        centro = self.mapToGlobal(QPoint(int(area.center().x()), 0))
+        topo = self.mapToGlobal(QPoint(0, 40)).y()
+        pos = QPoint(int(centro.x() - m.sizeHint().width() / 2), int(topo - m.sizeHint().height() - 10))
+        tela = (self.screen() or QGuiApplication.primaryScreen()).availableGeometry()
+        pos.setX(max(tela.left() + 6, min(pos.x(), tela.right() - m.sizeHint().width() - 6)))
+        r = m.exec(pos)
+        if r is not None and r in acoes:
+            try:
+                acoes[r]()
+            except Exception as ex:  # noqa: BLE001
+                print("acao do menu falhou:", str(ex)[:100])
+            QTimer.singleShot(500, self._tick)
+
+    def _fixar(self, exe: str, fixar: bool) -> None:
+        atual = [x for x in self.fixos if x.lower() != exe.lower()]
+        if fixar:
+            atual.append(exe)
+        self.fixos = atual
+        self._salvar("barra_apps", atual)
+        self._tick()
+
+    def _fechar_janelas(self, hwnds) -> None:
+        u = _u32()
+        for h in hwnds:
+            u.PostMessageW(h, 0x0010, 0, 0)       # WM_CLOSE: igual ao "Fechar janela" do Windows
 
     def _menu(self, pos) -> None:
         m = QMenu()

@@ -2842,6 +2842,47 @@ def _todoist_lista_falada(tarefas: list, vazio: str, intro: str) -> str:
     return f"{intro.format(n=len(tarefas), s='' if len(tarefas) == 1 else 's')} {corpo}." + (f" E mais {resto}." if resto > 0 else "")
 
 
+def todoist_painel() -> dict:
+    """Para a ilha: tarefas atrasadas, de hoje e dos proximos 7 dias."""
+    cfg = _config()
+    token = str(cfg.get("todoist_token", "")).strip()
+    if not token and not str(cfg.get("todoist_ics", "")).strip():
+        return {"conectado": False, "tarefas": []}
+    hoje = dt.datetime.now().astimezone().date()
+    itens = []
+    if token:
+        for t in _todoist_tarefas("overdue | today | next 7 days"):
+            due = t.get("due") or {}
+            bruto = str(due.get("date") or "")
+            try:
+                d = dt.datetime.fromisoformat(bruto.replace("Z", "+00:00"))
+                tem_hora = "T" in bruto
+                dia = d.astimezone().date() if (tem_hora and d.tzinfo) else d.date()
+                quando = d.astimezone() if (tem_hora and d.tzinfo) else d
+            except ValueError:
+                dia, tem_hora, quando = hoje, False, None
+            itens.append({"id": t.get("id"), "nome": str(t.get("content", "")).strip(), "dia": dia.isoformat(),
+                          "hora": quando.strftime("%H:%M") if (quando and tem_hora) else "", "prio": int(t.get("priority") or 1)})
+        somente_leitura = False
+    else:
+        ok, ev = obter_eventos(8, str(cfg.get("todoist_ics")))
+        for e in (ev if ok else []):
+            itens.append({"id": None, "nome": e["titulo"], "dia": e["inicio"].date().isoformat(),
+                          "hora": e["inicio"].strftime("%H:%M") if not e.get("dia_inteiro") else "", "prio": 1})
+        somente_leitura = True
+    itens.sort(key=lambda x: (x["dia"], x["hora"] or "99:99", -x["prio"]))
+    return {"conectado": True, "somente_leitura": somente_leitura, "hoje": hoje.isoformat(), "tarefas": itens[:30]}
+
+
+def todoist_concluir_id(id_tarefa) -> bool:
+    try:
+        _todoist("POST", f"/tasks/{id_tarefa}/close")
+        return True
+    except Exception as e:  # noqa: BLE001
+        print("Todoist: nao consegui concluir:", str(e)[:100])
+        return False
+
+
 def todoist_acao(acao: dict):
     if not _todoist_conectado():
         return False, "O Todoist ainda nao esta conectado. Rode jarvis --conectar-todoist."
@@ -3311,7 +3352,7 @@ def atalho_direto(fala: str):
     # agradecimento: resposta de amigo na hora, sem passar pelo modelo
     if re.fullmatch(r"(?:muito |mto )?(?:obrigad[oa]|brigad[oa]|valeu|vlw|tmj|show)(?: demais| mesmo| viu)?(?: jarvis| cara| mano| amigo)?", t):
         if _tom() == "amigo":
-            return random.choice(["Tamo junto!", "Que isso, de boa.", "Tmj, cara.", "Imagina, sem stress.", "Tranquilo!"]), {"tipo": "nada"}
+            return random.choice(["Tamo junto!", "Que isso, de boa.", "Tamo junto, cara.", "Imagina, sem stress.", "Tranquilo!"]), {"tipo": "nada"}
         return f"Por nada, {NOME}.", {"tipo": "nada"}
 
     # bateria dos dispositivos Bluetooth ("qual a bateria do meu fone?")
@@ -5410,7 +5451,7 @@ def main() -> None:
         """Deixa no disco/memoria as frases curtas que mais se repetem: depois disso elas saem na hora."""
         if _eleven_ativo():
             return
-        frases = [_frase_chamado(), "Tamo junto!", "Que isso, de boa.", "Tmj, cara.", "Imagina, sem stress.", "Tranquilo!",
+        frases = [_frase_chamado(), "Tamo junto!", "Que isso, de boa.", "Tamo junto, cara.", "Imagina, sem stress.", "Tranquilo!",
                   "Beleza.", "Fechou.", "Boa.", "Pode deixar.", "Tá na mão.", "Um instante.", "Falou! Até mais.",
                   f"Bom dia, {NOME}! Bora ver como tá o dia.", f"Boa tarde, {NOME}! Bora ver como tá o dia.",
                   f"Boa noite, {NOME}! Bora ver como tá o dia."]
