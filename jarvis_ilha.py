@@ -1628,6 +1628,17 @@ class Ilha(QWidget):
         self.esc = float(v)
         _salvar_config("escala", float(v))
 
+    def abrir_central(self, pagina: str = "inicio") -> None:
+        """Abre a Central do Jarvis (janela propria de configuracoes, no estilo da ilha)."""
+        try:
+            import jarvis_central
+            if getattr(self, "_central", None) is None:
+                self._central = jarvis_central.Central(self)
+            self._central.mostrar(pagina)
+        except Exception as e:  # noqa: BLE001
+            print("Central:", e)
+            self.pagina = 10
+
     def _topo_padrao(self) -> float:
         return 0.0 if getattr(self, "estilo", "notch") == "notch" else float(TOPO)
 
@@ -2459,7 +2470,7 @@ class Ilha(QWidget):
         # ajustes
         r_aj = QRectF(x - b, topo + (h - b) / 2, b, b)
         botao(r_aj, lambda c: desenhar_icone(p, "ajustes", c.x(), c.y(), 6.4, QColor(255, 255, 255) if self.pagina == 10 else cor_ic),
-              lambda: (setattr(self, "pagina", 10), setattr(self, "ultimo_dentro", time.time())), ativo=self.pagina == 10)
+              lambda: self.abrir_central("inicio"), ativo=self.pagina == 10)
         x -= b + gap
         # pin (fixa o painel aberto)
 
@@ -5434,7 +5445,7 @@ def iniciar(funcao_jarvis) -> None:
     bandeja.setContextMenu(menu)
 
     # atualizacao automatica: quando os arquivos do Jarvis mudam na pasta, ele se reinicia sozinho
-    arquivos = [os.path.join(PASTA, n) for n in ("jarvis_voz.py", "jarvis_ilha.py", "jarvis_claude.py", "jarvis_hook.py", "jarvis_habitos.py", "jarvis_setup.py", "jarvis_barra.py", "jarvis_popups.py", "jarvis_paineis.py", "jarvis_presenca.py", "jarvis_ditado.py")]
+    arquivos = [os.path.join(PASTA, n) for n in ("jarvis_voz.py", "jarvis_ilha.py", "jarvis_claude.py", "jarvis_hook.py", "jarvis_habitos.py", "jarvis_setup.py", "jarvis_barra.py", "jarvis_popups.py", "jarvis_paineis.py", "jarvis_presenca.py", "jarvis_ditado.py", "jarvis_central.py")]
 
     def _mtimes():
         return tuple(os.path.getmtime(a) if os.path.exists(a) else 0.0 for a in arquivos)

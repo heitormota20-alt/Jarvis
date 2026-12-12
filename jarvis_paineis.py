@@ -446,17 +446,19 @@ def _pm_favicon(dominio):
 
 def icone_atalho(nome, tipo, alvo):
     """Icone real do atalho: o do menu Iniciar do Windows (mesmo dos apps), ou o favicon se for so um site."""
-    c = _ICO_ATALHO.get(nome)
+    nome_k = nome if tipo != "appid" else "id:" + alvo
+    c = _ICO_ATALHO.get(nome_k)
     if c is not None and not isinstance(c, float):
         return c
     if isinstance(c, float) and time.time() < c:
         return None
     pm = None
     try:
-        import sys
-        pop = sys.modules.get("jarvis_popups")
-        if pop is not None:
-            pm = pop.icone_por_nome(_ALIAS_ICONE.get(nome, []) + ([alvo] if tipo == "app" else []) + [nome])
+        pop = _pop()
+        if pop is not None and tipo == "appid":
+            pm = pop.icone_app({"id": alvo, "nome": nome})
+        elif pop is not None:
+            pm = pop.icone_por_nome(_nomes_app(nome, tipo, alvo))
         if pm is None and nome == "Explorador":
             from PySide6.QtWidgets import QFileIconProvider
             from PySide6.QtCore import QFileInfo
@@ -468,21 +470,45 @@ def icone_atalho(nome, tipo, alvo):
             pm = _pm_favicon(alvo)
     except Exception:  # noqa: BLE001
         pm = None
-    _ICO_ATALHO[nome] = pm if (pm is not None and not pm.isNull()) else time.time() + 4
-    return _ICO_ATALHO[nome] if not isinstance(_ICO_ATALHO[nome], float) else None
+    _ICO_ATALHO[nome_k] = pm if (pm is not None and not pm.isNull()) else time.time() + 4
+    return _ICO_ATALHO[nome_k] if not isinstance(_ICO_ATALHO[nome_k], float) else None
+
+
+def _pop():
+    return sys.modules.get("jarvis_popups")
+
+
+def _nomes_app(nome, tipo, alvo) -> list:
+    return _ALIAS_ICONE.get(nome, []) + ([alvo] if tipo == "app" else []) + [nome]
 
 
 def atalhos_ativos() -> list:
-    nomes = _cfg().get("atalhos_rapidos")
-    if not isinstance(nomes, list):
-        nomes = PADRAO
+    """Lista (nome, tipo, alvo). Entradas: nome de um preset (texto) ou um app escolhido na Central ({"nome","id"})."""
+    brutos = _cfg().get("atalhos_rapidos")
+    if not isinstance(brutos, list):
+        brutos = PADRAO
     por_nome = {n: (n, t, a) for n, t, a in PRESETS}
-    return [por_nome[n] for n in nomes if n in por_nome]
+    saida = []
+    for it in brutos:
+        if isinstance(it, dict) and it.get("id"):
+            saida.append((str(it.get("nome", "App")), "appid", str(it["id"])))
+        elif it in por_nome:
+            saida.append(por_nome[it])
+    return saida
 
 
 def abrir_atalho(nome, tipo, alvo) -> None:
+    """Abre o APLICATIVO instalado (do menu Iniciar do Windows) sempre que existir; so cai no site se nao houver app."""
     def run():
         try:
+            pop = _pop()
+            if tipo == "appid":
+                pop._abrir_app({"id": alvo})
+                return
+            app = pop.achar_app(_nomes_app(nome, tipo, alvo)) if pop is not None else None
+            if app is not None:
+                pop._abrir_app(app)
+                return
             _jv().executar_acao({"tipo": "abrir_site" if tipo == "site" else "abrir_app", "alvo": alvo})
         except Exception:  # noqa: BLE001
             pass
@@ -494,7 +520,7 @@ def alternar_atalho(nome) -> None:
     cur = list(cur) if isinstance(cur, list) else list(PADRAO)
     if nome in cur:
         cur.remove(nome)
-    elif len(cur) < 8:
+    elif len(cur) < 6:
         cur.append(nome)
     _salvar("atalhos_rapidos", cur)
 
@@ -505,7 +531,7 @@ def faixa_atalhos(il, p, rect) -> None:
     _texto(p, il, QRectF(rect.left() + 104, rect.top(), 120, 16), "· 1 clique", 8, CINZA2)
     pers = QRectF(rect.right() - 92, rect.top() - 2, 92, 20)
     _texto(p, il, pers, "Personalizar", 8, CINZA, QFont.DemiBold, Qt.AlignRight | Qt.AlignVCenter)
-    il.alvos.append((pers, lambda: setattr(il, "pagina", 18)))
+    il.alvos.append((pers, lambda: il.abrir_central("atalhos")))
     itens = atalhos_ativos()[:6]
     if not itens:
         return

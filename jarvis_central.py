@@ -1,0 +1,591 @@
+"""Central do Jarvis: janela propria (estilo da ilha) para configurar o assistente.
+
+Paginas: Inicio (resumo em cartoes), Atalhos (escolher entre TODOS os apps do PC o que aparece no Inicio da ilha),
+Visual (tamanho, margens, brilho e comportamentos). Cerebro/Voz/Rotinas/Sistema abrem a pagina correspondente da ilha.
+Aberta por `ilha.abrir_central("pagina")` (engrenagem e "Personalizar").
+"""
+from __future__ import annotations
+
+import datetime as dt
+import sys
+import time
+
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QLineEdit, QWidget
+
+W, H = 1000, 660
+NAV_W = 218
+BRANCO, CINZA, CINZA2 = QColor(245, 247, 255), QColor(150, 158, 182), QColor(112, 120, 144)
+
+NAV = [("inicio", "Início", "início"), ("atalhos", "Atalhos", "atalhos"), ("visual", "Visual", "visual"),
+       ("cerebro", "Cérebro", "ilha"), ("voz", "Voz", "ilha"), ("rotinas", "Rotinas", "ilha"), ("sistema", "Sistema", "ilha")]
+PAGINA_ILHA = {"cerebro": 10, "voz": 11, "rotinas": 13, "sistema": 17}
+
+TOGGLES = [("ilha_esconder_tela_cheia", True, "Esconder a ilha e a barra em tela cheia de verdade"),
+           ("alertas_saude", True, "Avisar quando a RAM passar do limite e sugerir limpeza"),
+           ("gemma_liberar_apps_pesados", True, "Liberar o Gemma da memória com Photoshop, Premiere e similares abertos"),
+           ("atualizar_sozinho", True, "Atualizar e reiniciar o Jarvis sozinho")]
+
+
+def _f(tam, peso=QFont.Normal):
+    f = QFont("Segoe UI", 1)
+    f.setPointSizeF(tam)
+    f.setWeight(peso)
+    return f
+
+
+def _jv():
+    return sys.modules.get("jarvis_voz")
+
+
+def _jl():
+    return sys.modules.get("jarvis_ilha")
+
+
+def _pop():
+    return sys.modules.get("jarvis_popups")
+
+
+def _cfg() -> dict:
+    try:
+        return _jv()._config()
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _salvar(chave, valor) -> None:
+    try:
+        cfg = _jv()._config()
+        cfg[chave] = valor
+        _jv()._salvar_config(cfg)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _sem_acento(t: str) -> str:
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", t.lower()) if unicodedata.category(c) != "Mn")
+
+
+class Central(QWidget):
+    def __init__(self, ilha):
+        super().__init__()
+        self.ilha = ilha
+        self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setMouseTracking(True)
+        self.setWindowTitle("Central do Jarvis")
+        self.resize(W, H)
+        self.pagina = "inicio"
+        self.alvos: list = []
+        self.sliders: list = []
+        self.sobre = None
+        self.arr_slider = None
+        self.pend: dict = {}
+        self.arr_janela = None
+        self.rolagem = 0.0
+        self.busca = QLineEdit(self)
+        self.busca.setPlaceholderText("Buscar entre os apps do seu PC…")
+        self.busca.setStyleSheet(
+            "QLineEdit{background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);border-radius:17px;"
+            "color:#EEF1FA;padding:0 14px;font-family:'Segoe UI';font-size:10pt;}"
+            "QLineEdit:focus{border:1px solid rgba(255,255,255,0.30);}")
+        self.busca.textChanged.connect(lambda _t: self._refiltrar())
+        self.busca.hide()
+        self._filtrados: list = []
+        self._t = QTimer(self)
+        self._t.timeout.connect(self.update)
+        self._t.start(1000)
+
+    # ------------------------------------------------------------------ abrir
+    def mostrar(self, pagina: str = "inicio") -> None:
+        self.ir(pagina)
+        tela = self.screen()
+        if tela is not None and not self.isVisible():
+            g = tela.availableGeometry()
+            self.move(g.x() + (g.width() - self.width()) // 2, g.y() + max(20, (g.height() - self.height()) // 2))
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        try:
+            pop = _pop()
+            if pop is not None:
+                pop.atualizar_apps()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def ir(self, pagina: str) -> None:
+        if pagina in PAGINA_ILHA:
+            self._abrir_na_ilha(PAGINA_ILHA[pagina])
+            return
+        self.pagina = pagina
+        self.rolagem = 0.0
+        self.busca.setVisible(pagina == "atalhos")
+        if pagina == "atalhos":
+            self.busca.clear()
+            self._refiltrar()
+        self.update()
+
+    def _abrir_na_ilha(self, idx: int) -> None:
+        try:
+            il = self.ilha
+            il.pagina = idx
+            il.fixa = True
+            il.ultimo_dentro = time.time()
+            il.update()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _acento(self) -> QColor:
+        try:
+            return _jl()._acento_base()
+        except Exception:  # noqa: BLE001
+            return QColor(61, 220, 151)
+
+    # ------------------------------------------------------------------ dados
+    def _refiltrar(self) -> None:
+        pop = _pop()
+        lista = list(pop._APPS["lista"]) if pop is not None else []
+        if not lista and pop is not None:
+            try:
+                pop._carregar_cache()
+                lista = list(pop._APPS["lista"])
+            except Exception:  # noqa: BLE001
+                pass
+        q = _sem_acento(self.busca.text().strip())
+        if q:
+            ini = [a for a in lista if _sem_acento(a["nome"]).startswith(q)]
+            lista = ini + [a for a in lista if q in _sem_acento(a["nome"]) and a not in ini]
+        self._filtrados = lista
+        self.rolagem = 0.0
+        self.update()
+
+    def _atalhos_brutos(self) -> list:
+        try:
+            import jarvis_paineis as N
+            cur = _cfg().get("atalhos_rapidos")
+            return list(cur) if isinstance(cur, list) else list(N.PADRAO)
+        except Exception:  # noqa: BLE001
+            return []
+
+    def _alternar_app(self, app: dict) -> None:
+        cur = self._atalhos_brutos()
+        ach = [i for i, it in enumerate(cur) if isinstance(it, dict) and it.get("id") == app["id"]]
+        if ach:
+            cur.pop(ach[0])
+        elif len(cur) < 6:
+            cur.append({"nome": app["nome"], "id": app["id"]})
+        _salvar("atalhos_rapidos", cur)
+        self.update()
+
+    def _alternar_preset(self, nome: str) -> None:
+        cur = self._atalhos_brutos()
+        if nome in cur:
+            cur.remove(nome)
+        elif len(cur) < 6:
+            cur.append(nome)
+        _salvar("atalhos_rapidos", cur)
+        self.update()
+
+    def _remover_indice(self, i: int) -> None:
+        cur = self._atalhos_brutos()
+        if 0 <= i < len(cur):
+            cur.pop(i)
+            _salvar("atalhos_rapidos", cur)
+        self.update()
+
+    # ------------------------------------------------------------------ desenho (helpers)
+    def _texto(self, p, rect, txt, tam, cor, peso=QFont.Normal, alin=Qt.AlignLeft | Qt.AlignVCenter, elide=True):
+        f = _f(tam, peso)
+        p.setFont(f)
+        p.setPen(cor)
+        if elide:
+            txt = QFontMetrics(f).elidedText(str(txt), Qt.ElideRight, int(rect.width()))
+        p.drawText(rect, alin, txt)
+
+    def _cartao(self, p, r, raio=14, forte=False):
+        p.setPen(QPen(QColor(255, 255, 255, 30 if forte else 24), 1))
+        p.setBrush(QColor(255, 255, 255, 20 if forte else 12))
+        p.drawRoundedRect(r, raio, raio)
+
+    def _sob(self, r) -> bool:
+        return self.sobre is not None and self.sobre.toRect() == r.toRect()
+
+    def _slider(self, p, rect, valor, lo, hi, aplicar, chave):
+        trilho = QRectF(rect.left(), rect.center().y() - 3, rect.width(), 6)
+        frac = 0.0 if hi == lo else max(0.0, min(1.0, (valor - lo) / (hi - lo)))
+        ac = self._acento()
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 30))
+        p.drawRoundedRect(trilho, 3, 3)
+        p.setBrush(QColor(ac.red(), ac.green(), ac.blue(), 210))
+        p.drawRoundedRect(QRectF(trilho.left(), trilho.top(), max(6.0, trilho.width() * frac), 6), 3, 3)
+        p.setBrush(QColor(245, 247, 252))
+        p.drawEllipse(QPointF(trilho.left() + trilho.width() * frac, rect.center().y()), 8, 8)
+        self.sliders.append((rect, lo, hi, aplicar, chave))
+
+    def _mover_slider(self, x: float, final: bool) -> None:
+        rect, lo, hi, aplicar, chave = self.arr_slider
+        v = lo + max(0.0, min(1.0, (x - rect.left()) / max(1.0, rect.width()))) * (hi - lo)
+        v = round(v, 2) if hi - lo <= 3 else float(round(v))
+        if chave in ("escala", "ilha_margem") and not final:
+            self.pend[chave] = v                     # tamanho e margem mexem na propria ilha: so aplicam ao soltar
+        else:
+            aplicar(v)
+        if final:
+            self.pend.pop(chave, None)
+            _salvar(chave, v)
+            self.arr_slider = None
+        self.update()
+
+    # ------------------------------------------------------------------ desenho
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing | QPainter.SmoothPixmapTransform)
+        self.alvos, self.sliders = [], []
+        ac = self._acento()
+        cam = QPainterPath()
+        cam.addRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 20, 20)
+        p.fillPath(cam, QColor(10, 10, 14, 252))
+        p.setPen(QPen(QColor(255, 255, 255, 36), 1))
+        p.drawPath(cam)
+        p.save()
+        p.setClipPath(cam)
+        p.fillRect(QRectF(0, 0, NAV_W, self.height()), QColor(255, 255, 255, 7))
+        p.restore()
+        self._lateral(p, ac)
+        # fechar / minimizar
+        for i, (nome, rot) in enumerate((("min", "–"), ("fechar", "✕"))):
+            r = QRectF(self.width() - 14 - 30 * (2 - i) - 4 * (1 - i), 12, 30, 26)
+            if self._sob(r):
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(255, 80, 90, 120) if nome == "fechar" else QColor(255, 255, 255, 26))
+                p.drawRoundedRect(r, 8, 8)
+            self._texto(p, r, rot, 10, QColor(210, 215, 230), QFont.DemiBold, Qt.AlignCenter)
+            self.alvos.append((r, self.showMinimized if nome == "min" else self.close))
+        area = QRectF(NAV_W + 26, 58, self.width() - NAV_W - 52, self.height() - 58 - 24)
+        if self.pagina == "atalhos":
+            self._pg_atalhos(p, area, ac)
+        elif self.pagina == "visual":
+            self._pg_visual(p, area, ac)
+        else:
+            self._pg_inicio(p, area, ac)
+        p.end()
+
+    def _lateral(self, p, ac) -> None:
+        try:
+            _jl().desenhar_mascote(p, 44, 44, 40, "ocioso", time.time(), ac)
+        except Exception:  # noqa: BLE001
+            pass
+        self._texto(p, QRectF(72, 24, 140, 22), "Jarvis", 14, BRANCO, QFont.Bold)
+        self._texto(p, QRectF(72, 46, 140, 16), "Pronto", 8.5, QColor(ac.red(), ac.green(), ac.blue(), 230))
+        y = 92.0
+        for chave, rot, tipo in NAV:
+            r = QRectF(12, y, NAV_W - 24, 38)
+            ativo = chave == self.pagina
+            if ativo or self._sob(r):
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(255, 255, 255, 30 if ativo else 16))
+                p.drawRoundedRect(r, 11, 11)
+            if ativo:
+                p.setBrush(ac)
+                p.drawRoundedRect(QRectF(r.left() + 3, r.center().y() - 9, 3.4, 18), 1.7, 1.7)
+            self._texto(p, QRectF(r.left() + 18, r.top(), r.width() - 70, r.height()), rot, 10, BRANCO if ativo else QColor(205, 210, 226), QFont.DemiBold)
+            if tipo == "ilha":
+                self._texto(p, QRectF(r.right() - 52, r.top(), 44, r.height()), "ilha ↗", 7.5, CINZA2, QFont.Normal, Qt.AlignRight | Qt.AlignVCenter)
+            self.alvos.append((r, lambda c=chave: self.ir(c)))
+            y += 42
+        self._texto(p, QRectF(18, self.height() - 40, NAV_W - 30, 20), "Ajustes avançados na ilha ↗", 8, CINZA)
+        r = QRectF(12, self.height() - 44, NAV_W - 24, 28)
+        self.alvos.append((r, lambda: self._abrir_na_ilha(10)))
+
+    # --- Inicio
+    def _saudacao(self) -> str:
+        h = dt.datetime.now().hour
+        return "Bom dia" if 5 <= h < 12 else ("Boa tarde" if 12 <= h < 18 else "Boa noite")
+
+    def _nome_usuario(self) -> str:
+        try:
+            n = (_pop()._PERFIL.get("nome") or "").strip()
+            if n:
+                return n.split()[0]
+        except Exception:  # noqa: BLE001
+            pass
+        return "amigo"
+
+    def _resumo(self) -> list:
+        jv = _jv()
+        cfg = _cfg()
+        try:
+            cer = jv.cerebro_atual()
+            cerebro = "Gemma local (Ollama)" if cer == "local" else jv._PROVS[cer]["nome"]
+        except Exception:  # noqa: BLE001
+            cerebro = "Gemma local"
+        try:
+            voz = "ElevenLabs" if (jv._eleven_chave() and str(cfg.get("voz_motor", "")).lower() != "local") else "Voz local"
+        except Exception:  # noqa: BLE001
+            voz = "Voz local"
+        try:
+            n_at = len(__import__("jarvis_paineis").atalhos_ativos())
+        except Exception:  # noqa: BLE001
+            n_at = 0
+        try:
+            ram = f"RAM em {jv._ram_pct():.0f}%"
+        except Exception:  # noqa: BLE001
+            ram = "Ver uso do PC"
+        esc = float(cfg.get("escala", 1.0) or 1.0)
+        return [("Cérebro", cerebro, "cerebro", QColor(150, 120, 255)), ("Voz", voz, "voz", QColor(255, 110, 140)),
+                ("Atalhos", f"{n_at} no Início da ilha", "atalhos", QColor(255, 180, 80)),
+                ("Visual", f"Tamanho {esc * 100:.0f}%", "visual", QColor(90, 200, 255)),
+                ("Rotinas", "Automações do dia a dia", "rotinas", QColor(255, 205, 90)),
+                ("Sistema", ram, "sistema", QColor(61, 220, 151)),
+                ("Alertas", "Saúde do PC e limpeza", "visual", QColor(255, 140, 90)),
+                ("Celular", "Em breve", None, QColor(120, 130, 160))]
+
+    def _pg_inicio(self, p, area, ac) -> None:
+        self._texto(p, QRectF(area.left(), area.top(), area.width(), 34), f"{self._saudacao()}, {self._nome_usuario()}!", 20, BRANCO, QFont.Bold)
+        self._texto(p, QRectF(area.left(), area.top() + 36, area.width(), 20),
+                    "Diga \"Jarvis\" e peça o que precisar. Aqui você ajusta como ele se comporta.", 9.5, CINZA)
+        cols, gap = 4, 14.0
+        cw = (area.width() - gap * (cols - 1)) / cols
+        ch = 132.0
+        y0 = area.top() + 84
+        for i, (tit, sub, destino, cor) in enumerate(self._resumo()):
+            r = QRectF(area.left() + (i % cols) * (cw + gap), y0 + (i // cols) * (ch + gap), cw, ch)
+            self._cartao(p, r, 16, forte=self._sob(r) and destino is not None)
+            ic = QRectF(r.left() + 16, r.top() + 16, 38, 38)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(cor.red(), cor.green(), cor.blue(), 70))
+            p.drawRoundedRect(ic, 12, 12)
+            self._texto(p, ic, tit[:1], 13, cor.lighter(140), QFont.Bold, Qt.AlignCenter)
+            self._texto(p, QRectF(r.left() + 16, r.top() + 66, r.width() - 32, 22), tit, 11.5, BRANCO, QFont.DemiBold)
+            self._texto(p, QRectF(r.left() + 16, r.top() + 88, r.width() - 32, 32), sub, 8.5, CINZA)
+            if destino:
+                self.alvos.append((r, lambda d=destino: self.ir(d)))
+        yf = y0 + 2 * (ch + gap) + 6
+        self._texto(p, QRectF(area.left(), yf, 300, 18), "Experimente dizer", 9, QColor(200, 206, 224), QFont.DemiBold)
+        x = area.left()
+        for frase in ("Jarvis, abre o Chrome", "Jarvis, toca minhas favoritas", "Jarvis, timer de 10 minutos", "Jarvis, como está meu PC?"):
+            w = QFontMetrics(_f(8.5)).horizontalAdvance(frase) + 26
+            r = QRectF(x, yf + 24, w, 28)
+            self._cartao(p, r, 14)
+            self._texto(p, r, frase, 8.5, QColor(205, 210, 226), QFont.Normal, Qt.AlignCenter)
+            x += w + 8
+
+    # --- Visual
+    def _pg_visual(self, p, area, ac) -> None:
+        il = self.ilha
+        self._texto(p, QRectF(area.left(), area.top(), area.width(), 30), "Visual e comportamento", 16, BRANCO, QFont.Bold)
+        self._texto(p, QRectF(area.left(), area.top() + 32, area.width(), 18), "A ilha muda ao vivo enquanto você arrasta (tamanho e margem aplicam ao soltar).", 9, CINZA)
+        card = QRectF(area.left(), area.top() + 66, area.width(), 228)
+        self._cartao(p, card, 16)
+
+        def a_esc(v):
+            il.esc = float(v)
+
+        def a_topo(v):
+            il.topo = float(v)
+
+        def a_marg(v):
+            il.marg_int = float(v)
+
+        def a_bri(v):
+            il.brilho = float(v)
+        linhas = [("Tamanho", il.esc, 0.7, 1.6, a_esc, "escala", lambda v: f"{v * 100:.0f}%"),
+                  ("Distância do topo", il.topo, 0, 60, a_topo, "ilha_topo", lambda v: f"{v:.0f} px"),
+                  ("Margem interna", il.marg_int, 6, 30, a_marg, "ilha_margem", lambda v: f"{v:.0f} px"),
+                  ("Brilho", il.brilho, 0, 100, a_bri, "ilha_brilho", lambda v: f"{v:.0f}%")]
+        y = card.top() + 18
+        for rot, val, lo, hi, ap, chave, fmt in linhas:
+            val = self.pend.get(chave, val)
+            self._texto(p, QRectF(card.left() + 22, y, 170, 30), rot, 10, QColor(215, 220, 236), QFont.DemiBold)
+            lw = card.width() - 22 - 190 - 110
+            self._slider(p, QRectF(card.left() + 200, y + 3, lw, 24), val, lo, hi, ap, chave)
+            self._texto(p, QRectF(card.left() + 200 + lw + 14, y, 80, 30), fmt(val), 10, BRANCO, QFont.DemiBold)
+            y += 42
+        r = QRectF(card.left() + 22, card.bottom() - 40, 150, 28)
+        self._cartao(p, r, 14, forte=self._sob(r))
+        self._texto(p, r, "Restaurar padrão", 9, QColor(225, 229, 242), QFont.DemiBold, Qt.AlignCenter)
+        self.alvos.append((r, self._restaurar))
+        # comportamentos
+        self._texto(p, QRectF(area.left(), card.bottom() + 20, 300, 22), "Comportamento", 12, BRANCO, QFont.DemiBold)
+        cfg = _cfg()
+        y = card.bottom() + 50
+        for chave, padrao, rot in TOGGLES:
+            on = bool(cfg.get(chave, padrao)) if cfg.get(chave, padrao) is not False else False
+            r = QRectF(area.left(), y, area.width(), 40)
+            self._cartao(p, r, 12, forte=self._sob(r))
+            self._texto(p, QRectF(r.left() + 16, r.top(), r.width() - 90, r.height()), rot, 9.5, QColor(225, 229, 242))
+            tr = QRectF(r.right() - 58, r.center().y() - 10, 40, 20)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(ac.red(), ac.green(), ac.blue(), 210) if on else QColor(255, 255, 255, 38))
+            p.drawRoundedRect(tr, 10, 10)
+            p.setBrush(QColor(250, 251, 255))
+            p.drawEllipse(QPointF(tr.right() - 10 if on else tr.left() + 10, tr.center().y()), 7.5, 7.5)
+            self.alvos.append((r, lambda c=chave, v=not on: (_salvar(c, v), self.update())))
+            y += 46
+
+    def _restaurar(self) -> None:
+        il = self.ilha
+        try:
+            il.esc, il.marg_int, il.brilho = 1.0, 14.0, 0.0
+            il.topo = il._topo_padrao()
+            for k, v in (("escala", 1.0), ("ilha_margem", 14), ("ilha_brilho", 0)):
+                _salvar(k, v)
+            cfg = _jv()._config()
+            cfg.pop("ilha_topo", None)
+            _jv()._salvar_config(cfg)
+        except Exception:  # noqa: BLE001
+            pass
+        self.update()
+
+    # --- Atalhos: todos os apps do PC
+    def _pg_atalhos(self, p, area, ac) -> None:
+        import jarvis_paineis as N
+        pop = _pop()
+        self._texto(p, QRectF(area.left(), area.top(), area.width(), 30), "Atalhos rápidos", 16, BRANCO, QFont.Bold)
+        brutos = self._atalhos_brutos()
+        self._texto(p, QRectF(area.left(), area.top() + 32, area.width(), 18),
+                    f"Escolha até 6 entre os programas instalados no seu PC. Eles aparecem no Início da ilha ({len(brutos)}/6).", 9, CINZA)
+        # escolhidos
+        x, y = area.left(), area.top() + 62
+        ativos = N.atalhos_ativos()
+        for i, (nome, tipo, alvo) in enumerate(ativos):
+            w = QFontMetrics(_f(9, QFont.DemiBold)).horizontalAdvance(nome) + 66
+            if x + w > area.right():
+                x, y = area.left(), y + 40
+            r = QRectF(x, y, w, 32)
+            self._cartao(p, r, 16, forte=True)
+            pm = N.icone_atalho(nome, tipo, alvo)
+            if pm is not None:
+                p.drawPixmap(QRectF(r.left() + 8, r.center().y() - 10, 20, 20).toRect(), pm.scaled(40, 40, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            self._texto(p, QRectF(r.left() + 34, r.top(), w - 62, r.height()), nome, 9, BRANCO, QFont.DemiBold)
+            rx = QRectF(r.right() - 26, r.top() + 4, 22, 24)
+            self._texto(p, rx, "✕", 8.5, QColor(200, 206, 224), QFont.Normal, Qt.AlignCenter)
+            idx = self._indice_bruto(brutos, nome, tipo, alvo)
+            self.alvos.append((rx, lambda k=idx: self._remover_indice(k)))
+            x += w + 8
+        if not ativos:
+            self._texto(p, QRectF(area.left(), y, area.width(), 30), "Nenhum atalho escolhido. Clique nos programas abaixo.", 9, CINZA2)
+        ytop = y + 48
+        # sites
+        self._texto(p, QRectF(area.left(), ytop, 300, 18), "Sites e serviços", 9.5, QColor(200, 206, 224), QFont.DemiBold)
+        x, y2 = area.left(), ytop + 24
+        for nome, tipo, alvo in N.PRESETS:
+            if tipo != "site":
+                continue
+            on = nome in brutos
+            w = QFontMetrics(_f(9, QFont.DemiBold)).horizontalAdvance(nome) + 30
+            if x + w > area.right():
+                x, y2 = area.left(), y2 + 36
+            r = QRectF(x, y2, w, 28)
+            p.setPen(QPen(QColor(ac.red(), ac.green(), ac.blue(), 190) if on else QColor(255, 255, 255, 30), 1))
+            p.setBrush(QColor(ac.red(), ac.green(), ac.blue(), 80) if on else QColor(255, 255, 255, 12))
+            p.drawRoundedRect(r, 14, 14)
+            self._texto(p, r, nome, 9, BRANCO if on else QColor(190, 196, 214), QFont.DemiBold, Qt.AlignCenter)
+            self.alvos.append((r, lambda n=nome: self._alternar_preset(n)))
+            x += w + 8
+        # busca + grade de apps
+        yb = y2 + 46
+        self.busca.setGeometry(int(area.left()), int(yb), int(min(420, area.width())), 34)
+        self._texto(p, QRectF(area.left() + 440, yb, area.width() - 440, 34),
+                    f"{len(self._filtrados)} programas", 8.5, CINZA2, QFont.Normal, Qt.AlignRight | Qt.AlignVCenter)
+        grade = QRectF(area.left(), yb + 46, area.width(), area.bottom() - (yb + 46))
+        p.save()
+        p.setClipRect(grade)
+        cols, gap = 3, 10.0
+        cw = (grade.width() - gap * (cols - 1)) / cols
+        ch = 52.0
+        linhas = (len(self._filtrados) + cols - 1) // cols
+        self.rolagem = max(0.0, min(self.rolagem, max(0.0, linhas * (ch + 8) - grade.height())))
+        ids = {it["id"] for it in brutos if isinstance(it, dict)}
+        if not self._filtrados:
+            self._texto(p, grade, "Carregando a lista de programas do Windows…" if (pop is None or pop._APPS.get("carregando") or not pop._APPS.get("lista")) else "Nada encontrado.",
+                        10, CINZA, QFont.Normal, Qt.AlignCenter)
+        for i, a in enumerate(self._filtrados):
+            r = QRectF(grade.left() + (i % cols) * (cw + gap), grade.top() + (i // cols) * (ch + 8) - self.rolagem, cw, ch)
+            if r.bottom() < grade.top() or r.top() > grade.bottom():
+                continue
+            on = a["id"] in ids
+            self._cartao(p, r, 12, forte=on or self._sob(r))
+            if on:
+                p.setPen(QPen(QColor(ac.red(), ac.green(), ac.blue(), 200), 1.4))
+                p.setBrush(Qt.NoBrush)
+                p.drawRoundedRect(r, 12, 12)
+            ic = QRectF(r.left() + 12, r.center().y() - 15, 30, 30)
+            pm = pop.icone_app(a) if pop is not None else None
+            if pm is not None:
+                p.drawPixmap(ic.toRect(), pm.scaled(60, 60, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            else:
+                try:
+                    pop._distintivo(p, ic, a["nome"], raio=9)
+                except Exception:  # noqa: BLE001
+                    pass
+            self._texto(p, QRectF(r.left() + 52, r.top(), r.width() - 90, r.height()), a["nome"], 9.5, QColor(232, 235, 246))
+            if on:
+                p.setPen(QPen(ac, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+                cx, cy = r.right() - 22, r.center().y()
+                p.drawLine(QPointF(cx - 5, cy), QPointF(cx - 1.5, cy + 4))
+                p.drawLine(QPointF(cx - 1.5, cy + 4), QPointF(cx + 5, cy - 4))
+            self.alvos.append((r.intersected(grade), lambda a=a: self._alternar_app(a)))
+        p.restore()
+
+    @staticmethod
+    def _indice_bruto(brutos, nome, tipo, alvo) -> int:
+        for i, it in enumerate(brutos):
+            if tipo == "appid" and isinstance(it, dict) and it.get("id") == alvo:
+                return i
+            if tipo != "appid" and it == nome:
+                return i
+        return -1
+
+    # ------------------------------------------------------------------ mouse
+    def _em(self, pos):
+        for r, fn in reversed(self.alvos):
+            if r.contains(pos):
+                return r, fn
+        return None
+
+    def mousePressEvent(self, e) -> None:
+        if e.button() != Qt.LeftButton:
+            return
+        pos = e.position()
+        for sl in self.sliders:
+            if sl[0].adjusted(-10, -12, 10, 12).contains(pos):
+                self.arr_slider = sl
+                self._mover_slider(pos.x(), False)
+                return
+        a = self._em(pos)
+        if a:
+            a[1]()
+            return
+        if pos.y() < 52:
+            self.arr_janela = e.globalPosition().toPoint() - self.frameGeometry().topLeft()
+
+    def mouseMoveEvent(self, e) -> None:
+        if self.arr_slider is not None:
+            self._mover_slider(e.position().x(), False)
+            return
+        if self.arr_janela is not None:
+            self.move(e.globalPosition().toPoint() - self.arr_janela)
+            return
+        a = self._em(e.position())
+        novo = a[0] if a else None
+        if novo != self.sobre:
+            self.sobre = novo
+            self.update()
+
+    def mouseReleaseEvent(self, e) -> None:
+        if self.arr_slider is not None:
+            self._mover_slider(e.position().x(), True)
+        self.arr_janela = None
+
+    def leaveEvent(self, _e) -> None:
+        self.sobre = None
+        self.update()
+
+    def wheelEvent(self, e) -> None:
+        if self.pagina == "atalhos":
+            self.rolagem -= e.angleDelta().y() / 120.0 * 60.0
+            self.update()

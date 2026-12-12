@@ -283,8 +283,8 @@ def icone_por_exe(exe: str):
     return icone_app(melhor[1]) if melhor else None
 
 
-def icone_por_nome(nomes):
-    """QPixmap do icone do menu Iniciar do primeiro app cujo nome bate com algum dos nomes dados (ou None)."""
+def achar_app(nomes):
+    """Dicionario {"nome","id"} do primeiro app do menu Iniciar cujo nome bate com algum dos nomes dados (ou None)."""
     if not _APPS["lista"]:
         _carregar_cache()
     for nome in nomes:
@@ -295,10 +295,14 @@ def icone_por_nome(nomes):
         parcial = [a for a in _APPS["lista"] if k in re.sub(r"[^a-z0-9]", "", _sem_acento(a["nome"]))]
         parcial.sort(key=lambda a: len(a["nome"]))
         for a in (exato + parcial)[:1]:
-            pm = icone_app(a)
-            if pm is not None:
-                return pm
+            return a
     return None
+
+
+def icone_por_nome(nomes):
+    """QPixmap do icone do menu Iniciar do primeiro app que bate com os nomes (ou None)."""
+    a = achar_app(nomes)
+    return icone_app(a) if a else None
 
 
 def _icone_ou_distintivo(p, rect, app, raio=9) -> None:
