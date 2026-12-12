@@ -1720,6 +1720,7 @@ class Ilha(QWidget):
         else:
             m.pop("cor", None)
         _salvar_config("mascote", m)
+        self._refazer_icone()
 
     def _set_acessorio(self, v):
         _salvar_config("mascote", {**(_config().get("mascote") or {}), "acessorio": v})
@@ -4433,6 +4434,37 @@ class Ilha(QWidget):
     _ACENTOS = [("Azul", "#7C9CFF"), ("Verde-limão", "#92E32A"), ("Menta", "#3DDC97"), ("Laranja", "#FFB454"),
                 ("Rosa", "#FF6B8B"), ("Roxo", "#B48CFF"), ("Ciano", "#4FD1F5")]
 
+    def _icone_previa(self, modelo):
+        import jarvis_icone
+        cor = cor_estado("ocioso")
+        chave = (modelo, cor.name())
+        cache = getattr(self, "_prev_icones", None)
+        if cache is None:
+            cache = self._prev_icones = {}
+        if chave not in cache:
+            cache[chave] = QPixmap.fromImage(jarvis_icone.renderizar(modelo, cor, 96))
+        return cache[chave]
+
+    def _refazer_icone(self):
+        """Gera de novo o jarvis.ico/png (so se voce ja escolheu um modelo) e troca o icone da janela na hora."""
+        modelo = str(_config().get("icone_modelo") or "")
+        if not modelo:
+            return
+        try:
+            import jarvis_icone
+            cor = cor_estado("ocioso")
+            if jarvis_icone.aplicar(modelo, cor):
+                ic = QIcon(QPixmap.fromImage(jarvis_icone.renderizar(modelo, cor, 256)))
+                QApplication.instance().setWindowIcon(ic)
+                self.setWindowIcon(ic)
+        except Exception as e:  # noqa: BLE001
+            print("icone:", str(e)[:100])
+
+    def _set_icone(self, modelo):
+        _salvar_config("icone_modelo", modelo)
+        self._refazer_icone()
+        self.update()
+
     def _set_acento(self, hx):
         _salvar_config("acento", hx)
         try:   # o robo acompanha a cor de destaque (a menos que se escolha outra na aba Robo)
@@ -4442,6 +4474,7 @@ class Ilha(QWidget):
                 _salvar_config("mascote", m)
         except Exception:  # noqa: BLE001
             pass
+        self._refazer_icone()
         self.update()
 
     def _slider_aj(self, p, rect, valor, lo, hi, aplicar, chave):
@@ -4575,10 +4608,31 @@ class Ilha(QWidget):
         p.setPen(QColor(150, 158, 182))
         p.setFont(fonte(8))
         p.drawText(QRectF(area.left() + 120 + len(self._ACENTOS) * 28 + 4, y, 120, 24), Qt.AlignVCenter | Qt.AlignLeft, nome_ac)
-        y += 32
+        y += 34
+        p.setPen(QColor(200, 206, 224))
+        p.setFont(fonte(8.5, QFont.DemiBold))
+        p.drawText(QRectF(area.left() + 2, y, 110, 40), Qt.AlignVCenter | Qt.AlignLeft, "Ícone do app")
+        atual_ic = str(_config().get("icone_modelo") or "")
+        try:
+            import jarvis_icone
+            for i, (mod, nome_m) in enumerate(jarvis_icone.MODELOS):
+                rx = area.left() + 120 + i * 62
+                rr = QRectF(rx, y, 44, 44)
+                p.drawPixmap(rr, self._icone_previa(mod), QRectF(0, 0, 96, 96))
+                p.setBrush(Qt.NoBrush)
+                p.setPen(QPen(QColor(255, 255, 255, 235), 2) if atual_ic == mod else QPen(QColor(255, 255, 255, 40), 1))
+                p.drawRoundedRect(rr.adjusted(-2, -2, 2, 2), 12, 12)
+                p.setPen(QColor(150, 158, 182))
+                p.setFont(fonte(7))
+                p.drawText(QRectF(rx - 8, y + 46, 60, 14), Qt.AlignCenter, nome_m)
+                self.alvos.append((rr.adjusted(-4, -4, 4, 14), lambda m=mod: self._set_icone(m)))
+        except Exception:  # noqa: BLE001
+            pass
+        y += 68
         p.setPen(QColor(130, 138, 160))
         p.setFont(fonte(7.5))
-        p.drawText(QRectF(area.left() + 2, y + 4, 260, 16), Qt.AlignVCenter | Qt.AlignLeft, "Cor e acessórios do robô: aba Robô › Robô")
+        p.drawText(QRectF(area.left() + 2, y + 4, 420, 16), Qt.AlignVCenter | Qt.AlignLeft,
+                   "O ícone acompanha a cor do robô. Cor e acessórios do robô: aba Robô › Robô")
 
     def _aj_voz(self, p, c):
         try:
