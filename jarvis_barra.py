@@ -407,13 +407,6 @@ class Barra(QWidget):
                 self._escondida_por_tela_cheia, self._escondida_por_menu = tc, menu
                 self.setVisible(not (tc or menu))
             self.abertas = novo
-            try:
-                import jarvis_popups as _pp
-                self._sis = _pp.alimentar()
-                self._gpu_ok = self._sis.get("gpu") is not None
-                self._tem_bateria = self._sis.get("bat") is not None
-            except Exception:  # noqa: BLE001
-                pass
             self._ajustar_largura()
             self._posicionar()
             self.update()
@@ -429,9 +422,11 @@ class Barra(QWidget):
     def _musica(self):
         try:
             m = self.ilha.dados.get("musica")
-            return m if m and m.get("titulo") else None
+            if m and m.get("titulo"):
+                return m
+            return {"titulo": "Nada tocando", "tocando": False, "vazio": True}      # o player fica sempre na barra
         except Exception:  # noqa: BLE001
-            return None
+            return {"titulo": "Nada tocando", "tocando": False, "vazio": True}
 
     # --- geometria
     def _posicionar(self) -> None:
@@ -472,17 +467,6 @@ class Barra(QWidget):
             x += ICO + 10
         alvo["seta"] = x
         x += ICO - 12
-        alvo["anel_cpu"] = x
-        x += ICO - 4
-        alvo["anel_ram"] = x
-        x += ICO - 4
-        if self._gpu_ok:
-            alvo["anel_gpu"] = x
-            x += ICO - 4
-        if self._tem_bateria:
-            alvo["anel_bat"] = x
-            x += ICO - 4
-        x += 4
         alvo["rede"] = x
         x += ICO - 6
         alvo["volume"] = x
@@ -646,18 +630,6 @@ class Barra(QWidget):
         p.setBrush(Qt.NoBrush)
         cxs, cys = r.center().x(), r.center().y() + 1.5
         p.drawPolyline([QPointF(cxs - 5, cys + 2), QPointF(cxs, cys - 3), QPointF(cxs + 5, cys + 2)])
-
-        # aneis de sistema (CPU, memoria, GPU, bateria): clique abre o painel de sistema
-        d = self._sis
-        aneis = [("anel_cpu", "CPU", d.get("cpu"), None), ("anel_ram", "RAM", d.get("ram_pct"), None)]
-        if self._gpu_ok:
-            aneis.append(("anel_gpu", "GPU", d.get("gpu"), None))
-        if self._tem_bateria:
-            aneis.append(("anel_bat", "BAT", d.get("bat"), d.get("carregando")))
-        for chave, _nome, val, carg in aneis:
-            r = QRectF(X(chave), cy - (ICO - 8) / 2, ICO - 8, ICO - 8)
-            botao(r, chave)
-            self._anel(p, r, val, carg, ac, chave == "anel_bat")
 
         # rede (controles rapidos) e volume
         r = QRectF(X("rede"), cy - (ICO - 6) / 2, ICO - 6, ICO - 6)
