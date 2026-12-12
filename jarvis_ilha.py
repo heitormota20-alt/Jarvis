@@ -5253,10 +5253,19 @@ def _instancia_unica() -> None:
     os._exit(0)
 
 
+def _lancador() -> str:
+    """Caminho do Jarvis.vbs (o atalho sem janela). Vale o que o atalho passou; senao procura na pasta do Jarvis."""
+    v = os.environ.get("JARVIS_VBS", "")
+    if v and os.path.exists(v):
+        return v
+    v = os.path.join(PASTA, "Jarvis.vbs")
+    return v if os.path.exists(v) else ""
+
+
 def _relancar() -> None:
     """Abre uma copia nova pelo atalho e fecha esta."""
-    vbs = os.environ.get("JARVIS_VBS", "")
-    if not vbs or not os.path.exists(vbs):
+    vbs = _lancador()
+    if not vbs:
         return
     import subprocess
     subprocess.Popen(["wscript.exe", vbs], creationflags=0x00000008 | 0x00000200, close_fds=True)
@@ -5306,7 +5315,7 @@ def iniciar(funcao_jarvis) -> None:
     ponte.estado.connect(lambda e, t="": acao_mudo.setChecked(t == "1") if e == "mudo" else None)
     menu.addAction(acao_mudo)
     rein = QAction("Reiniciar Jarvis")
-    rein.triggered.connect(lambda: _relancar() if os.environ.get("JARVIS_VBS") else ilha.empurrar_aviso(
+    rein.triggered.connect(lambda: _relancar() if _lancador() else ilha.empurrar_aviso(
         {"app": "Jarvis", "titulo": "Reiniciar", "texto": "Abra pelo atalho Jarvis para poder reiniciar por aqui.",
          "tipo": "notif", "dur": 5.0}))
     menu.addAction(rein)
@@ -5316,7 +5325,7 @@ def iniciar(funcao_jarvis) -> None:
     bandeja.setContextMenu(menu)
 
     # atualizacao automatica: quando os arquivos do Jarvis mudam na pasta, ele se reinicia sozinho
-    arquivos = [os.path.join(PASTA, n) for n in ("jarvis_voz.py", "jarvis_ilha.py", "jarvis_claude.py", "jarvis_hook.py", "jarvis_habitos.py", "jarvis_setup.py", "jarvis_barra.py", "jarvis_popups.py", "jarvis_paineis.py", "jarvis_presenca.py")]
+    arquivos = [os.path.join(PASTA, n) for n in ("jarvis_voz.py", "jarvis_ilha.py", "jarvis_claude.py", "jarvis_hook.py", "jarvis_habitos.py", "jarvis_setup.py", "jarvis_barra.py", "jarvis_popups.py", "jarvis_paineis.py", "jarvis_presenca.py", "jarvis_ditado.py")]
 
     def _mtimes():
         return tuple(os.path.getmtime(a) if os.path.exists(a) else 0.0 for a in arquivos)
@@ -5332,22 +5341,42 @@ def iniciar(funcao_jarvis) -> None:
         if vig["visto"] != atual:
             vig["visto"], vig["t"] = atual, time.time()   # espera a gravacao terminar
             return
-        if time.time() - vig["t"] < 4 or ilha.estado != "ocioso" or ilha.expandida:
+        # espera ficar ocioso e sem o mouse na ilha / sem digitar (painel fixo NAO impede mais o reinicio)
+        digitando = any(c.hasFocus() for c, _ in getattr(ilha, "_campos", []))
+        if time.time() - vig["t"] < 4 or ilha.estado != "ocioso" or ilha.sobre or ilha.arrastando or digitando:
             return
-        if os.environ.get("JARVIS_VBS"):
+        if _lancador():
             vig["visto"] = None
-            ilha.empurrar_aviso({"app": "Jarvis", "titulo": "Atualizando", "texto": "Nova versão encontrada. Reiniciando...",
-                                 "tipo": "notif", "dur": 3.0})
-            QTimer.singleShot(2500, _relancar)
+            ilha.empurrar_aviso({"app": "Jarvis", "titulo": "Atualização encontrada",
+                                 "texto": "Reiniciando em 3 segundos, volto já.", "tipo": "notif", "dur": 3.6})
+            QTimer.singleShot(3000, _relancar)
         elif not vig["avisou"]:
             vig["avisou"] = True
             ilha.empurrar_aviso({"app": "Jarvis", "titulo": "Atualização disponível",
                                  "texto": "Feche e abra o Jarvis para usar a versão nova.", "tipo": "notif", "dur": 8.0})
 
+    def _buscar_atualizacao():
+        """Pergunta ao GitHub se tem versao nova e, se tiver, baixa e troca os arquivos (o vigia acima reinicia)."""
+        if _config().get("atualizar_sozinho", True) is False:
+            return
+
+        def run():
+            try:
+                import jarvis_atualizar
+                jarvis_atualizar.main()
+            except Exception as e:  # noqa: BLE001
+                print("[atualizador] erro:", str(e)[:100])
+        threading.Thread(target=run, daemon=True).start()
+
     relogio = QTimer()
     relogio.timeout.connect(_vigiar)
     relogio.start(3000)
     ilha._relogio_atualizacao = relogio
+    busca_att = QTimer()                      # a cada 5 min olha o GitHub (antes so olhava ao abrir)
+    busca_att.timeout.connect(_buscar_atualizacao)
+    busca_att.start(300000)
+    ilha._busca_att = busca_att
+    QTimer.singleShot(45000, _buscar_atualizacao)
     bandeja.setToolTip(f"Jarvis {_versao()}")
     bandeja.show()
     jv.UI = lambda estado, texto="": ponte.estado.emit(estado, texto)
