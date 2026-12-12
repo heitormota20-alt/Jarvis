@@ -1319,6 +1319,8 @@ class Ilha(QWidget):
         av = self._aviso_ativo()
         if av:
             return av["w"], av["h"]
+        if self.estado == "ouvindo" and not self._ditando():
+            return 318.0, 36.0                       # barra de escuta: mascote, "Fale...", nivel do microfone, X e expandir
         if self.estilo == "linha" and self.estado == "ocioso":
             return 130.0, 6.0
         if self.sutil and self.estilo == "notch" and not self.minimo:
@@ -1865,13 +1867,16 @@ class Ilha(QWidget):
         if av:
             raio = min(raio, 28.0)
         sutil = self._modo_sutil and not av and not self.expandida
-        if not sutil:
+        escuta = self.estado == "ouvindo" and not self._ditando() and not self.expandida and not av
+        if escuta:
+            sutil = False
+        if not sutil and not escuta:
             self._sombra(p, r, raio)
         caminho = self._forma(r, raio)
         R = caminho.boundingRect()
         p.save()
         p.setClipPath(caminho)
-        if sutil or av or self.expandida:
+        if sutil or av or self.expandida or escuta:
             p.fillRect(R, self._cor_fundo())      # painel quase preto, cartoes chapados por cima
         else:
             self._vidro(p, R)
@@ -1885,7 +1890,12 @@ class Ilha(QWidget):
         p.save()
         if self.estilo == "notch":
             p.setClipRect(QRectF(r.left() - 30, r.top() + 1.0, r.width() + 60, r.height() + 40))
-        if sutil or av or self.expandida:
+        if escuta:
+            p.setBrush(Qt.NoBrush)                  # contorno verde com brilho: a ilha esta te ouvindo
+            for larg, alfa in ((6.0, 0.16), (3.2, 0.34), (1.6, 0.95)):
+                p.setPen(QPen(com_alfa(cor, alfa), larg))
+                p.drawPath(caminho)
+        elif sutil or av or self.expandida:
             p.setBrush(Qt.NoBrush)
             p.setPen(QPen(QColor(255, 255, 255, 22), 1.0))
             p.drawPath(caminho)
@@ -1893,6 +1903,10 @@ class Ilha(QWidget):
             self._borda(p, caminho, r, raio)
         p.restore()
 
+        if escuta:
+            self._desenhar_escuta(p, r, cor, t, humor)
+            p.end()
+            return
         if sutil:
             self._desenhar_sutil(p, r, cor, t, humor)
             p.end()
@@ -1968,6 +1982,65 @@ class Ilha(QWidget):
             p.setOpacity(max(0.0, min(1.0, (self.alt - COMPACTO_H - 20) / 60)))
             self._painel(p, r, t)
         p.end()
+
+    def _desenhar_escuta(self, p, r, cor, t, humor) -> None:
+        """Barra de escuta: mascote | ponto vermelho + "Fale..." | barras do nivel do microfone | X | expandir."""
+        cy = r.top() + r.height() / 2
+        desenhar_mascote(p, r.left() + 22, cy + 0.5, 24, "ouvindo", t, cor, self._olhar(MARGEM + 22, MARGEM + r.height() / 2), humor)
+        pulso = 0.7 + 0.3 * math.sin(t * 6)
+        vermelho = QColor(255, 68, 68)
+        p.setPen(Qt.NoPen)
+        p.setBrush(com_alfa(vermelho, 0.30 * pulso))
+        p.drawEllipse(QPointF(r.left() + 52, cy), 6.2, 6.2)
+        p.setBrush(vermelho)
+        p.drawEllipse(QPointF(r.left() + 52, cy), 3.4, 3.4)
+        p.setPen(QColor(205, 210, 225, 235))
+        p.setFont(fonte(9.5, QFont.DemiBold))
+        p.drawText(QRectF(r.left() + 66, r.top(), 90, r.height()), Qt.AlignVCenter | Qt.AlignLeft, "Fale...")
+        # nivel do microfone (suavizado)
+        try:
+            alvo = float(_jv().NIVEL_MIC[0])
+        except Exception:  # noqa: BLE001
+            alvo = 0.0
+        self._nv_mic = getattr(self, "_nv_mic", 0.0) + (alvo - getattr(self, "_nv_mic", 0.0)) * 0.4
+        nv = max(0.0, min(1.0, self._nv_mic))
+        x0 = r.right() - 124
+        p.setPen(Qt.NoPen)
+        for i in range(10):
+            vari = 0.55 + 0.45 * abs(math.sin(t * 9 + i * 1.35))
+            hh = 4 + 17 * nv * vari
+            p.setBrush(vermelho if nv > 0.04 else QColor(255, 68, 68, 120))
+            p.drawRoundedRect(QRectF(x0 + i * 5.4, cy - hh / 2, 3.2, hh), 1.6, 1.6)
+        # X (cancelar) e expandir
+        for cx, nome in ((r.right() - 46, "x"), (r.right() - 21, "exp")):
+            rb = QRectF(cx - 10, cy - 10, 20, 20)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255, 30))
+            p.drawEllipse(rb)
+            p.setPen(QPen(QColor(225, 229, 242), 1.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            c = rb.center()
+            if nome == "x":
+                p.drawLine(QPointF(c.x() - 3.4, c.y() - 3.4), QPointF(c.x() + 3.4, c.y() + 3.4))
+                p.drawLine(QPointF(c.x() - 3.4, c.y() + 3.4), QPointF(c.x() + 3.4, c.y() - 3.4))
+                self.alvos_aviso.append((rb, self._cancelar_escuta))
+            else:
+                p.drawLine(QPointF(c.x() - 3.2, c.y() + 3.2), QPointF(c.x() + 3.2, c.y() - 3.2))
+                p.drawPolyline([QPointF(c.x() + 0.6, c.y() - 3.2), QPointF(c.x() + 3.2, c.y() - 3.2), QPointF(c.x() + 3.2, c.y() - 0.6)])
+                p.drawPolyline([QPointF(c.x() - 0.6, c.y() + 3.2), QPointF(c.x() - 3.2, c.y() + 3.2), QPointF(c.x() - 3.2, c.y() + 0.6)])
+                self.alvos_aviso.append((rb, self._expandir_escuta))
+
+    def _cancelar_escuta(self) -> None:
+        try:
+            _jv().cancelar_escuta()
+        except Exception:  # noqa: BLE001
+            pass
+        self.mudar_estado("ocioso", "")
+
+    def _expandir_escuta(self) -> None:
+        self.pagina = 12                       # Conversa
+        self.fixa = True
+        self.ultimo_dentro = time.time()
+        self.update()
 
     def _desenhar_sutil(self, p, r, cor, t, humor) -> None:
         cy = r.top() + SUTIL_H / 2 - 0.5

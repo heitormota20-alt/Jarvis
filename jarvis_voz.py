@@ -3607,6 +3607,14 @@ def _medidor(volume: float, limite: float, falando: bool) -> None:
     sys.stdout.flush()
 
 
+NIVEL_MIC = [0.0]        # 0..1: volume atual do microfone (a ilha desenha as barrinhas com isto)
+CANCELAR = [False]       # a ilha pede para parar de esperar o seu pedido (botao X)
+
+
+def cancelar_escuta() -> None:
+    CANCELAR[0] = True
+
+
 class Ouvinte:
     """Microfone sempre aberto: nada do que voce fala se perde entre uma resposta e outra."""
 
@@ -3614,10 +3622,35 @@ class Ouvinte:
         self.fila: "queue.Queue[np.ndarray]" = queue.Queue()
         self.mostrar = lambda: True     # a ilha so reage quando isto devolve True (depois de ouvir o nome)
         self.ruido = VOLUME_MINIMO
-        self.stream = sd.InputStream(
-            samplerate=TAXA, channels=1, dtype="float32",
-            blocksize=int(TAXA * 0.1), callback=self._callback,
-        )
+        self._t_reabriu = 0.0
+        self.stream = self._novo_stream()
+
+    def _novo_stream(self):
+        return sd.InputStream(samplerate=TAXA, channels=1, dtype="float32", blocksize=int(TAXA * 0.1), callback=self._callback)
+
+    def reabrir(self, motivo: str = "") -> None:
+        """Fecha e abre o microfone de novo (dispositivo travou, trocou ou ficou mudo). No maximo 1 vez por minuto."""
+        if time.time() - self._t_reabriu < 60:
+            return
+        self._t_reabriu = time.time()
+        print(f"\n   (microfone sem sinal{': ' + motivo if motivo else ''}; reabrindo)")
+        try:
+            self.stream.stop()
+            self.stream.close()
+        except Exception:  # noqa: BLE001
+            pass
+        try:   # atualiza a lista de dispositivos do Windows (microfone USB que caiu e voltou)
+            sd._terminate()
+            sd._initialize()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            self.stream = self._novo_stream()
+            self.stream.start()
+            self.limpar()
+            print("   (microfone reaberto)")
+        except Exception as e:  # noqa: BLE001
+            print("   (nao consegui reabrir o microfone:", str(e)[:100], ")")
 
     def _callback(self, indata, frames, tempo, status):
         if MUDO[0] or DITANDO[0]:
@@ -3652,6 +3685,8 @@ class Ouvinte:
         silencio = 0
         falando = False
         ativo_ui = None
+        t_vivo = time.time()      # ultima vez que o microfone mostrou algum sinal
+        t_bloco = time.time()     # ultima vez que chegou audio
         while True:
             if not falando:   # acordado (ouviu o nome ou esta na janela de conversa): mostra "Ouvindo" ate expirar
                 try:
@@ -3664,9 +3699,19 @@ class Ouvinte:
             try:
                 b = self.fila.get(timeout=0.3)
             except queue.Empty:
+                if not MUDO[0] and not DITANDO[0] and time.time() - t_bloco > 5:
+                    self.reabrir("nenhum audio chegando")
+                    t_bloco = time.time()
                 continue
+            t_bloco = time.time()
             volume = float(np.sqrt(np.mean(b ** 2)))
             limite = max(VOLUME_MINIMO, self.ruido * SENSIBILIDADE)
+            NIVEL_MIC[0] = min(1.0, volume / max(limite * 2.5, 1e-6))
+            if volume > 3e-4:
+                t_vivo = time.time()
+            elif time.time() - t_vivo > 25 and not MUDO[0] and not DITANDO[0]:
+                self.reabrir("microfone mudo ha 25 s")
+                t_vivo = time.time()
             _medidor(volume, limite, falando)
             if not falando:
                 if volume < limite:  # so aprende o ruido de fundo quando ninguem fala
@@ -4936,7 +4981,7 @@ def main() -> None:
         def _aquecer():
             t0 = time.time()
             garantir_ollama(240)   # no boot do Windows ele demora; espera ate 4 min sem travar o resto
-            if _ram_pct() >= float(_config().get("aquecer_ate_ram", 70) or 70):
+            if _ram_pct() >= float(_config().get("aquecer_ate_ram", 90) or 90):
                 # o PC ja esta cheio: nao carrega o Gemma agora (ele entra sozinho no primeiro pedido)
                 print(f"   memoria em {_ram_pct():.0f}%: o cerebro carrega no primeiro pedido")
                 GEMMA_PRONTO.set()
@@ -4965,7 +5010,7 @@ def main() -> None:
     conversa_ate = 0.0  # ate quando aceitamos fala sem o nome "Jarvis"
     esperando_ate = 0.0  # voce disse so "Jarvis": ate quando ele espera o pedido (expira sozinho)
     if OUVINTE is not None:
-        OUVINTE.mostrar = lambda: time.time() < max(esperando_ate, conversa_ate)
+        OUVINTE.mostrar = lambda: time.time() < max(esperando_ate, conversa_ate) and not CANCELAR[0]
     try:
         while True:
             _ui("ocioso")
@@ -4973,6 +5018,9 @@ def main() -> None:
                 audio = gravar() if modo_enter else OUVINTE.frase()
             except (KeyboardInterrupt, EOFError):
                 break
+            if CANCELAR[0]:            # clicou no X da ilha: esquece que estava esperando o pedido
+                esperando_ate = conversa_ate = 0.0
+                CANCELAR[0] = False
             if modo_enter or time.time() < max(esperando_ate, conversa_ate):
                 _ui("pensando")        # sem o nome, a ilha fica quieta: ele so transcreve para procurar "Jarvis"
             t_ini = time.time()
@@ -5071,7 +5119,8 @@ def main() -> None:
 if __name__ == "__main__":
     try:   # roda em prioridade abaixo do normal: o Jarvis nunca deve atrapalhar o resto do PC
         import ctypes
-        ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x4000)
+        _prio = {"baixa": 0x4000, "normal": 0x20, "alta": 0x8000}.get(str(_config().get("jarvis_prioridade", "normal")).lower(), 0x20)
+        ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), _prio)
     except Exception:  # noqa: BLE001
         pass
     if "--ilha" in sys.argv:
