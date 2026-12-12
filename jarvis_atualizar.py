@@ -5,6 +5,7 @@
 - Sem internet ou qualquer erro: segue com o que ja esta na pasta, sem atrapalhar.
 Desligar: "atualizar_sozinho": false no jarvis_config.json.
 """
+import hashlib
 import json
 import os
 import shutil
@@ -21,6 +22,11 @@ def _get(url: str, aceita: str = "", tempo: float = 8.0) -> bytes:
     req = urllib.request.Request(url, headers={**CABECALHO, **({"Accept": aceita} if aceita else {})})
     with urllib.request.urlopen(req, timeout=tempo) as r:
         return r.read()
+
+
+def _sha_blob(dados: bytes) -> str:
+    """Mesma conta que o git faz: serve para conferir que o arquivo baixado e exatamente o do commit."""
+    return hashlib.sha1(b"blob %d\0" % len(dados) + dados).hexdigest()
 
 
 def main() -> None:
@@ -44,13 +50,19 @@ def main() -> None:
         print("[atualizador] ja esta na versao mais nova")
         return
     try:
-        itens = json.loads(_get(f"https://api.github.com/repos/{REPO}/contents/?ref=main"))
+        itens = json.loads(_get(f"https://api.github.com/repos/{REPO}/contents/?ref={novo}"))
         alvo = [i for i in itens if i.get("type") == "file" and i["name"].startswith("jarvis_") and i["name"].endswith(".py")
                 and i["name"] != "jarvis_atualizar.py"]
         baixados = {}
         for i in alvo:
-            # endereco fixo no commit (imutavel): evita pegar copia velha do cache do GitHub
+            # endereco fixo no commit; o "raw" as vezes serve copia velha logo apos um envio, entao confere o hash
+            # do git e, se nao bater, pega o arquivo pela API (sempre exato)
             dados = _get(f"https://raw.githubusercontent.com/{REPO}/{novo}/{i['name']}", tempo=30)
+            if _sha_blob(dados) != i.get("sha"):
+                dados = _get(f"https://api.github.com/repos/{REPO}/contents/{i['name']}?ref={novo}",
+                             "application/vnd.github.raw", tempo=30)
+                if _sha_blob(dados) != i.get("sha"):
+                    raise ValueError(f"{i['name']} ainda nao bate com o commit {novo[:7]}; tento de novo na proxima vez")
             compile(dados, i["name"], "exec")          # so troca se o arquivo novo esta integro
             baixados[i["name"]] = dados
     except Exception as e:  # noqa: BLE001
