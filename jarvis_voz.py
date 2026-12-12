@@ -429,7 +429,7 @@ Quando o usuario pedir algo que uma acao resolve, preencha "acao". As acoes poss
 15. {"tipo":"chat"} - abre a janelinha de chat com o historico das conversas ("abre o chat", "mostra nossas conversas").
 16. {"tipo":"habito","op":"agua_add"(ml)|"agua_status"|"foco_iniciar"(min)|"foco_parar"|"lembrete_criar"(fala)|"lembretes"|"tomei"} - agua (copos/litros), modo foco (25 min), lembretes em horario fixo (remedios) e confirmar remedio tomado.
 12. {"tipo":"trocar_voz","modo":"nome","nome":"dora ciborgue" ou "alex" ou "feminina" ou "padrao"...} - troca a VOZ do Jarvis pelo nome (Dora, Alex, Santa, Thalita, Antonio, Francisca; efeitos ciborgue, jarvis, natural). {"tipo":"trocar_voz","modo":"listar"} diz quais vozes existem.
-11b. {"tipo":"todoist","op":"ver","quando":"hoje" ou "amanha" ou "semana" ou "atrasadas"} / {"tipo":"todoist","op":"criar","titulo":"...","prazo":"amanha"} / {"tipo":"todoist","op":"concluir","nome":"..."} - SO quando ele disser a palavra Todoist.
+11b. {"tipo":"todoist","op":"ver","quando":"hoje" ou "amanha" ou "semana" ou "atrasadas"} / {"tipo":"todoist","op":"criar","titulo":"...","prazo":"amanha","urgente":false} / {"tipo":"todoist","op":"concluir","nome":"..."} - quando ele disser a palavra Todoist OU 'minha lista' (ex.: 'adiciona na minha lista comprar leite para amanha'); 'urgente' vira urgente:true.
 11. {"tipo":"trello","op":"resumo","quando":"hoje" ou "amanha" ou "semana" ou "atrasados"} - cartoes do Trello com prazo. Tambem: {"tipo":"trello","op":"criar","titulo":"...","lista":"...","prazo":"sexta"}, {"tipo":"trello","op":"mover","cartao":"...","lista":"..."}, {"tipo":"trello","op":"concluir","cartao":"..."}. So use op "criar" quando ele pedir EXPLICITAMENTE para criar/adicionar/anotar; quando ele pedir para ver/mostrar/listar/saber, use op "resumo" (ou "lista"), nunca crie. "Tarefa" do @NOME@ SEMPRE significa cartao do Trello: nunca pergunte em qual ferramenta, crie direto (se faltar o titulo use {"tipo":"trello","op":"perguntar_titulo"}), {"tipo":"trello","op":"lista","nome":"..."}.
 
 Exemplos:
@@ -2842,6 +2842,40 @@ def _todoist_lista_falada(tarefas: list, vazio: str, intro: str) -> str:
     return f"{intro.format(n=len(tarefas), s='' if len(tarefas) == 1 else 's')} {corpo}." + (f" E mais {resto}." if resto > 0 else "")
 
 
+_RE_TD_SIMPLES = re.compile(
+    r"^\s*(?:jarvis[, ]*)?(?:"
+    r"(?:adicion\w+|anot\w+|colo[cq]\w+|bot\w+|poe|inclu\w+|cri\w+)\s+(?:isso\s+|a\s+tarefa\s+)?(?:n[ao]|a|o)\s+(?:minha\s+|meu\s+)?(?:lista|todoist)\s+(?P<a>.+)"
+    r"|(?:adicion\w+|anot\w+|colo[cq]\w+|inclu\w+)\s+(?:a\s+tarefa\s+)?(?P<b>.+?\s+(?:para|pra|pro|p/)\s+(?:hoje|amanha|depois de amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo).*)"
+    r"|(?:fazer|fazê-?lo|fa[cç]a)\s+(?P<c>.+?\s+(?:para|pra|pro)\s+(?:hoje|amanha|depois de amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo).*)"
+    r")\s*$")
+_RE_URGENTE = re.compile(r"(?i)[\s,.-]*\b(urgent\w*|urgencia|prioridade (?:maxima|alta)|com pressa)\b[\s.!]*")
+
+
+def _todoist_simples(fala: str, t: str):
+    """Comandos curtos sem a palavra Todoist: 'adicionar na minha lista X para amanha', 'adicionar X para hoje',
+    'fazer X para hoje urgente'. Devolve a acao ou None."""
+    if _sem_acento(fala) != t and len(_sem_acento(fala)) != len(fala):
+        pass
+    m = _RE_TD_SIMPLES.match(_sem_acento(fala).strip())
+    if not m:
+        return None
+    # recorta o mesmo trecho no texto original (com acento), pois _sem_acento preserva o tamanho
+    ini = m.start(m.lastgroup)
+    resto = fala.strip()[ini:] if len(_sem_acento(fala).strip()) == len(fala.strip()) else m.group(m.lastgroup)
+    urgente = bool(_RE_URGENTE.search(resto))
+    resto = _RE_URGENTE.sub(" ", resto).strip(" .,:;-")
+    if m.lastgroup == "a":
+        titulo, prazo = _todoist_extrair(resto)
+        # "adicionar na minha lista X": _todoist_extrair tira o verbo, aqui o resto ja vem so com a tarefa
+    else:
+        titulo, prazo = _todoist_extrair(resto)
+        # tira o "para/pra" que sobrou antes do prazo
+    titulo = re.sub(r"(?i)\s+(?:para|pra|pro|p/|d[eoa]|at[eé]|em|no|na)\s*$", "", titulo).strip(" .,:;-")
+    if not titulo:
+        return None
+    return {"tipo": "todoist", "op": "criar", "titulo": titulo, "prazo": prazo, "urgente": urgente}
+
+
 def todoist_painel() -> dict:
     """Para a ilha: tarefas atrasadas, de hoje e dos proximos 7 dias."""
     cfg = _config()
@@ -2901,8 +2935,11 @@ def todoist_acao(acao: dict):
             corpo = {"content": titulo}
             if prazo:
                 corpo.update({"due_string": prazo, "due_lang": "pt"})
+            urgente = bool(acao.get("urgente"))
+            if urgente:
+                corpo["priority"] = 4                      # no Todoist 4 = P1 (vermelho, urgente)
             _todoist("POST", "/tasks", corpo)
-            return True, f"Anotado no Todoist: {titulo}" + (f", para {prazo}." if prazo else ".")
+            return True, f"Anotado no Todoist{' como urgente' if urgente else ''}: {titulo}" + (f", para {prazo}." if prazo else ".")
         if op == "concluir":
             nome = _sem_acento(str(acao.get("nome", ""))).strip()
             if not nome:
@@ -3392,6 +3429,12 @@ def atalho_direto(fala: str):
             and (re.search(r"\b(sua|teu|voce|vc|jarvis|ele|esta|estamos|instalada|atual)\b", t)
                  or re.fullmatch(r"(qual|que|me diz|diz|fala|mostra)( a| e a)? versao( dele)?", t.strip(" .?!")))):
         return f"{ok}", {"tipo": "versao"}
+
+    # Todoist por frases curtas: "adicionar na minha lista X para amanha", "adicionar X para hoje", "fazer X para hoje urgente"
+    if _todoist_conectado():
+        a_td = _todoist_simples(fala, t)
+        if a_td:
+            return f"{ok}", a_td
 
     # Todoist: so quando ele diz "todoist" (tarefa sem essa palavra continua sendo cartao do Trello)
     if _RE_TODOIST.search(t):
