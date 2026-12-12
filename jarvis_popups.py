@@ -356,6 +356,30 @@ def _sem_acento(t: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", t.lower()) if unicodedata.category(c) != "Mn")
 
 
+def _icone_energia(p, c, r, cor, tipo: str) -> None:
+    """Icones de linha: bloqueio, suspender (lua), desligar (power) e reiniciar (seta circular)."""
+    p.save()
+    p.setBrush(Qt.NoBrush)
+    p.setPen(QPen(cor, 1.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    x, y = c.x(), c.y()
+    if tipo == "desligar":
+        p.drawArc(QRectF(x - r, y - r + 1, 2 * r, 2 * r), 120 * 16, -300 * 16)
+        p.drawLine(QPointF(x, y - r - 1), QPointF(x, y - 1))
+    elif tipo == "reiniciar":
+        p.drawArc(QRectF(x - r, y - r, 2 * r, 2 * r), 60 * 16, 270 * 16)
+        p.drawPolyline([QPointF(x + r * 0.55, y - r - 2.5), QPointF(x + r * 0.55 + 1, y - r * 0.55), QPointF(x - 2, y - r * 0.55 - 0.5)])
+    elif tipo == "suspender":
+        lua = QPainterPath()
+        lua.addEllipse(QPointF(x, y), r, r)
+        corte = QPainterPath()
+        corte.addEllipse(QPointF(x + r * 0.55, y - r * 0.35), r * 0.9, r * 0.9)
+        p.drawPath(lua.subtracted(corte))
+    else:   # bloqueio
+        p.drawRoundedRect(QRectF(x - r * 0.9, y - r * 0.15, r * 1.8, r * 1.2), 2, 2)
+        p.drawArc(QRectF(x - r * 0.55, y - r * 1.0, r * 1.1, r * 1.2), 0, 180 * 16)
+    p.restore()
+
+
 class MenuIniciar(_Base):
     W, H = 560, 540
 
@@ -363,7 +387,9 @@ class MenuIniciar(_Base):
         super().__init__(ancora_fn, acento_fn, mascote_fn)
         self.sliders: list = []
         self.rolagem = 0.0
-        self.confirmar = None                       # "reiniciar" / "desligar": pede um segundo clique
+        self.confirmar = None
+        self._r_gaveta = self._r_energia = None
+        self.gaveta = False                         # gaveta de energia (Bloqueio, Suspender, Desligar, Reiniciar)
         self.busca = QLineEdit(self)
         self.busca.setPlaceholderText("Buscar apps, configurações…")
         self.busca.setGeometry(64, 16, self.W - 84, 38)
@@ -380,7 +406,7 @@ class MenuIniciar(_Base):
 
     def mostrar(self, centro_x: float) -> None:
         self.busca.clear()
-        self.rolagem, self.confirmar = 0.0, None
+        self.rolagem, self.confirmar, self.gaveta = 0.0, None, False
         atualizar_apps()
         self._refiltrar()
         self.abrir(centro_x, self.W, self.H)
@@ -429,12 +455,11 @@ class MenuIniciar(_Base):
         _abrir_app(app)
         self.close()
 
+    def _alternar_gaveta(self) -> None:
+        self.gaveta = not self.gaveta
+        self.update()
+
     def _acao_sistema(self, nome: str) -> None:
-        if nome in ("reiniciar", "desligar") and self.confirmar != nome:
-            self.confirmar = nome                   # primeiro clique so arma; o segundo executa
-            QTimer.singleShot(4000, lambda: (setattr(self, "confirmar", None), self.update()))
-            self.update()
-            return
         self.close()
         if nome == "bloquear":
             _sistema(["rundll32.exe", "user32.dll,LockWorkStation"])
@@ -530,16 +555,46 @@ class MenuIniciar(_Base):
         p.setPen(QColor(225, 229, 242))
         p.setFont(_f(9.5, QFont.DemiBold))
         p.drawText(QRectF(24, ry, 120, rodape), Qt.AlignVCenter, usuario)
-        bw, bh, x = 84.0, 30.0, W - 16.0
-        botoes = [("Desligar", "desligar"), ("Reiniciar", "reiniciar"), ("Suspender", "suspender"), ("Bloquear", "bloquear"),
-                  ("Config.", "config")]
-        for rot, nome in botoes:
-            w = 74.0 if nome in ("config", "bloquear") else bw
-            x -= w
-            r = QRectF(x, ry + (rodape - bh) / 2, w, bh)
-            arm = self.confirmar == nome
-            self._btn(p, r, "Confirmar?" if arm else rot, lambda n=nome: self._acao_sistema(n), perigo=nome in ("desligar", "reiniciar"), ativo=arm)
-            x -= 6
+        # botao de energia (um so, como o do Windows): abre uma gaveta com Bloqueio / Suspender / Desligar / Reiniciar
+        ac = self._acento()
+        for nome, cx in (("config", W - 16 - 22 - 40), ("energia", W - 16 - 22)):
+            r = QRectF(cx - 18, ry + (rodape - 36) / 2, 36, 36)
+            sob = self.sobre is not None and self.sobre.toRect() == r.toRect()
+            if sob or (nome == "energia" and self.gaveta):
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(255, 255, 255, 30 if self.gaveta and nome == "energia" else 20))
+                p.drawRoundedRect(r, 11, 11)
+            if nome == "energia":
+                _icone_energia(p, r.center(), 8.5, QColor(232, 236, 248), "desligar")
+                self._r_energia = r
+                self.alvos.append((r, self._alternar_gaveta))
+            else:
+                p.setPen(QColor(232, 236, 248))
+                p.setFont(QFont("Segoe UI Symbol", 13))
+                p.drawText(r, Qt.AlignCenter, "\u2699")
+                self.alvos.append((r, lambda: self._acao_sistema("config")))
+        self._r_gaveta = None
+        if self.gaveta:
+            itens = [("Bloqueio", "bloquear"), ("Suspender", "suspender"), ("Desligar", "desligar"), ("Reiniciar", "reiniciar")]
+            gw, gh = 164.0, 8.0 + len(itens) * 34.0 + 8.0
+            g = QRectF(W - 16 - gw, ry - gh - 6, gw, gh)
+            p.setPen(QPen(QColor(255, 255, 255, 34), 1))
+            p.setBrush(QColor(22, 22, 28, 252))
+            p.drawRoundedRect(g, 14, 14)
+            self._r_gaveta = g
+            self.alvos.append((g, lambda: None))                       # clicar no fundo da gaveta nao fecha
+            for i, (rot, nome) in enumerate(itens):
+                r = QRectF(g.left() + 6, g.top() + 8 + i * 34, gw - 12, 32)
+                sob = self.sobre is not None and self.sobre.toRect() == r.toRect()
+                if sob:
+                    p.setPen(Qt.NoPen)
+                    p.setBrush(QColor(255, 255, 255, 26))
+                    p.drawRoundedRect(r, 9, 9)
+                _icone_energia(p, QPointF(r.left() + 20, r.center().y()), 7.5, QColor(236, 240, 250), nome)
+                p.setPen(QColor(236, 240, 250))
+                p.setFont(_f(9.5))
+                p.drawText(QRectF(r.left() + 40, r.top(), r.width() - 44, r.height()), Qt.AlignVCenter | Qt.AlignLeft, rot)
+                self.alvos.append((r, lambda n=nome: self._acao_sistema(n)))
         p.end()
 
     def wheelEvent(self, e) -> None:
@@ -549,7 +604,13 @@ class MenuIniciar(_Base):
     def mousePressEvent(self, e) -> None:
         if e.button() != Qt.LeftButton:
             return
-        a = self._em(e.position())
+        pos = e.position()
+        if self.gaveta and not (self._r_gaveta is not None and self._r_gaveta.contains(pos)) \
+                and not (self._r_energia is not None and self._r_energia.contains(pos)):
+            self.gaveta = False                     # clicou fora da gaveta: so fecha ela
+            self.update()
+            return
+        a = self._em(pos)
         if a:
             a[1]()
 
