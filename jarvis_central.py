@@ -18,7 +18,7 @@ W, H = 1000, 660
 NAV_W = 218
 BRANCO, CINZA, CINZA2 = QColor(245, 247, 255), QColor(150, 158, 182), QColor(112, 120, 144)
 
-NAV = [("inicio", "Início", "início"), ("atalhos", "Atalhos", "atalhos"), ("visual", "Visual", "visual"),
+NAV = [("inicio", "Início", "início"), ("atalhos", "Atalhos", "atalhos"), ("visual", "Visual", "visual"), ("comportamento", "Comportamento", "comportamento"),
        ("cerebro", "Cérebro", "ilha"), ("voz", "Voz", "ilha"), ("rotinas", "Rotinas", "ilha"), ("sistema", "Sistema", "ilha")]
 PAGINA_ILHA = {"cerebro": 10, "voz": 11, "rotinas": 13, "sistema": 17}
 
@@ -26,6 +26,12 @@ TOGGLES = [("ilha_esconder_tela_cheia", True, "Esconder a ilha e a barra em tela
            ("alertas_saude", True, "Avisar quando a RAM passar do limite e sugerir limpeza"),
            ("gemma_liberar_apps_pesados", True, "Liberar o Gemma da memória com Photoshop, Premiere e similares abertos"),
            ("atualizar_sozinho", True, "Atualizar e reiniciar o Jarvis sozinho")]
+
+
+def _rect_path(r):
+    c = QPainterPath()
+    c.addRect(r)
+    return c
 
 
 def _f(tam, peso=QFont.Normal):
@@ -269,6 +275,8 @@ class Central(QWidget):
             self._pg_atalhos(p, area, ac)
         elif self.pagina == "visual":
             self._pg_visual(p, area, ac)
+        elif self.pagina == "comportamento":
+            self._pg_comportamento(p, area, ac)
         else:
             self._pg_inicio(p, area, ac)
         p.end()
@@ -340,7 +348,7 @@ class Central(QWidget):
                 ("Visual", f"Tamanho {esc * 100:.0f}%", "visual", QColor(90, 200, 255)),
                 ("Rotinas", "Automações do dia a dia", "rotinas", QColor(255, 205, 90)),
                 ("Sistema", ram, "sistema", QColor(61, 220, 151)),
-                ("Alertas", "Saúde do PC e limpeza", "visual", QColor(255, 140, 90)),
+                ("Alertas", "Saúde do PC e limpeza", "comportamento", QColor(255, 140, 90)),
                 ("Celular", "Em breve", None, QColor(120, 130, 160))]
 
     def _pg_inicio(self, p, area, ac) -> None:
@@ -373,12 +381,119 @@ class Central(QWidget):
             self._texto(p, r, frase, 8.5, QColor(205, 210, 226), QFont.Normal, Qt.AlignCenter)
             x += w + 8
 
-    # --- Visual
+    # --- Visual: modos da ilha + previa ao vivo + ajustes
+    MODOS = [("notch", "Notch", "Colada no topo da tela"), ("ilha", "Ilha", "Flutuante, solta do topo"),
+             ("linha", "Linha", "Só um tracinho no topo")]
+
+    def _forma_ilha(self, p, estilo, x, y, w, h, esc, cor, alfa=255):
+        """Desenha a ilha recolhida no estilo pedido (x = centro)."""
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(cor.red(), cor.green(), cor.blue(), alfa))
+        if estilo == "linha":
+            p.drawRoundedRect(QRectF(x - 34 * esc, y + 2, 68 * esc, 3.2), 1.6, 1.6)
+            return
+        r = QRectF(x - w / 2, y, w, h)
+        cam = QPainterPath()
+        if estilo == "notch":
+            cam.addRoundedRect(QRectF(r.left(), r.top() - h, r.width(), h * 2), h * 0.5, h * 0.5)
+            cam = cam.intersected(_rect_path(r))
+        else:
+            cam.addRoundedRect(r, h / 2, h / 2)
+        p.drawPath(cam)
+
+    def _previa(self, p, r, ac) -> None:
+        il = self.ilha
+        esc = self.pend.get("escala", il.esc)
+        topo = self.pend.get("ilha_topo", il.topo)
+        marg = self.pend.get("ilha_margem", il.marg_int)
+        bri = self.pend.get("ilha_brilho", il.brilho)
+        self._cartao(p, r, 16)
+        tela = QRectF(r.left() + 14, r.top() + 14, r.width() - 28, r.height() - 28)
+        cam = QPainterPath()
+        cam.addRoundedRect(tela, 12, 12)
+        p.save()
+        p.setClipPath(cam)
+        from PySide6.QtGui import QLinearGradient
+        g = QLinearGradient(tela.topLeft(), tela.bottomRight())
+        g.setColorAt(0, QColor(36, 52, 96))
+        g.setColorAt(0.55, QColor(88, 56, 120))
+        g.setColorAt(1, QColor(190, 92, 84))
+        p.fillRect(tela, g)
+        k = 0.5                                       # escala da previa
+        cx = tela.center().x()
+        b = int(max(0.0, min(100.0, bri)) * 0.55)
+        fundo = QColor(8 + b, 8 + b, 10 + b)
+        # recolhida (em cima, na posicao real)
+        self._forma_ilha(p, il.estilo, cx, tela.top() + topo * k, 190 * esc * k + 40, 30 * esc * k + 8, esc, fundo, 250)
+        if il.estilo != "linha":
+            self._texto(p, QRectF(cx - 60, tela.top() + topo * k, 120, 30 * esc * k + 8), "♪  Tocando agora", 7.5 * min(1.3, esc),
+                        QColor(225, 229, 242), QFont.Normal, Qt.AlignCenter)
+        # expandida (embaixo, mostrando margens e brilho)
+        pw, ph = 300 * esc * k + 90, 110 * esc * k + 40
+        pw, ph = min(pw, tela.width() - 40), min(ph, tela.height() - 74)
+        pr = QRectF(cx - pw / 2, tela.top() + 62, pw, ph)
+        pc = QPainterPath()
+        pc.addRoundedRect(pr, 14, 14)
+        p.fillPath(pc, fundo)
+        p.setPen(QPen(QColor(255, 255, 255, 40), 1))
+        p.drawPath(pc)
+        m = marg * k * 0.9
+        # fileira de icones
+        p.setPen(Qt.NoPen)
+        for i in range(7):
+            p.setBrush(QColor(255, 255, 255, 60 if i else 120))
+            p.drawEllipse(QPointF(pr.left() + m + 8 + i * 17, pr.top() + m + 7), 5, 5)
+        # cartoes
+        area = QRectF(pr.left() + m, pr.top() + m + 20, pr.width() - 2 * m, pr.bottom() - m - (pr.top() + m + 20))
+        n = 3
+        gap = 6.0
+        cw = (area.width() - gap * (n - 1)) / n
+        for i in range(n):
+            p.setBrush(QColor(255, 255, 255, 22 + (i == 0) * 14))
+            p.drawRoundedRect(QRectF(area.left() + i * (cw + gap), area.top(), cw, max(10.0, area.height())), 7, 7)
+        p.restore()
+        self._texto(p, QRectF(tela.left() + 10, tela.bottom() - 22, 200, 16), "Prévia ao vivo", 7.5, QColor(255, 255, 255, 170))
+
+    def _mini_modo(self, p, r, estilo, ac) -> None:
+        cam = QPainterPath()
+        cam.addRoundedRect(r, 8, 8)
+        p.save()
+        p.setClipPath(cam)
+        p.fillRect(r, QColor(34, 40, 66))
+        fundo = QColor(10, 10, 14)
+        if estilo == "linha":
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(230, 233, 245))
+            p.drawRoundedRect(QRectF(r.center().x() - 16, r.top() + 8, 32, 3), 1.5, 1.5)
+        else:
+            self._forma_ilha(p, estilo, r.center().x(), r.top() + (0 if estilo == "notch" else 7), 64, 16, 1.0, fundo)
+        p.restore()
+
     def _pg_visual(self, p, area, ac) -> None:
         il = self.ilha
-        self._texto(p, QRectF(area.left(), area.top(), area.width(), 30), "Visual e comportamento", 16, BRANCO, QFont.Bold)
-        self._texto(p, QRectF(area.left(), area.top() + 32, area.width(), 18), "A ilha muda ao vivo enquanto você arrasta (tamanho e margem aplicam ao soltar).", 9, CINZA)
-        card = QRectF(area.left(), area.top() + 66, area.width(), 228)
+        self._texto(p, QRectF(area.left(), area.top(), area.width(), 30), "Visual da ilha", 16, BRANCO, QFont.Bold)
+        # previa
+        self._previa(p, QRectF(area.left(), area.top() + 38, area.width(), 214), ac)
+        # modos
+        y = area.top() + 266
+        self._texto(p, QRectF(area.left(), y, 300, 20), "Modo da ilha", 11, BRANCO, QFont.DemiBold)
+        n = len(self.MODOS)
+        gap = 12.0
+        cw = (area.width() - gap * (n - 1)) / n
+        for i, (chave, nome, desc) in enumerate(self.MODOS):
+            r = QRectF(area.left() + i * (cw + gap), y + 26, cw, 66)
+            on = il.estilo == chave
+            self._cartao(p, r, 14, forte=on or self._sob(r))
+            if on:
+                p.setPen(QPen(QColor(ac.red(), ac.green(), ac.blue(), 210), 1.6))
+                p.setBrush(Qt.NoBrush)
+                p.drawRoundedRect(r, 14, 14)
+            self._mini_modo(p, QRectF(r.left() + 10, r.top() + 10, 76, 46), chave, ac)
+            self._texto(p, QRectF(r.left() + 98, r.top() + 10, r.width() - 106, 22), nome, 10.5, BRANCO, QFont.DemiBold)
+            self._texto(p, QRectF(r.left() + 98, r.top() + 30, r.width() - 106, 30), desc, 8, CINZA, QFont.Normal, Qt.AlignLeft | Qt.AlignTop, elide=False)
+            self.alvos.append((r, lambda c=chave: (il._set_estilo(c), self.update())))
+        # sliders
+        card = QRectF(area.left(), y + 106, area.width(), 4 * 34 + 52)
         self._cartao(p, card, 16)
 
         def a_esc(v):
@@ -396,25 +511,28 @@ class Central(QWidget):
                   ("Distância do topo", il.topo, 0, 60, a_topo, "ilha_topo", lambda v: f"{v:.0f} px"),
                   ("Margem interna", il.marg_int, 6, 30, a_marg, "ilha_margem", lambda v: f"{v:.0f} px"),
                   ("Brilho", il.brilho, 0, 100, a_bri, "ilha_brilho", lambda v: f"{v:.0f}%")]
-        y = card.top() + 18
+        yy = card.top() + 12
         for rot, val, lo, hi, ap, chave, fmt in linhas:
             val = self.pend.get(chave, val)
-            self._texto(p, QRectF(card.left() + 22, y, 170, 30), rot, 10, QColor(215, 220, 236), QFont.DemiBold)
+            self._texto(p, QRectF(card.left() + 22, yy, 170, 30), rot, 10, QColor(215, 220, 236), QFont.DemiBold)
             lw = card.width() - 22 - 190 - 110
-            self._slider(p, QRectF(card.left() + 200, y + 3, lw, 24), val, lo, hi, ap, chave)
-            self._texto(p, QRectF(card.left() + 200 + lw + 14, y, 80, 30), fmt(val), 10, BRANCO, QFont.DemiBold)
-            y += 42
-        r = QRectF(card.left() + 22, card.bottom() - 40, 150, 28)
+            self._slider(p, QRectF(card.left() + 200, yy + 3, lw, 24), val, lo, hi, ap, chave)
+            self._texto(p, QRectF(card.left() + 200 + lw + 14, yy, 80, 30), fmt(val), 10, BRANCO, QFont.DemiBold)
+            yy += 34
+        r = QRectF(card.left() + 22, card.bottom() - 38, 150, 28)
         self._cartao(p, r, 14, forte=self._sob(r))
         self._texto(p, r, "Restaurar padrão", 9, QColor(225, 229, 242), QFont.DemiBold, Qt.AlignCenter)
         self.alvos.append((r, self._restaurar))
-        # comportamentos
-        self._texto(p, QRectF(area.left(), card.bottom() + 20, 300, 22), "Comportamento", 12, BRANCO, QFont.DemiBold)
+
+    # --- Comportamento
+    def _pg_comportamento(self, p, area, ac) -> None:
+        self._texto(p, QRectF(area.left(), area.top(), area.width(), 30), "Comportamento", 16, BRANCO, QFont.Bold)
+        self._texto(p, QRectF(area.left(), area.top() + 32, area.width(), 18), "Clique para ligar ou desligar. Vale na hora.", 9, CINZA)
         cfg = _cfg()
-        y = card.bottom() + 50
+        y = area.top() + 66
         for chave, padrao, rot in TOGGLES:
-            on = bool(cfg.get(chave, padrao)) if cfg.get(chave, padrao) is not False else False
-            r = QRectF(area.left(), y, area.width(), 40)
+            on = cfg.get(chave, padrao) is not False and bool(cfg.get(chave, padrao))
+            r = QRectF(area.left(), y, area.width(), 44)
             self._cartao(p, r, 12, forte=self._sob(r))
             self._texto(p, QRectF(r.left() + 16, r.top(), r.width() - 90, r.height()), rot, 9.5, QColor(225, 229, 242))
             tr = QRectF(r.right() - 58, r.center().y() - 10, 40, 20)
@@ -424,7 +542,7 @@ class Central(QWidget):
             p.setBrush(QColor(250, 251, 255))
             p.drawEllipse(QPointF(tr.right() - 10 if on else tr.left() + 10, tr.center().y()), 7.5, 7.5)
             self.alvos.append((r, lambda c=chave, v=not on: (_salvar(c, v), self.update())))
-            y += 46
+            y += 52
 
     def _restaurar(self) -> None:
         il = self.ilha
