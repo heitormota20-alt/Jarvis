@@ -380,6 +380,65 @@ def _icone_energia(p, c, r, cor, tipo: str) -> None:
     p.restore()
 
 
+# ------------------------------------------------------------------ perfil do Windows (foto + nome)
+_PERFIL = {"nome": "", "arq": "", "pm": None, "lido": False}
+
+
+def _carregar_perfil() -> None:
+    """Nome de exibicao e foto da conta do Windows (a mesma do menu Iniciar dele). Roda em segundo plano."""
+    if _PERFIL["lido"]:
+        return
+    _PERFIL["lido"] = True
+    nome = os.environ.get("USERNAME") or os.environ.get("USER") or "Você"
+    arq = ""
+    if WIN:
+        try:
+            buf = ctypes.create_unicode_buffer(256)
+            n = ctypes.c_ulong(256)
+            if ctypes.windll.secur32.GetUserNameExW(3, buf, ctypes.byref(n)) and buf.value.strip():     # NameDisplay
+                nome = buf.value.strip()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            import winreg
+            r = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, text=True, timeout=8,
+                               creationflags=_SEM_JANELA)
+            sid = r.stdout.strip().split(",")[-1].strip().strip('"')
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                                "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AccountPicture\\Users\\" + sid) as k:
+                for v in ("Image192", "Image96", "Image448", "Image240", "Image40"):
+                    try:
+                        c = winreg.QueryValueEx(k, v)[0]
+                        if c and os.path.exists(c):
+                            arq = c
+                            break
+                    except OSError:
+                        pass
+        except Exception:  # noqa: BLE001
+            pass
+    _PERFIL["nome"], _PERFIL["arq"] = nome, arq
+
+
+def _foto_perfil():
+    """QPixmap redondo da foto (criado na thread da interface), ou None."""
+    if _PERFIL["pm"] is None and _PERFIL["arq"]:
+        pm = QPixmap(_PERFIL["arq"])
+        if not pm.isNull():
+            d = 96
+            pm = pm.scaled(d, d, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+            out = QPixmap(d, d)
+            out.fill(Qt.transparent)
+            q = QPainter(out)
+            q.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+            cam = QPainterPath()
+            cam.addEllipse(0, 0, d, d)
+            q.setClipPath(cam)
+            q.drawPixmap((d - pm.width()) // 2, (d - pm.height()) // 2, pm)
+            q.end()
+            _PERFIL["pm"] = out
+    return _PERFIL["pm"]
+
+
 class MenuIniciar(_Base):
     W, H = 560, 540
 
@@ -403,6 +462,7 @@ class MenuIniciar(_Base):
         self._t_icones = QTimer(self)
         self._t_icones.timeout.connect(self._ver_icones)
         _carregar_cache()
+        threading.Thread(target=_carregar_perfil, daemon=True).start()
 
     def mostrar(self, centro_x: float) -> None:
         self.busca.clear()
@@ -469,6 +529,11 @@ class MenuIniciar(_Base):
             _sistema(["shutdown", "/r", "/t", "0"])
         elif nome == "desligar":
             _sistema(["shutdown", "/s", "/t", "0"])
+        elif nome == "perfil":
+            try:
+                os.startfile("ms-settings:yourinfo")  # noqa: S606
+            except Exception:  # noqa: BLE001
+                pass
         elif nome == "config":
             try:
                 os.startfile("ms-settings:")  # noqa: S606
@@ -551,10 +616,23 @@ class MenuIniciar(_Base):
         ry = self.height() - rodape
         p.setPen(QPen(QColor(255, 255, 255, 22), 1))
         p.drawLine(QPointF(16, ry), QPointF(W - 16, ry))
-        usuario = os.environ.get("USERNAME") or os.environ.get("USER") or "Você"
+        usuario = _PERFIL["nome"] or os.environ.get("USERNAME") or os.environ.get("USER") or "Você"
+        rp = QRectF(10, ry + 8, 230, rodape - 16)                      # foto + nome: abre os ajustes de perfil do Windows
+        if self.sobre is not None and self.sobre.toRect() == rp.toRect():
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255, 22))
+            p.drawRoundedRect(rp, 12, 12)
+        av = QRectF(rp.left() + 8, rp.center().y() - 16, 32, 32)
+        foto = _foto_perfil()
+        if foto is not None:
+            p.drawPixmap(av.toRect(), foto)
+        else:
+            _distintivo(p, av, usuario, raio=16)
         p.setPen(QColor(225, 229, 242))
         p.setFont(_f(9.5, QFont.DemiBold))
-        p.drawText(QRectF(24, ry, 120, rodape), Qt.AlignVCenter, usuario)
+        p.drawText(QRectF(av.right() + 12, rp.top(), rp.width() - 60, rp.height()), Qt.AlignVCenter | Qt.AlignLeft,
+                   QFontMetrics(p.font()).elidedText(usuario, Qt.ElideRight, int(rp.width() - 60)))
+        self.alvos.append((rp, lambda: self._acao_sistema("perfil")))
         # botao de energia (um so, como o do Windows): abre uma gaveta com Bloqueio / Suspender / Desligar / Reiniciar
         ac = self._acento()
         for nome, cx in (("config", W - 16 - 22 - 40), ("energia", W - 16 - 22)):
