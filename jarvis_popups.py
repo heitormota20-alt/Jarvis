@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -240,6 +241,45 @@ def icone_app(app: dict):
             _PIX.pop(k, None)          # ainda nao existe: tenta de novo na proxima vez
             return None
     return _PIX.get(k)
+
+
+def preparar() -> None:
+    """Carrega a lista de apps e os icones em segundo plano (a barra usa para apps da Microsoft Store, como o WhatsApp)."""
+    try:
+        if not _APPS["lista"]:
+            _carregar_cache()
+        atualizar_apps()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def icone_por_exe(exe: str):
+    """Icone (QPixmap) de um programa pelo nome do exe ou da pasta do pacote da Store, usando os icones do menu Iniciar.
+    Serve para apps de WindowsApps, cujo .exe o Windows nao deixa ler o icone direto. None se nao achar."""
+    if not _APPS["lista"]:
+        _carregar_cache()
+    base = os.path.splitext(os.path.basename(exe))[0].lower()
+    chaves = {re.sub(r"[^a-z0-9]", "", base)}
+    partes = exe.replace("/", "\\").split("\\")
+    for parte in partes:
+        if "_" in parte and "." in parte.split("_")[0]:                     # 5319275A.WhatsAppDesktop_2.2.. -> whatsappdesktop
+            chaves.add(re.sub(r"[^a-z0-9]", "", parte.split("_")[0].split(".", 1)[1].lower()))
+    chaves.discard("")
+    melhor = None
+    for a in _APPS["lista"]:
+        n = re.sub(r"[^a-z0-9]", "", a["nome"].lower())
+        if len(n) < 3:
+            continue
+        for k in chaves:
+            if n == k:
+                pont = 0
+            elif n in k or (len(k) >= 4 and k in n):
+                pont = 1 + abs(len(n) - len(k))
+            else:
+                continue
+            if melhor is None or pont < melhor[0]:
+                melhor = (pont, a)
+    return icone_app(melhor[1]) if melhor else None
 
 
 def _icone_ou_distintivo(p, rect, app, raio=9) -> None:

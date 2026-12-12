@@ -326,14 +326,34 @@ class Barra(QWidget):
         return [x for x in padrao if x]
 
     def _icone(self, exe: str):
-        if exe not in self._icones:
-            try:
+        """Icone do programa. Apps da Microsoft Store (WhatsApp...) ficam em WindowsApps, onde o Windows nao deixa ler
+        o icone do .exe (vira um quadro quebrado): esses usam o icone do menu Iniciar."""
+        c = self._icones.get(exe)
+        if isinstance(c, tuple):                       # (quando tentar de novo,): ainda sem icone
+            if time.time() < c[0]:
+                return None
+        elif c is not None:
+            return c
+        ic = None
+        try:
+            loja = "windowsapps" in exe.lower()
+            if not loja or not os.path.exists(exe):
                 if _ICONES[0] is None:
                     _ICONES[0] = QFileIconProvider()
-                self._icones[exe] = _ICONES[0].icon(QFileInfo(exe))
-            except Exception:  # noqa: BLE001
-                self._icones[exe] = None
-        return self._icones[exe]
+                cand = _ICONES[0].icon(QFileInfo(exe)) if os.path.exists(exe) else None
+                if cand is not None and not cand.isNull() and not cand.pixmap(32, 32).isNull() and not loja:
+                    ic = cand
+            if ic is None:
+                import jarvis_popups as pop
+                pm = pop.icone_por_exe(exe)
+                if pm is not None and not pm.isNull():
+                    from PySide6.QtGui import QIcon
+                    ic = QIcon(pm)
+        except Exception:  # noqa: BLE001
+            ic = None
+        # sem icone ainda (os PNGs do menu Iniciar sao gerados em segundo plano): tenta de novo em 5 s
+        self._icones[exe] = ic if ic is not None else (time.time() + 5.0,)
+        return ic
 
     def _tick(self) -> None:
         try:
@@ -742,6 +762,11 @@ def iniciar(ilha, cfg_fn, acento_fn, mascote_fn):
         esconder_barra_windows(True)
     b = Barra(ilha, cfg_fn, acento_fn, mascote_fn)
     b.show()
+    try:
+        import jarvis_popups as _pop
+        threading.Thread(target=_pop.preparar, daemon=True).start()
+    except Exception:  # noqa: BLE001
+        pass
     if WIN and cfg.get("tecla_win_jarvis", True):     # Ajustes/config: "tecla_win_jarvis": false devolve a tecla ao Windows
         try:
             b._gancho_win = GanchoWin()

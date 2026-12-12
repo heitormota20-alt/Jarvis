@@ -1425,6 +1425,17 @@ class Ilha(QWidget):
                 threading.Thread(target=jarvis_paineis.aparar_memoria, daemon=True).start()
             except Exception:  # noqa: BLE001
                 pass
+        if agora - getattr(self, "_t_tc", 0.0) > 0.6:
+            self._t_tc = agora       # jogo/video em tela cheia: a ilha some (config "ilha_esconder_tela_cheia": false desliga)
+            try:
+                import jarvis_barra
+                tc = bool(_config().get("ilha_esconder_tela_cheia", True)) and jarvis_barra._tela_cheia_na_frente(
+                    self.screen() or QGuiApplication.primaryScreen())
+                if tc != getattr(self, "_em_tela_cheia", False):
+                    self._em_tela_cheia = tc
+                    self.setVisible(not tc)
+            except Exception:  # noqa: BLE001
+                pass
         if agora - getattr(self, "_t_saude", 0.0) > 30.0:
             self._t_saude = agora      # alerta de RAM alta e aviso de limpeza (temporarios, lixeira, cache)
             try:
