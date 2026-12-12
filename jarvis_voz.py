@@ -366,8 +366,8 @@ Quando o usuario pedir algo que uma acao resolve, preencha "acao". As acoes poss
 6. {"tipo":"tocar_youtube","consulta":"o que tocar","playlist":true ou false} - toca no YouTube, so quando o usuario pedir YouTube.
 
 7. {"tipo":"clima","cidade":"nome da cidade ou vazio para a cidade do usuario","quando":"hoje" ou "amanha"} - previsao do tempo.
-8. {"tipo":"noticias","assunto":"geral" ou "tecnologia" ou "economia" ou "esportes" ou "mundo"} - principais manchetes.
-9. {"tipo":"resumo_dia"} - clima mais manchetes. Nas acoes 7, 8 e 9 o resultado e lido automaticamente; em "fala" diga apenas algo curto como "Um instante, @NOME@.".
+8. {"tipo":"noticias","assunto":"geral" ou "tecnologia" ou "jogos" ou "economia" ou "esportes" ou "mundo"} - principais manchetes.
+9. {"tipo":"resumo_dia"} - bom dia completo: clima, compromissos de hoje, noticias de tecnologia e de jogos. Nas acoes 7, 8 e 9 o resultado e lido automaticamente; em "fala" diga apenas algo curto como "Um instante, @NOME@.".
 
 10. {"tipo":"audio_trocar","destino":"fone" ou "caixas" ou parte do nome do dispositivo} - troca a saida de audio do computador (use "entrada":true para o microfone). {"tipo":"audio_status"} diz qual saida esta ativa e quais existem.
 
@@ -751,7 +751,11 @@ CODIGOS_CLIMA = {
 FEEDS = {
     "geral": ["https://g1.globo.com/rss/g1/", "https://feeds.bbci.co.uk/portuguese/rss.xml",
               "https://feeds.folha.uol.com.br/emcimadahora/rss091.xml"],
-    "tecnologia": ["https://g1.globo.com/rss/g1/tecnologia/"],
+    "tecnologia": ["https://g1.globo.com/rss/g1/tecnologia/", "https://rss.tecmundo.com.br/feed",
+                   "https://olhardigital.com.br/feed/",
+                   "https://news.google.com/rss/search?q=tecnologia&hl=pt-BR&gl=BR&ceid=BR:pt-419"],
+    "jogos": ["https://br.ign.com/feed.xml", "https://www.theenemy.com.br/rss",
+              "https://news.google.com/rss/search?q=games+videogames&hl=pt-BR&gl=BR&ceid=BR:pt-419"],
     "economia": ["https://g1.globo.com/rss/g1/economia/"],
     "esportes": ["https://ge.globo.com/rss/ge/"],
     "mundo": ["https://g1.globo.com/rss/g1/mundo/", "https://feeds.bbci.co.uk/portuguese/rss.xml"],
@@ -817,37 +821,56 @@ def obter_clima(cidade: str = "", quando: str = "hoje"):
 
 
 def ler_manchetes(xml_bytes: bytes, quantas: int):
+    """Le <item> (RSS) e <entry> (Atom). Devolve [(titulo, link)]."""
     raiz = ET.fromstring(xml_bytes)
     itens = []
-    for it in raiz.iter("item"):
-        titulo = html.unescape((it.findtext("title") or "").strip())
+    for it in raiz.iter():
+        if it.tag.rsplit("}", 1)[-1] not in ("item", "entry"):
+            continue
+        titulo = link = ""
+        for f in it:
+            ft = f.tag.rsplit("}", 1)[-1]
+            if ft == "title" and not titulo:
+                titulo = html.unescape((f.text or "").strip())
+            elif ft == "link" and not link:
+                link = (f.text or "").strip() or f.get("href", "")
         if titulo:
-            itens.append((titulo, (it.findtext("link") or "").strip()))
+            itens.append((titulo, link))
         if len(itens) >= quantas:
             break
     return itens
 
 
-def obter_noticias(assunto: str = "geral", quantas: int = 5):
-    chave = _sem_acento(str(assunto or "geral")).strip()
-    chave = {"tech": "tecnologia", "esporte": "esportes", "internacional": "mundo",
-             "mercado": "economia", "financas": "economia", "futebol": "esportes"}.get(chave, chave)
-    feeds = FEEDS.get(chave, FEEDS["geral"])
-    quantas = max(1, min(7, int(quantas or 5)))
+def _buscar_manchetes(chave: str, quantas: int):
+    """(itens, erro). Tenta cada fonte do assunto ate uma responder."""
     ultimo_erro = ""
-    for url in feeds:
+    for url in FEEDS.get(chave, FEEDS["geral"]):
         try:
             itens = ler_manchetes(_baixar(url), quantas)
         except Exception as e:  # noqa: BLE001
             ultimo_erro = str(e)[:80]
             continue
         if itens:
+            if "news.google" in url:   # o Google Noticias acrescenta " - Veiculo" no fim
+                itens = [(re.sub(r"\s+-\s+[^-]{2,40}$", "", t), l) for t, l in itens]
             print(f"   Manchetes ({chave}) - fonte: {url}")
-            for titulo, link in itens:
-                print(f"   - {titulo}\n     {link}")
-            falado = " ".join(f"{ORDINAIS[i]}: {t}." for i, (t, _) in enumerate(itens))
-            return True, f"Estas sao as principais manchetes. {falado}"
-    return False, f"Nao consegui buscar as noticias agora. {ultimo_erro}".strip()
+            return itens, ""
+    return [], ultimo_erro
+
+
+def obter_noticias(assunto: str = "geral", quantas: int = 5):
+    chave = _sem_acento(str(assunto or "geral")).strip()
+    chave = {"tech": "tecnologia", "esporte": "esportes", "internacional": "mundo", "games": "jogos", "game": "jogos",
+             "videogame": "jogos", "videogames": "jogos",
+             "mercado": "economia", "financas": "economia", "futebol": "esportes"}.get(chave, chave)
+    quantas = max(1, min(7, int(quantas or 5)))
+    itens, erro = _buscar_manchetes(chave, quantas)
+    if itens:
+        for titulo, link in itens:
+            print(f"   - {titulo}\n     {link}")
+        falado = " ".join(f"{ORDINAIS[i]}: {t}." for i, (t, _) in enumerate(itens))
+        return True, f"Estas sao as principais manchetes. {falado}"
+    return False, f"Nao consegui buscar as noticias agora. {erro}".strip()
 
 
 # ------------------------------------------------ agenda (Google Agenda via endereco iCal secreto)
@@ -2577,18 +2600,45 @@ def _separar_cartao(resto: str):
 
 
 def resumo_dia():
+    """Bom dia do Jarvis: clima, compromissos de hoje, noticias de tecnologia e de jogos (buscados em paralelo)."""
+    from concurrent.futures import ThreadPoolExecutor
+
     h = time.localtime().tm_hour
     periodo = "Bom dia" if 5 <= h < 12 else "Boa tarde" if 12 <= h < 18 else "Boa noite"
-    partes = [f"{periodo}, {NOME}. Aqui esta o seu resumo."]
-    if _config().get("agenda_ics"):
-        ok_a, agenda = falar_agenda("hoje")
-        if ok_a:
-            partes.append(agenda)
-    ok_c, clima = obter_clima()
+    tem_agenda = bool(_config().get("agenda_ics"))
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        f_clima = ex.submit(obter_clima)
+        f_agenda = ex.submit(falar_agenda, "hoje") if tem_agenda else None
+        f_tech = ex.submit(_buscar_manchetes, "tecnologia", 3)
+        f_jogos = ex.submit(_buscar_manchetes, "jogos", 3)
+        try:
+            ok_c, clima = f_clima.result(timeout=40)
+        except Exception:  # noqa: BLE001
+            ok_c, clima = False, ""
+        try:
+            ok_a, agenda = f_agenda.result(timeout=40) if f_agenda else (False, "")
+        except Exception:  # noqa: BLE001
+            ok_a, agenda = False, ""
+        try:
+            tech, _ = f_tech.result(timeout=40)
+        except Exception:  # noqa: BLE001
+            tech = []
+        try:
+            jogos, _ = f_jogos.result(timeout=40)
+        except Exception:  # noqa: BLE001
+            jogos = []
+    partes = [f"{periodo}, {NOME}."]
     partes.append(clima if ok_c else "Nao consegui consultar o clima agora.")
-    ok_n, noticias = obter_noticias("geral", 3)
-    partes.append(noticias.replace("Estas sao as principais manchetes.", "Principais manchetes:") if ok_n
-                  else "Nao consegui buscar as noticias agora.")
+    if tem_agenda:
+        partes.append(agenda if ok_a else "Nao consegui ler a sua agenda agora.")
+    else:
+        partes.append("Sua agenda ainda nao esta conectada.")
+    if tech:
+        partes.append("No mundo da tecnologia: " + " ".join(t.rstrip(".") + "." for t, _ in tech))
+    if jogos:
+        partes.append("E nos games: " + " ".join(t.rstrip(".") + "." for t, _ in jogos))
+    if not tech and not jogos:
+        partes.append("Nao consegui buscar as noticias agora.")
     return True, " ".join(partes)
 
 
@@ -3190,6 +3240,11 @@ def atalho_direto(fala: str):
     if re.search(r"\b(notificacao|notificacoes|avisos)\b", t) and re.search(r"\b(le|ler|leia|quais|tenho|fala|mostra|mostrar|ver)\b", t):
         return f"{ok}", {"tipo": "notificacoes"}
 
+    # "bom dia" (so a saudacao) dispara o resumo da manha: clima, agenda e noticias de tech e jogos
+    if re.fullmatch(r"(?:(?:oi|ola|e ai|opa)\s+)?(?:jarvis\s+)?bom dia(?:\s+jarvis)?(?:\s+(?:tudo bem|como vai(?: voce)?|chefe|senhor))?",
+                    re.sub(r"\s+", " ", re.sub(r"[,.!?;]", " ", t)).strip()):
+        return f"{ok} Um instante.", {"tipo": "resumo_dia"}
+
     # resumo do dia, clima e noticias
     if re.search(r"\b(resumo do dia|resumo da manha|resumo de hoje|briefing|como esta meu dia|o que tem pra hoje)\b", t):
         return f"{ok} Um instante.", {"tipo": "resumo_dia"}
@@ -3202,7 +3257,7 @@ def atalho_direto(fala: str):
         return f"{ok} Um instante.", {"tipo": "clima", "cidade": cidade, "quando": quando}
     if re.search(r"\b(noticia|noticias|manchete|manchetes)\b", t):
         assunto = "geral"
-        for chave, palavras in (("tecnologia", r"tecnologia|tech"), ("economia", r"economia|mercado|financ"),
+        for chave, palavras in (("jogos", r"jogo|jogos|game|games|videogame"), ("tecnologia", r"tecnologia|tech"), ("economia", r"economia|mercado|financ"),
                                 ("esportes", r"esporte|futebol"), ("mundo", r"mundo|internacional")):
             if re.search(palavras, t):
                 assunto = chave
