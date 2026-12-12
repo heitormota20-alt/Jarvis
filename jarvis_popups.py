@@ -13,14 +13,15 @@ import hashlib
 import json
 import os
 import re
+import ctypes
 import subprocess
 import sys
 import threading
 import time
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import QLineEdit, QWidget
+from PySide6.QtCore import QFileInfo, QPoint, QPointF, QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtWidgets import QFileIconProvider, QLineEdit, QWidget
 
 WIN = sys.platform == "win32"
 PASTA = os.path.dirname(os.path.abspath(__file__))
@@ -874,3 +875,196 @@ class MixerVolume(_Base):
         passo = 0.04 if e.angleDelta().y() > 0 else -0.04
         self._set_mestre(max(0.0, min(1.0, self.mestre + passo)))
         self.update()
+
+
+# =================================================================== APPS EM SEGUNDO PLANO (a setinha da barra)
+_BLOQUEIO_BG = ("explorer.exe", "dwm.exe", "python.exe", "pythonw.exe", "uv.exe", "uvx.exe", "conhost.exe", "cmd.exe", "powershell.exe",
+                "searchhost.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe", "textinputhost.exe", "applicationframehost.exe",
+                "msedgewebview2.exe", "ollama.exe", "ollama app.exe")
+_TITULOS_IGNORAR = ("default ime", "msctfime ui", "gdi+ window", "ddE server window", "hidden window", "system tray", "broadcastlistenerwindow")
+
+
+def _exes_de_inicializacao() -> set[str]:
+    """Programas que o Windows abre sozinho no login (chaves Run): sao os que costumam ficar na bandeja."""
+    out: set[str] = set()
+    try:
+        import winreg
+        for raiz in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            try:
+                with winreg.OpenKey(raiz, r"Software\Microsoft\Windows\CurrentVersion\Run") as k:
+                    i = 0
+                    while True:
+                        _n, v, _t = winreg.EnumValue(k, i)
+                        i += 1
+                        v = str(v).strip()
+                        exe = v[1:v.index('"', 1)] if v.startswith('"') and '"' in v[1:] else (v.split(" --")[0].split(" /")[0])
+                        if exe:
+                            out.add(os.path.normcase(exe.strip()))
+            except OSError:
+                pass
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def apps_em_segundo_plano(na_barra: set) -> list[dict]:
+    """Programas rodando sem janela na barra de tarefas (os que ficam na bandeja do Windows):
+    abertos no login (chaves Run) ou com uma janela escondida. Devolve [{exe, nome, hwnd}]."""
+    if not WIN:
+        return [{"exe": r"C:\\x\\Discord.exe", "nome": "Discord", "hwnd": 0}, {"exe": r"C:\\x\\Steam.exe", "nome": "Steam", "hwnd": 0},
+                {"exe": r"C:\\x\\OneDrive.exe", "nome": "OneDrive", "hwnd": 0}]
+    import jarvis_barra as B
+    u = ctypes.windll.user32
+    sis = os.environ.get("SystemRoot", r"C:\Windows").lower()
+    run = _exes_de_inicializacao()
+    eu = os.getpid()
+    achados: dict[str, dict] = {}
+    CB = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+    def cb(hwnd, _l):
+        try:
+            exe, pid = B._exe_da_janela(hwnd)
+            if not exe or pid == eu:
+                return True
+            k = exe.lower()
+            nome = os.path.basename(k)
+            if k.startswith(sis) or nome in _BLOQUEIO_BG or k in na_barra:
+                return True
+            n = u.GetWindowTextLengthW(hwnd)
+            titulo = ""
+            if n:
+                buf = ctypes.create_unicode_buffer(n + 1)
+                u.GetWindowTextW(hwnd, buf, n + 1)
+                titulo = buf.value.lower()
+            escondida = not u.IsWindowVisible(hwnd)
+            if os.path.normcase(exe) in run or (escondida and titulo and not any(t.lower() in titulo for t in _TITULOS_IGNORAR)):
+                a = achados.setdefault(k, {"exe": exe, "nome": os.path.splitext(os.path.basename(exe))[0], "hwnd": 0})
+                if escondida and titulo and not a["hwnd"]:
+                    a["hwnd"] = hwnd
+        except Exception:  # noqa: BLE001
+            pass
+        return True
+    u.EnumWindows(CB(cb), 0)
+    return sorted(achados.values(), key=lambda a: a["nome"].lower())
+
+
+class Bandeja(_Base):
+    W = 320
+
+    def __init__(self, ancora_fn, acento_fn, mascote_fn=None, na_barra_fn=None):
+        super().__init__(ancora_fn, acento_fn, mascote_fn)
+        self.apps: list = []
+        self._na_barra = na_barra_fn or (lambda: set())
+        self._icones: dict = {}
+        self._armado = None
+        self._carregando = False
+
+    def mostrar(self, centro_x: float) -> None:
+        self._centro = centro_x
+        self._armado = None
+        self._carregar()
+        self._reposicionar()
+
+    def _carregar(self) -> None:
+        if self._carregando:
+            return
+        self._carregando = True
+
+        def run():
+            try:
+                novos = apps_em_segundo_plano(set(self._na_barra()))
+            except Exception:  # noqa: BLE001
+                novos = []
+            self.apps = novos[:10]
+            self._carregando = False
+            QTimer.singleShot(0, self._atualizado)
+        threading.Thread(target=run, daemon=True).start()
+
+    def _atualizado(self) -> None:
+        if self.isVisible():
+            self._reposicionar()
+            self.update()
+
+    def _altura(self) -> int:
+        return 18 + 26 + (len(self.apps) * 42 if self.apps else 44) + 14
+
+    def _reposicionar(self) -> None:
+        self.abrir(self._centro, self.W, self._altura())
+
+    def _icone(self, exe: str):
+        if exe not in self._icones:
+            ic = None
+            try:
+                if "windowsapps" not in exe.lower() and os.path.exists(exe):
+                    c = QFileIconProvider().icon(QFileInfo(exe))
+                    ic = c if not c.isNull() and not c.pixmap(32, 32).isNull() else None
+                if ic is None:
+                    pm = icone_por_exe(exe)
+                    ic = QIcon(pm) if pm is not None and not pm.isNull() else None
+            except Exception:  # noqa: BLE001
+                ic = None
+            self._icones[exe] = ic
+        return self._icones[exe]
+
+    def _abrir(self, a: dict) -> None:
+        try:
+            if a.get("hwnd"):
+                u = ctypes.windll.user32
+                u.ShowWindow(a["hwnd"], 9)          # SW_RESTORE
+                u.SetForegroundWindow(a["hwnd"])
+            elif os.path.exists(a["exe"]):
+                os.startfile(a["exe"])             # noqa: S606  (app de instancia unica: ele mesmo mostra a janela)
+        except Exception:  # noqa: BLE001
+            pass
+        self.hide()
+
+    def _encerrar(self, a: dict) -> None:
+        if self._armado != a["exe"]:
+            self._armado = a["exe"]
+            self.update()
+            return
+        try:
+            subprocess.run(["taskkill", "/F", "/IM", os.path.basename(a["exe"])], capture_output=True, timeout=8, creationflags=_SEM_JANELA)
+        except Exception:  # noqa: BLE001
+            pass
+        self._armado = None
+        self.apps = [x for x in self.apps if x["exe"] != a["exe"]]
+        self._reposicionar()
+        self.update()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing | QPainter.SmoothPixmapTransform)
+        self.alvos = []
+        self._fundo(p)
+        W = self.width()
+        p.setPen(QColor(150, 158, 178))
+        p.setFont(_f(8.5, QFont.DemiBold))
+        p.drawText(QRectF(18, 14, W - 36, 20), Qt.AlignVCenter, "APPS EM SEGUNDO PLANO")
+        y = 44.0
+        if not self.apps:
+            p.setPen(QColor(130, 138, 158))
+            p.setFont(_f(9))
+            p.drawText(QRectF(18, y, W - 36, 30), Qt.AlignVCenter, "Procurando…" if self._carregando else "Nenhum app em segundo plano.")
+        for a in self.apps:
+            r = QRectF(8, y, W - 16, 38)
+            sob = self.sobre is not None and self.sobre.toRect() == r.toRect()
+            if sob:
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(255, 255, 255, 20))
+                p.drawRoundedRect(r, 11, 11)
+            ic = self._icone(a["exe"])
+            ir = QRectF(r.left() + 8, r.top() + 7, 24, 24)
+            if ic is not None:
+                ic.paint(p, ir.toRect())
+            else:
+                _distintivo(p, ir, a["nome"], raio=7)
+            p.setPen(QColor(236, 240, 250))
+            p.setFont(_f(9.5, QFont.DemiBold))
+            p.drawText(QRectF(r.left() + 42, r.top(), r.width() - 42 - 84, r.height()), Qt.AlignVCenter | Qt.AlignLeft,
+                       QFontMetrics(p.font()).elidedText(a["nome"], Qt.ElideRight, int(r.width() - 42 - 84)))
+            armado = self._armado == a["exe"]
+            self.alvos.append((r, lambda a=a: self._abrir(a)))          # a linha primeiro: o botao (depois) tem prioridade
+            br = QRectF(r.right() - 78, r.top() + 8, 70, 22)
+            self._btn(p, br, "Encerrar?" if armado else "Encerrar", lambda a=a: self._encerrar(a), perigo=True)
+            y += 42

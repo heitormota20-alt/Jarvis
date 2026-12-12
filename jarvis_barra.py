@@ -250,6 +250,10 @@ def _menu_iniciar_aberto() -> bool:
         return False
 
 
+_IGNORAR_TELA_CHEIA = ("wallpaper32.exe", "wallpaper64.exe", "wallpaperengine.exe", "webwallpaper32.exe", "webwallpaper64.exe",
+                       "ui32.exe", "ui64.exe")
+
+
 def _tela_cheia_na_frente(tela) -> bool:
     """Jogo ou video em tela cheia: a barra se esconde."""
     if not WIN:
@@ -263,6 +267,16 @@ def _tela_cheia_na_frente(tela) -> bool:
         u.GetClassNameW(h, classe, 64)
         if classe.value in ("WorkerW", "Progman", "Shell_TrayWnd", "Windows.UI.Core.CoreWindow"):
             return False
+        # programas que ocupam a tela toda mas a barra/ilha PODEM ficar por cima (ex.: Wallpaper Engine, que o Windows ve como jogo)
+        exe_f = os.path.basename(_exe_da_janela(h)[0]).lower()
+        if exe_f in _IGNORAR_TELA_CHEIA or exe_f.startswith(("wallpaper32", "wallpaper64", "webwallpaper")):
+            return False
+        try:
+            extra = sys.modules["jarvis_voz"]._config().get("tela_cheia_ignorar") or []
+            if exe_f in [str(x).lower() for x in extra]:
+                return False
+        except Exception:  # noqa: BLE001
+            pass
         r = (ctypes.c_long * 4)()
         u.GetWindowRect(h, r)
         g, d = tela.geometry(), tela.devicePixelRatio()
@@ -302,6 +316,7 @@ class Barra(QWidget):
         self._escondida_por_menu = False
         self._pop_menu = None
         self._pop_vol = None
+        self._pop_bandeja = None
         self.dica = ""
         self.resize(self._largura, H + 40)               # 40 px extras em cima para a dica ("Iniciar")
         self.t = QTimer(self)
@@ -421,6 +436,8 @@ class Barra(QWidget):
             x += adv + 12
             alvo["toggle"] = x
             x += ICO + 10
+        alvo["seta"] = x
+        x += ICO - 12
         alvo["rede"] = x
         x += ICO - 6
         alvo["volume"] = x
@@ -562,6 +579,14 @@ class Barra(QWidget):
                 tri.closeSubpath()
                 p.fillPath(tri, QColor(235, 240, 255))
 
+        # setinha: apps em segundo plano (a bandeja do Windows)
+        r = QRectF(X("seta"), cy - (ICO - 12) / 2, ICO - 12, ICO - 12)
+        botao(r, "seta")
+        p.setPen(QPen(QColor(225, 230, 245), 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.setBrush(Qt.NoBrush)
+        cxs, cys = r.center().x(), r.center().y() + 1.5
+        p.drawPolyline([QPointF(cxs - 5, cys + 2), QPointF(cxs, cys - 3), QPointF(cxs + 5, cys + 2)])
+
         # rede e volume
         r = QRectF(X("rede"), cy - (ICO - 6) / 2, ICO - 6, ICO - 6)
         botao(r, "rede")
@@ -657,7 +682,7 @@ class Barra(QWidget):
         if novo != self.sobre:
             self.sobre = novo
             nomes = {"iniciar": "Iniciar", "rede": "Rede", "volume": "Volume e mixer (role para ajustar)", "relogio": "Calendario",
-                     "notif": "Notificacoes", "musica_toggle": "Tocar / pausar", "musica_abrir": "Musica"}
+                     "notif": "Notificacoes", "seta": "Apps em segundo plano", "musica_toggle": "Tocar / pausar", "musica_abrir": "Musica"}
             self.dica = nomes.get(novo[1], "") if novo else ""
             if novo and novo[1] == "app":
                 self.dica = os.path.splitext(os.path.basename(novo[2]))[0].capitalize()
@@ -683,6 +708,8 @@ class Barra(QWidget):
                 self._abrir_popup("menu", _a)
             elif acao == "volume":
                 self._abrir_popup("volume", _a)
+            elif acao == "seta":
+                self._abrir_popup("bandeja", _a)
             elif acao == "app":
                 abrir_ou_trazer(dado, self.abertas.get(dado.lower(), []))
                 QTimer.singleShot(400, self._tick)
@@ -717,6 +744,10 @@ class Barra(QWidget):
                 if self._pop_menu is None:
                     self._pop_menu = pop.MenuIniciar(self._topo_global, self._acento, self._mascote)
                 self._pop_menu.mostrar(float(self.mapToGlobal(QPoint(self.width() // 2, 0)).x()))
+            elif qual == "bandeja":
+                if self._pop_bandeja is None:
+                    self._pop_bandeja = pop.Bandeja(self._topo_global, self._acento, self._mascote, lambda: set(self.abertas))
+                self._pop_bandeja.mostrar(float(self.mapToGlobal(QPoint(int(area.center().x()), 0)).x()))
             else:
                 if self._pop_vol is None:
                     self._pop_vol = pop.MixerVolume(self._topo_global, self._acento)
