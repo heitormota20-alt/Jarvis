@@ -53,7 +53,7 @@ except Exception as _e:  # noqa: BLE001
 
 VERSAO = "v37 (voz ElevenLabs)"
 # Ajustes da escuta (se ainda cortar a fala, aumente SILENCIO_FIM; se pegar barulho demais, aumente SENSIBILIDADE)
-SILENCIO_FIM = 1.3    # segundos de silencio para considerar que voce terminou
+SILENCIO_FIM = 1.1    # segundos de silencio para considerar que voce terminou
 FALA_MAXIMA = 30      # segundos maximos de uma fala
 SENSIBILIDADE = 2.5   # quantas vezes acima do ruido de fundo conta como voz
 VOLUME_MINIMO = 0.008 # volume minimo absoluto para contar como voz
@@ -784,7 +784,7 @@ def tocar_youtube(acao):
 # ------------------------------------------------------------ clima e noticias
 CIDADE_PADRAO = "São Bernardo do Campo"  # troque com "cidade" em jarvis_config.json
 ACOES_COM_RESPOSTA = {"clima", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
-SEM_ESPERA = {"habito", "rotina", "memoria", "chat", "claude_perm", "versao", "letra_notch", "trocar_voz", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler"}  # nao precisam do "Um instante"  # o resultado delas e falado em voz alta
+SEM_ESPERA = {"resumo_dia", "habito", "rotina", "memoria", "chat", "claude_perm", "versao", "letra_notch", "trocar_voz", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler"}  # nao precisam do "Um instante"  # o resultado delas e falado em voz alta
 
 CODIGOS_CLIMA = {
     0: "ceu limpo", 1: "ceu quase limpo", 2: "parcialmente nublado", 3: "nublado",
@@ -2685,6 +2685,8 @@ def resumo_dia():
         f_agenda = ex.submit(falar_agenda, "hoje") if tem_agenda else None
         f_tech = ex.submit(_buscar_manchetes, "tecnologia", 3)
         f_jogos = ex.submit(_buscar_manchetes, "jogos", 3)
+        # ja cumprimenta enquanto as buscas rodam (nao fica mudo esperando a internet)
+        falar(f"{periodo}, {NOME}! Bora ver como tá o dia." if _tom() == "amigo" else f"{periodo}, {NOME}.")
         try:
             ok_c, clima, cartao_clima = f_clima.result(timeout=40)
         except Exception:  # noqa: BLE001
@@ -2701,7 +2703,7 @@ def resumo_dia():
             jogos, _ = f_jogos.result(timeout=40)
         except Exception:  # noqa: BLE001
             jogos = []
-    partes = [f"{periodo}, {NOME}! Bora ver como tá o dia." if _tom() == "amigo" else f"{periodo}, {NOME}."]
+    partes = []
     if ok_c:
         mostrar_clima(cartao_clima)       # o cartao aparece na ilha enquanto ele fala do tempo
     partes.append(clima if ok_c else "Nao consegui consultar o clima agora.")
@@ -3866,7 +3868,7 @@ class Ouvinte:
                 fala.append(b)
                 silencio = silencio + 1 if volume < limite * 0.6 else 0
                 # fala curta (ex.: so "Jarvis"): termina mais rapido, assim ele responde sem demora
-                fim = 7 if (len(fala) <= 22 and not ativo_ui) else int(SILENCIO_FIM * 10)
+                fim = 6 if (len(fala) <= 22 and not ativo_ui) else int(SILENCIO_FIM * 10)
                 if silencio >= fim or len(fala) >= FALA_MAXIMA * 10:
                     break
         sys.stdout.write("\r" + " " * 70 + "\r")  # apaga a barra
@@ -4929,10 +4931,24 @@ def falar(texto: str) -> None:
         _falar_sem_trava(texto)
 
 
-def _falar_sem_trava(texto: str) -> None:
-    _ui("pensando", texto)  # enquanto a voz e gerada
-    gerada = gerar_voz(texto)
-    _ui("falando", texto)
+def _dividir_fala(texto: str) -> list:
+    """Quebra um texto longo em pedacos (a 1a frase sai curta, para comecar a falar logo)."""
+    frases = [f for f in re.split(r"(?<=[.!?])\s+", texto.strip()) if f]
+    partes, atual = [], ""
+    for f in frases:
+        atual = (atual + " " + f).strip()
+        if len(atual) >= (35 if not partes else 110):
+            partes.append(atual)
+            atual = ""
+    if atual:
+        if partes and len(atual) < 30:
+            partes[-1] += " " + atual
+        else:
+            partes.append(atual)
+    return partes
+
+
+def _tocar_gerada(gerada, texto: str) -> None:
     if gerada is not None:
         audio, taxa = gerada
         if not (_eleven_ativo() and taxa == 24000 and ARQ_CACHE_VOZ):   # a voz da ElevenLabs ja e natural: sem efeito
@@ -4941,6 +4957,54 @@ def _falar_sem_trava(texto: str) -> None:
         sd.wait()
     else:
         _falar_windows(texto)
+
+
+def _falar_sem_trava(texto: str) -> None:
+    _ui("pensando", texto)  # enquanto a voz e gerada
+    partes = _dividir_fala(texto) if len(texto) > 120 else [texto]
+    if len(partes) <= 1:
+        gerada = gerar_voz(texto)
+        _ui("falando", texto)
+        _tocar_gerada(gerada, texto)
+    else:
+        # texto longo: gera a proxima frase enquanto a anterior toca (a 1a sai em ~1 s, nao depois de gerar tudo)
+        fila = queue.Queue(maxsize=2)
+        parar = threading.Event()
+
+        def produtor():
+            for p in partes:
+                if parar.is_set():
+                    break
+                try:
+                    g = gerar_voz(p)
+                except Exception:  # noqa: BLE001
+                    g = None
+                while not parar.is_set():
+                    try:
+                        fila.put((p, g), timeout=0.5)
+                        break
+                    except queue.Full:
+                        pass
+            try:
+                fila.put(None, timeout=1)
+            except queue.Full:
+                pass
+
+        threading.Thread(target=produtor, daemon=True).start()
+        primeira = True
+        while True:
+            item = fila.get()
+            if item is None:
+                break
+            p, g = item
+            if MUDO[0]:
+                parar.set()
+                break
+            if primeira:
+                _ui("falando", texto)
+                primeira = False
+            _tocar_gerada(g, p)
+        parar.set()
     _ui("ocioso")
     if OUVINTE is not None:
         OUVINTE.limpar()
@@ -5150,7 +5214,20 @@ def main() -> None:
     if HAB is not None:
         HAB.init(_ui, falar, NOME, acentuar)
     falar(saudacao())
-    threading.Thread(target=lambda: gerar_voz(acentuar(limpar_para_fala(_frase_chamado()))), daemon=True).start()
+    def _pre_gerar():
+        """Deixa no disco/memoria as frases curtas que mais se repetem: depois disso elas saem na hora."""
+        if _eleven_ativo():
+            return
+        frases = [_frase_chamado(), "Tamo junto!", "Que isso, de boa.", "Tmj, cara.", "Imagina, sem stress.", "Tranquilo!",
+                  "Beleza.", "Fechou.", "Boa.", "Pode deixar.", "Tá na mão.", "Um instante.", "Falou! Até mais.",
+                  f"Bom dia, {NOME}! Bora ver como tá o dia.", f"Boa tarde, {NOME}! Bora ver como tá o dia.",
+                  f"Boa noite, {NOME}! Bora ver como tá o dia."]
+        for f in frases:
+            try:
+                gerar_voz(acentuar(limpar_para_fala(f)))
+            except Exception:  # noqa: BLE001
+                break
+    threading.Thread(target=_pre_gerar, daemon=True).start()
     historico = _HIST
     conversa_ate = 0.0  # ate quando aceitamos fala sem o nome "Jarvis"
     esperando_ate = 0.0  # voce disse so "Jarvis": ate quando ele espera o pedido (expira sozinho)
