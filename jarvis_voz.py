@@ -10,6 +10,7 @@ v3: o Jarvis agora executa acoes no PC (abrir programas e sites, pesquisar no
 Google/YouTube, controlar musica e volume). So existem as acoes listadas em
 ACOES; ele nao roda comandos livres.
 """
+import base64
 import os
 
 # O downloader em Rust do Hugging Face pode derrubar o processo em alguns PCs.
@@ -4649,6 +4650,54 @@ def diagnosticar_gemma() -> None:
     GEMMA_GPU[0] = GEMMA_GPU[0] if GEMMA_GPU[0] is not None else -1
 
 
+def reparar_atalhos() -> None:
+    """Conserta atalhos do Jarvis (inicializacao, area de trabalho, chave Run) que apontam para uma pasta antiga que nao existe mais
+    (ex.: Downloads\\Jarvis-main). Passam a apontar para o Jarvis.vbs desta pasta. So mexe no que aponta para um Jarvis.vbs inexistente."""
+    if sys.platform != "win32":
+        return
+    vbs = os.path.join(PASTA, "Jarvis.vbs")
+    if not os.path.exists(vbs):
+        return
+    ps = r"""
+$ErrorActionPreference = "SilentlyContinue"
+$vbs = "@@VBS@@"; $pasta = Split-Path -Parent $vbs
+$ws = New-Object -ComObject WScript.Shell
+$feitos = @()
+foreach ($d in @([Environment]::GetFolderPath("Startup"), [Environment]::GetFolderPath("Desktop"), [Environment]::GetFolderPath("CommonDesktopDirectory"))) {
+  if (-not $d -or -not (Test-Path $d)) { continue }
+  foreach ($f in Get-ChildItem -Path $d -Filter *.lnk) {
+    $l = $ws.CreateShortcut($f.FullName)
+    $alvo = ($l.Arguments + " " + $l.TargetPath)
+    if ($alvo -match 'Jarvis\.vbs') {
+      $m = [regex]::Match($alvo, '[A-Za-z]:\\[^"]*?Jarvis\.vbs')
+      if ($m.Success -and -not (Test-Path $m.Value)) {
+        $l.TargetPath = "$env:WINDIR\System32\wscript.exe"; $l.Arguments = '"' + $vbs + '"'; $l.WorkingDirectory = $pasta
+        $l.Save(); $feitos += $f.FullName
+      }
+    }
+  }
+}
+$k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+$props = Get-ItemProperty $k
+foreach ($n in $props.PSObject.Properties) {
+  if ($n.Value -is [string] -and $n.Value -match 'Jarvis\.vbs') {
+    $m = [regex]::Match($n.Value, '[A-Za-z]:\\[^"]*?Jarvis\.vbs')
+    if ($m.Success -and -not (Test-Path $m.Value)) { Set-ItemProperty $k $n.Name ('wscript.exe "' + $vbs + '"'); $feitos += "Run:" + $n.Name }
+  }
+}
+$feitos -join "; "
+"""
+    try:
+        import subprocess
+        r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand",
+                            base64.b64encode(ps.replace("@@VBS@@", vbs.replace('"', "")).encode("utf-16-le")).decode()],
+                           capture_output=True, text=True, timeout=30, creationflags=0x08000000)
+        if (r.stdout or "").strip():
+            print("Atalhos antigos do Jarvis corrigidos:", r.stdout.strip()[:300])
+    except Exception as e:  # noqa: BLE001
+        print("reparar_atalhos:", str(e)[:100])
+
+
 def _ram_pct() -> float:
     """Memoria do PC em uso (%). 0 se nao der para medir."""
     try:
@@ -5475,6 +5524,7 @@ def main() -> None:
         diagnostico_bluetooth()
         return
     usar_memoria = "--sem-memoria" not in sys.argv
+    threading.Thread(target=reparar_atalhos, daemon=True).start()
     if cerebro_atual() == "local":
         threading.Thread(target=garantir_ollama, daemon=True).start()   # liga o cerebro enquanto o resto carrega
     # com Gemini/OpenAI/Claude o Ollama so liga se for preciso (reserva ou polir ditado): poupa RAM na abertura
