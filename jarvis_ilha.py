@@ -2709,7 +2709,7 @@ class Ilha(QWidget):
         self._abas_topo(p, QRectF(r.left() + 14, topo, x - (r.left() + 14), h))
 
     # ordem e nomes do menu lateral (o indice e o da lista PAGINAS; -1 = abrir a janela de conversa)
-    _MENU = [(0, "Início"), (17, "Sistema"), (12, "Conversa"), (14, "Memória"), (5, "Tarefas"), (19, "Todoist"), (9, "Lembretes"), (13, "Rotinas"), (8, "Hábitos"), (7, "Foco"), (15, "Timers"),
+    _MENU = [(0, "Início"), (17, "Sistema"), (12, "Conversa"), (14, "Memória"), (5, "Tarefas"), (19, "Todoist"), (13, "Rotinas"), (8, "Hábitos"), (7, "Foco"), (15, "Timers"),
              (1, "Letra"), (2, "Copiados"), (3, "Shelf"), (4, "Notas"), (6, "Áudio"), (16, "Bluetooth"), (18, "Atalhos"), (11, "Robô")]
 
     def _abas_topo(self, p, rect):
@@ -3310,7 +3310,7 @@ class Ilha(QWidget):
             p.setPen(QPen(cor, 1.5))
             p.setBrush(Qt.NoBrush)
             p.drawEllipse(bola)
-            rot = t.get("hora") or (dt.date.fromisoformat(dia).strftime("%d/%m") if grupo in ("ATRASADAS", "PRÓXIMOS DIAS") else "")
+            rot = ("↻ " if t.get("rec") else "") + (t.get("hora") or (dt.date.fromisoformat(dia).strftime("%d/%m") if grupo in ("ATRASADAS", "PRÓXIMOS DIAS") else ""))
             larg_rot = QFontMetrics(fonte(8, QFont.DemiBold)).horizontalAdvance(rot) + 6 if rot else 0
             p.setPen(QColor(240, 243, 250))
             p.setFont(fonte(9))
@@ -5421,7 +5421,7 @@ def _laco_dados(ponte: Ponte) -> None:
                 prox["trello"] = agora + 90
                 print("Trello: nao consegui atualizar:", str(e)[:80])
         if agora >= prox.get("todoist", 0):
-            prox["todoist"] = agora + 120
+            prox["todoist"] = agora + 60
             try:
                 ponte.dados.emit({"todoist": jv.todoist_painel()})
             except Exception as e:  # noqa: BLE001

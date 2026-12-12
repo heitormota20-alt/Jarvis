@@ -2876,6 +2876,47 @@ def _todoist_simples(fala: str, t: str):
     return {"tipo": "todoist", "op": "criar", "titulo": titulo, "prazo": prazo, "urgente": urgente}
 
 
+def _td_naive(bruto: str):
+    """due.date do Todoist -> datetime local sem fuso (ou None se for so data)."""
+    if "T" not in bruto:
+        return None
+    d = dt.datetime.fromisoformat(bruto.replace("Z", "+00:00"))
+    if d.tzinfo:
+        d = d.astimezone().replace(tzinfo=None)
+    return d
+
+
+def _td_lemb_pendentes(todas: bool = False) -> list:
+    """Tarefas do Todoist que tem horario. todas=False: atrasadas e de hoje; True: tambem os proximos dias."""
+    tarefas = _todoist_tarefas("overdue | today | next 30 days" if todas else "overdue | today")
+    out = []
+    for t in tarefas:
+        due = t.get("due") or {}
+        try:
+            q = _td_naive(str(due.get("date") or ""))
+        except ValueError:
+            q = None
+        if not q:
+            continue
+        nome = str(t.get("content", "")).strip()
+        out.append({"id": t.get("id"), "nome": nome, "quando": q.isoformat(), "hora": q.strftime("%H:%M"),
+                    "recorrente": bool(due.get("is_recurring")),
+                    "remedio": ("remedio" in [str(x).lower() for x in (t.get("labels") or [])])
+                               or bool(re.search(r"(?i)\b(rem[eé]dio|comprimido|vitamina|medicamento|p[ií]lula|insulina|suplemento|antibi[oó]tico)\b", nome))})
+    return out
+
+
+def _td_ligar_habitos() -> None:
+    if HAB is None:
+        return
+    HAB._TD.update(
+        ativo=lambda: bool(str(_config().get("todoist_token", "")).strip()),
+        criar=lambda corpo: _todoist("POST", "/tasks", corpo),
+        pendentes=_td_lemb_pendentes,
+        apagar=lambda i: _todoist("DELETE", f"/tasks/{i}"),
+        concluir=todoist_concluir_id)
+
+
 def todoist_painel() -> dict:
     """Para a ilha: tarefas atrasadas, de hoje e dos proximos 7 dias."""
     cfg = _config()
@@ -2896,7 +2937,8 @@ def todoist_painel() -> dict:
             except ValueError:
                 dia, tem_hora, quando = hoje, False, None
             itens.append({"id": t.get("id"), "nome": str(t.get("content", "")).strip(), "dia": dia.isoformat(),
-                          "hora": quando.strftime("%H:%M") if (quando and tem_hora) else "", "prio": int(t.get("priority") or 1)})
+                          "hora": quando.strftime("%H:%M") if (quando and tem_hora) else "", "prio": int(t.get("priority") or 1),
+                          "rec": bool(due.get("is_recurring"))})
         somente_leitura = False
     else:
         ok, ev = obter_eventos(8, str(cfg.get("todoist_ics")))
@@ -5488,6 +5530,7 @@ def main() -> None:
     except Exception as e:  # noqa: BLE001
         print("ditado indisponivel:", str(e)[:100])
     if HAB is not None:
+        _td_ligar_habitos()
         HAB.init(_ui, falar, NOME, acentuar)
     falar(saudacao())
     def _pre_gerar():

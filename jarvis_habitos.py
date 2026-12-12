@@ -16,6 +16,9 @@ _CB = {"ui": lambda *a, **k: None, "falar": lambda t: None, "nome": "amigo", "ac
 D: dict = {}
 FOCO = {"fase": None, "inicio": 0.0, "dur": 0}      # fase: None | "foco" | "pausa"
 _ALERTAS: dict = {}                                  # id do lembrete de remedio -> {"quando", "renag"}
+_TD: dict = {}                                       # ponte com o Todoist (preenchida pelo jarvis_voz): ativo, criar, pendentes, apagar, concluir
+_TD_ESTADO = {"ult": 0.0, "rodando": False}
+_DIAS_EN = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
 
 def init(ui, falar, nome, acentuar):
@@ -316,7 +319,7 @@ def _falado_rel(seg: int) -> str:
     return f"em {h} hora{'s' if h > 1 else ''}" + (f" e {m} minutos" if m else "")
 
 
-def lembrete_em(texto: str, segundos: int):
+def _lembrete_em_local(texto: str, segundos: int):
     """Lembrete para daqui a N segundos (fica na lista e sobrevive a reinicio)."""
     texto = texto.strip() or "Lembrete"
     alvo = time.time() + max(5, int(segundos))
@@ -331,7 +334,7 @@ def lembrete_em(texto: str, segundos: int):
     return True, f"Combinado. Te aviso {_falado_rel(segundos)}: {texto}."
 
 
-def lembrete_criar(fala: str):
+def _lembrete_criar_local(fala: str):
     """'me lembra de tomar remedio as 8 e as 20 todo dia' -> cria o lembrete."""
     t = _sa(fala)
     horas, spans = parse_horas(fala)
@@ -392,8 +395,103 @@ def lembrete_criar(fala: str):
     return True, f"Combinado. Vou te lembrar de {texto} as {qdo}, {quando}."
 
 
+# ------------------------------------------------------------------ Todoist como lugar dos lembretes
+def _td_on() -> bool:
+    try:
+        return bool(_TD) and bool(_TD["ativo"]())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _td_enviar(l: dict) -> bool:
+    """Cria no Todoist uma tarefa (com hora) para o lembrete l. Uma tarefa por horario. True se tudo foi criado."""
+    try:
+        for h in l["horas"]:
+            corpo = {"content": l["texto"]}
+            if l.get("em"):
+                corpo["due_datetime"] = dt.datetime.fromtimestamp(l["em"]).strftime("%Y-%m-%dT%H:%M:%S")
+            elif l.get("recorrente"):
+                if l.get("dias"):
+                    quais = ",".join(_DIAS_EN[d] for d in sorted(l["dias"]))
+                    corpo.update({"due_string": f"every {quais} at {h}", "due_lang": "en"})
+                else:
+                    corpo.update({"due_string": f"every day at {h}", "due_lang": "en"})
+            else:
+                corpo["due_datetime"] = f"{l['data']}T{h}:00"
+            if l.get("remedio"):
+                corpo["labels"] = ["remedio"]
+            _TD["criar"](corpo)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _td_mover_ultimo() -> None:
+    """Pega o lembrete que acabou de ser criado aqui e passa para o Todoist (se falhar, continua local)."""
+    with _L:
+        if not D["lembretes"]:
+            return
+        l = D["lembretes"][-1]
+    if _td_enviar(l):
+        with _L:
+            D["lembretes"] = [x for x in D["lembretes"] if x["id"] != l["id"]]
+            _salvar()
+
+
+def lembrete_em(texto: str, segundos: int):
+    r = _lembrete_em_local(texto, segundos)
+    if _td_on():
+        _td_mover_ultimo()
+    return r
+
+
+def lembrete_criar(fala: str):
+    r = _lembrete_criar_local(fala)
+    if r[0] and _td_on():
+        _td_mover_ultimo()
+    return r
+
+
+def _td_lembretes() -> list:
+    try:
+        return [t for t in _TD["pendentes"](True) if t.get("hora")]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def migrar_para_todoist() -> int:
+    """Uma vez so: passa os lembretes locais ativos para o Todoist (guarda uma copia do arquivo antes)."""
+    if D.get("migrado_td") or not _td_on():
+        return 0
+    try:
+        import shutil
+        shutil.copyfile(ARQ, ARQ.replace(".json", "_antes_todoist.json"))
+    except OSError:
+        pass
+    n = 0
+    with _L:
+        ativos = [l for l in D["lembretes"] if l.get("ativo")]
+    for l in ativos:
+        if l.get("em") and l["em"] < time.time():
+            continue
+        if _td_enviar(l):
+            n += 1
+            with _L:
+                l["ativo"] = False
+    with _L:
+        D["lembretes"] = [l for l in D["lembretes"] if l.get("ativo")]
+        D["migrado_td"] = True
+        _salvar()
+    return n
+
+
 def lembretes_listar():
     ativos = [l for l in D["lembretes"] if l.get("ativo")]
+    if _td_on():
+        tds = _td_lembretes()
+        if tds:
+            partes = [f"{t['nome']} as {t['hora']}{' todo dia' if t.get('recorrente') else ''}" for t in tds[:5]]
+            return True, f"Voce tem {len(tds) + len(ativos)} lembrete{'s' if len(tds) + len(ativos) > 1 else ''}. " + ". ".join(partes) + "."
     if not ativos:
         return True, "Voce nao tem lembretes marcados."
     partes = [f"{l['texto']} as {' e '.join(l['horas'])}{' todo dia' if l.get('recorrente') and not l.get('dias') else ''}" for l in ativos[:5]]
@@ -402,6 +500,17 @@ def lembretes_listar():
 
 def lembrete_apagar(trecho: str = ""):
     trecho = _sa(trecho or "")
+    if _td_on():
+        apagados = 0
+        for t in _td_lembretes():
+            if not trecho or trecho in _sa(t["nome"]):
+                try:
+                    _TD["apagar"](t["id"])
+                    apagados += 1
+                except Exception:  # noqa: BLE001
+                    pass
+        if apagados:
+            return True, "Lembrete apagado." if apagados == 1 else f"Apaguei {apagados} lembretes."
     with _L:
         alvo = [l for l in D["lembretes"] if l.get("ativo") and (not trecho or trecho in _sa(l["texto"]))]
         for l in alvo:
@@ -429,8 +538,13 @@ def remedio_tomei():
             return True, "Nao havia nenhum remedio esperando confirmacao. Anotei assim mesmo."
         _, k = max(pend)
         _ALERTAS[k]["ok"] = True
-        D["tomadas"].setdefault(_hoje(), []).append({"id": k, "quando": time.time()})
+        D["tomadas"].setdefault(_hoje(), []).append({"id": str(k), "quando": time.time()})
         _salvar()
+    if isinstance(k, str) and _TD:
+        try:
+            _TD["concluir"](k.split("|")[0])           # tarefa recorrente: o Todoist ja passa para a proxima ocorrencia
+        except Exception:  # noqa: BLE001
+            pass
     _CB["ui"]("humor", "apaixonado")
     return True, "Confirmado. Obrigado por se cuidar, " + _CB["nome"] + "."
 
@@ -452,8 +566,52 @@ def _vigia() -> None:
         try:
             _tick_foco()
             _tick_lembretes()
+            _tick_todoist()
         except Exception:  # noqa: BLE001
             pass
+
+
+def _tick_todoist() -> None:
+    """A cada ~30 s olha as tarefas com horario do Todoist e avisa as que chegaram na hora (em segundo plano)."""
+    if _TD_ESTADO["rodando"] or time.time() - _TD_ESTADO["ult"] < 30 or not _td_on():
+        return
+    _TD_ESTADO["rodando"] = True
+
+    def rodar():
+        try:
+            if not D.get("migrado_td"):
+                migrar_para_todoist()
+            agora = dt.datetime.now()
+            no_prazo, perdidos = [], []
+            for t in _TD["pendentes"](False):
+                if not t.get("quando"):
+                    continue
+                alvo = dt.datetime.fromisoformat(t["quando"])
+                if agora < alvo or alvo.date() != agora.date():
+                    continue
+                chave = f"td|{t['id']}|{alvo.isoformat()}"
+                if chave in D["disparos"]:
+                    continue
+                D["disparos"][chave] = time.time()
+                (no_prazo if (agora - alvo).total_seconds() <= 150 else perdidos).append(t)
+            if no_prazo or perdidos:
+                with _L:
+                    _salvar()
+            for t in no_prazo:
+                _disparar({"id": t["id"], "texto": t["nome"], "remedio": bool(t.get("remedio"))}, "")
+            if perdidos:
+                itens = "; ".join(f"{t['nome']} ({t['hora']})" for t in perdidos)
+                _CB["ui"]("resposta", f"Enquanto voce estava fora|||Venceram: {itens}.|||Lembretes")
+                _beep()
+                _CB["falar"](f"{_CB['nome']}, enquanto voce estava fora, venceram estes lembretes: " + itens.replace("(", "as ").replace(")", "") + ".")
+                for t in perdidos:
+                    if t.get("remedio"):
+                        _ALERTAS[t["id"]] = {"quando": time.time(), "renag": True, "ok": False}
+        except Exception:  # noqa: BLE001
+            pass
+        finally:
+            _TD_ESTADO.update(ult=time.time(), rodando=False)
+    threading.Thread(target=rodar, daemon=True).start()
 
 
 def _tick_foco() -> None:
