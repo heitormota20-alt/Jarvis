@@ -1331,3 +1331,482 @@ class Bandeja(_Base):
             br = QRectF(r.right() - 78, r.top() + 8, 70, 22)
             self._btn(p, br, "Encerrar?" if armado else "Encerrar", lambda a=a: self._encerrar(a), perigo=True)
             y += 42
+
+
+# =================================================================== SISTEMA (aneis da barra) e CONTROLES RAPIDOS
+from collections import deque  # noqa: E402
+
+_HIST = {"cpu": deque(maxlen=90), "gpu": deque(maxlen=90), "t": 0.0}
+
+
+def alimentar() -> dict:
+    """Le CPU/memoria/GPU/bateria (barato, com cache) e guarda o historico dos graficos. Chamada pela barra a cada tique."""
+    try:
+        import jarvis_paineis as pn
+        d = dict(pn.amostra())
+        usada, total, gpu = pn.vram()
+        d["gpu"], d["vram_usada"], d["vram_total"] = gpu, usada, total
+        if time.time() - _HIST["t"] >= 1.0:
+            _HIST["t"] = time.time()
+            _HIST["cpu"].append(float(d.get("cpu", 0.0)))
+            _HIST["gpu"].append(float(gpu) if gpu is not None else 0.0)
+        return d
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _mdl(tam=13):
+    f = QFont("Segoe MDL2 Assets", 1)
+    f.setPointSizeF(tam)
+    return f
+
+
+class _BaseSliders(_Base):
+    """_Base com clique em botoes e sliders arrastaveis."""
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.sliders: list = []
+
+    def mousePressEvent(self, e) -> None:
+        if e.button() != Qt.LeftButton:
+            return
+        pos = e.position()
+        for r, setter in self.sliders:
+            if r.adjusted(-4, -8, 4, 8).contains(pos):
+                self.arrasto = (r, setter)
+                setter(max(0.0, min(1.0, (pos.x() - r.left()) / max(1.0, r.width()))))
+                self.update()
+                return
+        a = self._em(pos)
+        if a:
+            a[1]()
+
+
+def _cor_carga(pct: float, ac):
+    if pct >= 92:
+        return QColor(255, 96, 112)
+    if pct >= 80:
+        return QColor(255, 196, 92)
+    return QColor(ac)
+
+
+class PainelSistema(_BaseSliders):
+    """Clique nos aneis: grafico da CPU, GPU, memoria, disco, bateria e plano de energia."""
+    W = 360
+    _pronto = Signal()
+
+    def __init__(self, ancora_fn, acento_fn, mascote_fn=None):
+        super().__init__(ancora_fn, acento_fn, mascote_fn)
+        self.d: dict = {}
+        self.plano = ""
+        self.gpu_temp = None
+        self.msg = ""
+        self._pronto.connect(self.update)
+        self.t = QTimer(self)
+        self.t.timeout.connect(self._tique)
+
+    def mostrar(self, centro_x: float) -> None:
+        self._centro = centro_x
+        self.d = alimentar()
+        self._ler_extra()
+        self.t.start(1000)
+        self.abrir(centro_x, self.W, self._altura())
+
+    def hideEvent(self, e) -> None:
+        self.t.stop()
+        super().hideEvent(e)
+
+    def _altura(self) -> int:
+        return 18 + 26 + 96 + 64 + 56 + 56 + (56 if self.d.get("bat") is not None else 0) + 20 + 26 + 40 + 20 + (18 if self.msg else 0)
+
+    def _tique(self) -> None:
+        self.d = alimentar()
+        if int(time.time()) % 4 == 0:
+            self._ler_extra()
+        self.update()
+
+    def _ler_extra(self) -> None:
+        def run():
+            try:
+                import jarvis_controles as jc
+                self.plano = jc.plano_ativo()
+                self.gpu_temp = jc.gpu_temperatura()
+            except Exception:  # noqa: BLE001
+                pass
+            self._pronto.emit()
+        threading.Thread(target=run, daemon=True).start()
+
+    def _escolher_plano(self, nome: str) -> None:
+        self.plano = nome
+        self.msg = ""
+
+        def run():
+            import jarvis_controles as jc
+            if not jc.definir_plano(nome):
+                self.msg = "Não consegui trocar o plano de energia."
+            self.plano = jc.plano_ativo() or self.plano
+            self._pronto.emit()
+        threading.Thread(target=run, daemon=True).start()
+        self.update()
+
+    def _grafico(self, p, r, serie, cor) -> None:
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 12))
+        p.drawRoundedRect(r, 12, 12)
+        pts = list(serie)
+        if len(pts) < 2:
+            return
+        n = _HIST["cpu"].maxlen
+        dx = r.width() / (n - 1)
+        x0 = r.right() - dx * (len(pts) - 1)
+        lin = QPainterPath()
+        for i, v in enumerate(pts):
+            x = x0 + i * dx
+            y = r.bottom() - 6 - (r.height() - 12) * max(0.0, min(100.0, v)) / 100.0
+            if i == 0:
+                lin.moveTo(x, y)
+            else:
+                lin.lineTo(x, y)
+        area = QPainterPath(lin)
+        area.lineTo(r.right(), r.bottom() - 6)
+        area.lineTo(x0, r.bottom() - 6)
+        area.closeSubpath()
+        c = QColor(cor)
+        c.setAlpha(46)
+        p.fillPath(area, c)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(cor, 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.drawPath(lin)
+
+    def _linha(self, p, y, titulo, pct, direita, cor) -> None:
+        x0, larg = 18.0, self.W - 36.0
+        p.setPen(QColor(235, 238, 248))
+        p.setFont(_f(9, QFont.DemiBold))
+        p.drawText(QRectF(x0, y, 120, 18), Qt.AlignVCenter | Qt.AlignLeft, titulo)
+        p.setPen(QColor(160, 168, 188))
+        p.setFont(_f(8.5))
+        p.drawText(QRectF(x0 + 100, y, larg - 100, 18), Qt.AlignVCenter | Qt.AlignRight, direita)
+        tr = QRectF(x0, y + 24, larg, 7)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 26))
+        p.drawRoundedRect(tr, 3.5, 3.5)
+        p.setBrush(cor)
+        p.drawRoundedRect(QRectF(tr.left(), tr.top(), max(7.0, tr.width() * max(0.0, min(1.0, pct / 100.0))), 7), 3.5, 3.5)
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing)
+        self._fundo(p)
+        self.alvos, self.sliders = [], []
+        ac = self._acento()
+        d = self.d or {}
+        y = 18.0
+        p.setPen(QColor(150, 158, 178))
+        p.setFont(_f(8.5, QFont.DemiBold))
+        p.drawText(QRectF(18, y, 200, 18), Qt.AlignVCenter | Qt.AlignLeft, "SISTEMA")
+        y += 26
+        cpu = float(d.get("cpu", 0.0))
+        p.setPen(QColor(235, 238, 248))
+        p.setFont(_f(9, QFont.DemiBold))
+        p.drawText(QRectF(18, y, 100, 22), Qt.AlignVCenter | Qt.AlignLeft, "Processador")
+        p.setPen(_cor_carga(cpu, ac))
+        p.setFont(_f(15, QFont.Bold))
+        p.drawText(QRectF(self.W - 138, y - 4, 120, 28), Qt.AlignVCenter | Qt.AlignRight, f"{cpu:.0f}%")
+        y += 28
+        self._grafico(p, QRectF(18, y, self.W - 36, 62), _HIST["cpu"], _cor_carga(cpu, ac))
+        y += 74
+        gpu = d.get("gpu")
+        if gpu is not None:
+            extra = f"{d.get('vram_usada', 0):.1f}/{d.get('vram_total', 0):.0f} GB VRAM" + (f"  ·  {self.gpu_temp}°C" if self.gpu_temp is not None else "")
+            self._linha(p, y, f"Placa de vídeo  {gpu:.0f}%", gpu, extra, _cor_carga(gpu, ac))
+        else:
+            self._linha(p, y, "Placa de vídeo", 0, "sem dados da placa NVIDIA", QColor(120, 126, 142))
+        y += 54
+        self._linha(p, y, f"Memória  {d.get('ram_pct', 0):.0f}%", d.get("ram_pct", 0),
+                    f"{d.get('ram_usada', 0):.1f} de {d.get('ram_tot', 0):.0f} GB", _cor_carga(d.get("ram_pct", 0), ac))
+        y += 54
+        self._linha(p, y, f"Disco  {d.get('disco_pct', 0):.0f}%", d.get("disco_pct", 0), f"{d.get('disco_livre', 0):.0f} GB livres",
+                    _cor_carga(d.get("disco_pct", 0), ac))
+        y += 54
+        if d.get("bat") is not None:
+            b = int(d["bat"])
+            self._linha(p, y, f"Bateria  {b}%", b, "carregando" if d.get("carregando") else "na bateria",
+                        QColor(255, 96, 112) if b <= 15 and not d.get("carregando") else QColor(86, 214, 140))
+            y += 54
+        y += 4
+        p.setPen(QColor(150, 158, 178))
+        p.setFont(_f(8.5, QFont.DemiBold))
+        p.drawText(QRectF(18, y, 200, 16), Qt.AlignVCenter | Qt.AlignLeft, "MODO DE ENERGIA")
+        y += 24
+        w3 = (self.W - 36 - 12) / 3
+        for i, (nome, rot) in enumerate((("economia", "Economia"), ("equilibrado", "Equilibrado"), ("desempenho", "Desempenho"))):
+            self._btn(p, QRectF(18 + i * (w3 + 6), y, w3, 32), rot, (lambda n=nome: self._escolher_plano(n)), ativo=(self.plano == nome))
+        y += 40
+        if self.msg:
+            p.setPen(QColor(255, 180, 180))
+            p.setFont(_f(8))
+            p.drawText(QRectF(18, y, self.W - 36, 16), Qt.AlignVCenter | Qt.AlignLeft, self.msg)
+        p.end()
+
+
+class ControlesRapidos(_BaseSliders):
+    """Painel estilo celular: Wi-Fi, Bluetooth, aviao, tema escuro, voz do Jarvis, musica, brilho e volume."""
+    W = 340
+    _pronto = Signal()
+
+    def __init__(self, ancora_fn, acento_fn, mascote_fn=None, musica_fn=None, acao_musica_fn=None):
+        super().__init__(ancora_fn, acento_fn, mascote_fn)
+        self._musica_fn = musica_fn or (lambda: None)
+        self._acao_musica = acao_musica_fn or (lambda n: None)
+        self.wifi = self.bt = None
+        self.wifi_nome = ""
+        self.escuro = None
+        self.brilho = None           # None = sem suporte
+        self.vol, self.mudo = 0.0, False
+        self.msg = ""
+        self.ep = None
+        self._pronto.connect(self.update)
+        self._deb = QTimer(self)
+        self._deb.setSingleShot(True)
+        self._deb.timeout.connect(self._aplicar_brilho)
+        self.t = QTimer(self)
+        self.t.timeout.connect(self._ler_rapido)
+
+    def mostrar(self, centro_x: float) -> None:
+        self._centro = centro_x
+        self.msg = ""
+        self._ler_rapido()
+        self._ler_tudo()
+        self.t.start(1500)
+        self.abrir(centro_x, self.W, self._altura())
+
+    def hideEvent(self, e) -> None:
+        self.t.stop()
+        super().hideEvent(e)
+
+    def _altura(self) -> int:
+        return 18 + 22 + 3 * 66 + 78 + (46 if self.brilho is not None else 0) + 46 + 20 + (18 if self.msg else 0)
+
+    # --- dados
+    def _ler_rapido(self) -> None:
+        if self.arrasto is not None:
+            return
+        try:
+            if self.ep is None:
+                self.ep = _endpoint()
+            self.vol = float(self.ep.GetMasterVolumeLevelScalar())
+            self.mudo = bool(self.ep.GetMute())
+        except Exception:  # noqa: BLE001
+            self.ep = None
+        if self.isVisible():
+            self.update()
+
+    def _ler_tudo(self) -> None:
+        def run():
+            try:
+                import jarvis_controles as jc
+                r = jc.radios()
+                self.wifi, self.bt = r.get("wifi"), r.get("bluetooth")
+                self.wifi_nome = jc.wifi_nome() if self.wifi else ""
+                self.escuro = jc.tema_escuro()
+                novo = jc.brilho()
+                self.brilho = novo
+            except Exception as e:  # noqa: BLE001
+                self.msg = "Alguns controles não responderam: " + str(e)[:50]
+            self._pronto.emit()
+        threading.Thread(target=run, daemon=True).start()
+
+    # --- acoes
+    def _bg(self, fn, erro: str) -> None:
+        """Roda a acao em segundo plano e recarrega os estados."""
+        self.msg = ""
+
+        def run():
+            try:
+                ok = fn()
+                if ok is False:
+                    self.msg = erro
+            except Exception:  # noqa: BLE001
+                self.msg = erro
+            self._ler_tudo()
+        threading.Thread(target=run, daemon=True).start()
+
+    def _t_wifi(self) -> None:
+        import jarvis_controles as jc
+        novo = not bool(self.wifi)
+        self.wifi = novo
+        self._bg(lambda: jc.definir_radio("wifi", novo), "Não consegui mexer no Wi-Fi.")
+        self.update()
+
+    def _t_bt(self) -> None:
+        import jarvis_controles as jc
+        novo = not bool(self.bt)
+        self.bt = novo
+        self._bg(lambda: jc.definir_radio("bluetooth", novo), "Não consegui mexer no Bluetooth.")
+        self.update()
+
+    def _t_aviao(self) -> None:
+        import jarvis_controles as jc
+        ligar = bool(self.wifi) or bool(self.bt)            # se algo esta ligado, liga o aviao (desliga tudo)
+        self.wifi = self.bt = (not ligar)
+        self._bg(lambda: jc.modo_aviao(ligar), "Não consegui trocar o modo avião.")
+        self.update()
+
+    def _t_escuro(self) -> None:
+        import jarvis_controles as jc
+        novo = not bool(self.escuro)
+        self.escuro = novo
+        self._bg(lambda: jc.definir_tema(novo), "Não consegui trocar o tema.")
+        self.update()
+
+    def _t_voz(self) -> None:
+        try:
+            _jv().definir_mudo(not _jv().MUDO[0])
+        except Exception:  # noqa: BLE001
+            pass
+        self.update()
+
+    def _set_vol(self, v: float) -> None:
+        self.vol = v
+        try:
+            if self.ep is None:
+                self.ep = _endpoint()
+            self.ep.SetMasterVolumeLevelScalar(float(v), None)
+            if v > 0 and self.mudo:
+                self.mudo = False
+                self.ep.SetMute(0, None)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _set_brilho(self, v: float) -> None:
+        self.brilho = int(round(v * 100))
+        self._deb.start(300)
+
+    def _aplicar_brilho(self) -> None:
+        alvo = self.brilho
+        if alvo is None:
+            return
+
+        def run():
+            import jarvis_controles as jc
+            if not jc.definir_brilho(alvo):
+                self.msg = "A tela não aceitou o ajuste de brilho."
+                self._pronto.emit()
+        threading.Thread(target=run, daemon=True).start()
+
+    # --- desenho
+    def _tile(self, p, r, glifo, titulo, sub, ligado, fn) -> None:
+        sob = self.sobre is not None and self.sobre.toRect() == r.toRect()
+        ac = QColor(self._acento())
+        p.setPen(Qt.NoPen)
+        if ligado:
+            c = QColor(ac)
+            c.setAlpha(70 if sob else 55)
+            p.setBrush(c)
+        else:
+            p.setBrush(QColor(255, 255, 255, 30 if sob else 16))
+        p.drawRoundedRect(r, 18, 18)
+        bola = QRectF(r.left() + 10, r.center().y() - 18, 36, 36)
+        p.setBrush(QColor(ac) if ligado else QColor(255, 255, 255, 30))
+        p.drawEllipse(bola)
+        p.setPen(QColor(12, 14, 20) if ligado else QColor(225, 229, 242))
+        p.setFont(_mdl(13))
+        p.drawText(bola, Qt.AlignCenter, glifo)
+        p.setPen(QColor(240, 243, 252))
+        p.setFont(_f(9, QFont.DemiBold))
+        p.drawText(QRectF(bola.right() + 8, r.top() + 11, r.width() - 62, 18), Qt.AlignVCenter | Qt.AlignLeft, titulo)
+        p.setPen(QColor(160, 168, 188))
+        p.setFont(_f(8))
+        p.drawText(QRectF(bola.right() + 8, r.top() + 29, r.width() - 62, 16), Qt.AlignVCenter | Qt.AlignLeft,
+                   QFontMetrics(p.font()).elidedText(sub, Qt.ElideRight, int(r.width() - 62)))
+        self.alvos.append((r, fn))
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing)
+        self._fundo(p)
+        self.alvos, self.sliders = [], []
+        ac = self._acento()
+        y = 18.0
+        p.setPen(QColor(150, 158, 178))
+        p.setFont(_f(8.5, QFont.DemiBold))
+        p.drawText(QRectF(18, y, 200, 18), Qt.AlignVCenter | Qt.AlignLeft, "CONTROLES")
+        y += 26
+        w2 = (self.W - 36 - 8) / 2
+        aviao = (self.wifi is False and self.bt is False)
+        voz_off = False
+        try:
+            voz_off = bool(_jv().MUDO[0])
+        except Exception:  # noqa: BLE001
+            pass
+        tiles = [
+            ("", "Wi-Fi", ("sem placa" if self.wifi is None else (self.wifi_nome or "Ligado") if self.wifi else "Desligado"), bool(self.wifi), self._t_wifi),
+            ("", "Bluetooth", ("sem placa" if self.bt is None else "Ligado" if self.bt else "Desligado"), bool(self.bt), self._t_bt),
+            ("", "Modo avião", "Ligado" if aviao else "Desligado", aviao, self._t_aviao),
+            ("", "Modo escuro", "Ligado" if self.escuro else "Desligado", bool(self.escuro), self._t_escuro),
+            ("", "Voz do Jarvis", "Silenciada" if voz_off else "Falando", not voz_off, self._t_voz),
+            ("", "Configurações", "Abrir o Windows", False, lambda: os.startfile("ms-settings:")),
+        ]
+        for i, (g, tt, sub, on, fn) in enumerate(tiles):
+            r = QRectF(18 + (i % 2) * (w2 + 8), y + (i // 2) * 66, w2, 58)
+            self._tile(p, r, g, tt, sub, on, fn)
+        y += 3 * 66 + 4
+        # musica
+        m = self._musica_fn()
+        cart = QRectF(18, y, self.W - 36, 62)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 16))
+        p.drawRoundedRect(cart, 18, 18)
+        p.setPen(QColor(240, 243, 252))
+        p.setFont(_f(9, QFont.DemiBold))
+        titulo = (m or {}).get("titulo") or "Nada tocando"
+        p.drawText(QRectF(32, y + 10, self.W - 170, 20), Qt.AlignVCenter | Qt.AlignLeft,
+                   QFontMetrics(p.font()).elidedText(str(titulo), Qt.ElideRight, int(self.W - 170)))
+        p.setPen(QColor(160, 168, 188))
+        p.setFont(_f(8))
+        p.drawText(QRectF(32, y + 32, self.W - 170, 18), Qt.AlignVCenter | Qt.AlignLeft,
+                   QFontMetrics(p.font()).elidedText(str((m or {}).get("artista") or ""), Qt.ElideRight, int(self.W - 170)))
+        tocando = bool(m and m.get("tocando"))
+        for i, (g, nome) in enumerate((("", "prev"), ("" if tocando else "", "toggle"), ("", "next"))):
+            rb = QRectF(self.W - 138 + i * 40, y + 15, 34, 32)
+            sob = self.sobre is not None and self.sobre.toRect() == rb.toRect()
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255, 40 if sob else 0))
+            p.drawEllipse(rb)
+            p.setPen(QColor(240, 243, 252))
+            p.setFont(_mdl(12))
+            p.drawText(rb, Qt.AlignCenter, g)
+            self.alvos.append((rb, (lambda n=nome: self._acao_musica(n))))
+        y += 74
+        if self.brilho is not None:
+            p.setPen(QColor(160, 168, 188))
+            p.setFont(_mdl(11))
+            p.drawText(QRectF(18, y, 22, 28), Qt.AlignCenter, "")
+            self._slider(p, QRectF(50, y + 14 - 3, self.W - 50 - 24, 6), self.brilho / 100.0, QColor(ac), self._set_brilho)
+            y += 40
+        p.setPen(QColor(160, 168, 188))
+        p.setFont(_mdl(11))
+        p.drawText(QRectF(18, y, 22, 28), Qt.AlignCenter, "" if (self.mudo or self.vol <= 0.001) else "")
+        self.alvos.append((QRectF(14, y, 30, 28), lambda: self._alternar_mudo()))
+        self._slider(p, QRectF(50, y + 14 - 3, self.W - 50 - 24, 6), self.vol, QColor(ac), self._set_vol, mudo=self.mudo)
+        y += 40
+        if self.msg:
+            p.setPen(QColor(255, 180, 180))
+            p.setFont(_f(8))
+            p.drawText(QRectF(18, y, self.W - 36, 16), Qt.AlignVCenter | Qt.AlignLeft, self.msg)
+        p.end()
+
+    def _alternar_mudo(self) -> None:
+        try:
+            if self.ep is None:
+                self.ep = _endpoint()
+            self.mudo = not self.mudo
+            self.ep.SetMute(1 if self.mudo else 0, None)
+        except Exception:  # noqa: BLE001
+            pass
+        self.update()
+
+    def wheelEvent(self, e) -> None:
+        self._set_vol(max(0.0, min(1.0, self.vol + (0.04 if e.angleDelta().y() > 0 else -0.04))))
+        self.update()

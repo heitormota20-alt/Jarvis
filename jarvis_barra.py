@@ -338,6 +338,11 @@ class Barra(QWidget):
         self._escondida_por_menu = False
         self._pop_menu = None
         self._pop_vol = None
+        self._pop_sis = None
+        self._pop_ctl = None
+        self._sis: dict = {}
+        self._gpu_ok = False
+        self._tem_bateria = False
         self._pop_bandeja = None
         self.dica = ""
         self.resize(self._largura, H + 40)               # 40 px extras em cima para a dica ("Iniciar")
@@ -402,6 +407,13 @@ class Barra(QWidget):
                 self._escondida_por_tela_cheia, self._escondida_por_menu = tc, menu
                 self.setVisible(not (tc or menu))
             self.abertas = novo
+            try:
+                import jarvis_popups as _pp
+                self._sis = _pp.alimentar()
+                self._gpu_ok = self._sis.get("gpu") is not None
+                self._tem_bateria = self._sis.get("bat") is not None
+            except Exception:  # noqa: BLE001
+                pass
             self._ajustar_largura()
             self._posicionar()
             self.update()
@@ -460,6 +472,17 @@ class Barra(QWidget):
             x += ICO + 10
         alvo["seta"] = x
         x += ICO - 12
+        alvo["anel_cpu"] = x
+        x += ICO - 4
+        alvo["anel_ram"] = x
+        x += ICO - 4
+        if self._gpu_ok:
+            alvo["anel_gpu"] = x
+            x += ICO - 4
+        if self._tem_bateria:
+            alvo["anel_bat"] = x
+            x += ICO - 4
+        x += 4
         alvo["rede"] = x
         x += ICO - 6
         alvo["volume"] = x
@@ -624,7 +647,19 @@ class Barra(QWidget):
         cxs, cys = r.center().x(), r.center().y() + 1.5
         p.drawPolyline([QPointF(cxs - 5, cys + 2), QPointF(cxs, cys - 3), QPointF(cxs + 5, cys + 2)])
 
-        # rede e volume
+        # aneis de sistema (CPU, memoria, GPU, bateria): clique abre o painel de sistema
+        d = self._sis
+        aneis = [("anel_cpu", "CPU", d.get("cpu"), None), ("anel_ram", "RAM", d.get("ram_pct"), None)]
+        if self._gpu_ok:
+            aneis.append(("anel_gpu", "GPU", d.get("gpu"), None))
+        if self._tem_bateria:
+            aneis.append(("anel_bat", "BAT", d.get("bat"), d.get("carregando")))
+        for chave, _nome, val, carg in aneis:
+            r = QRectF(X(chave), cy - (ICO - 8) / 2, ICO - 8, ICO - 8)
+            botao(r, chave)
+            self._anel(p, r, val, carg, ac, chave == "anel_bat")
+
+        # rede (controles rapidos) e volume
         r = QRectF(X("rede"), cy - (ICO - 6) / 2, ICO - 6, ICO - 6)
         botao(r, "rede")
         self._icone_rede(p, r, QColor(225, 230, 245))
@@ -663,6 +698,30 @@ class Barra(QWidget):
             p.drawText(cx, Qt.AlignCenter, self.dica)
         p.end()
 
+    def _anel(self, p, r, val, carregando, ac, bateria=False) -> None:
+        """Anel de progresso pequeno com o numero no meio (estilo widget de barra)."""
+        c = r.center()
+        raio = r.width() / 2 - 2.5
+        caixa = QRectF(c.x() - raio, c.y() - raio, raio * 2, raio * 2)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor(255, 255, 255, 38), 3))
+        p.drawEllipse(caixa)
+        if val is None:
+            return
+        v = max(0.0, min(100.0, float(val)))
+        if bateria:
+            cor = QColor(86, 214, 140) if (carregando or v > 20) else QColor(255, 96, 112)
+        else:
+            cor = QColor(255, 96, 112) if v >= 92 else QColor(255, 196, 92) if v >= 80 else QColor(ac)
+        p.setPen(QPen(cor, 3, Qt.SolidLine, Qt.RoundCap))
+        p.drawArc(caixa, 90 * 16, -int(360 * 16 * v / 100.0))
+        p.setPen(QColor(240, 243, 252))
+        f = QFont("Segoe UI", 1)
+        f.setPointSizeF(7.5)
+        f.setWeight(QFont.DemiBold)
+        p.setFont(f)
+        p.drawText(r, Qt.AlignCenter, f"{v:.0f}")
+
     @staticmethod
     def _icone_volume(p, r, cor):
         c = r.center()
@@ -684,15 +743,15 @@ class Barra(QWidget):
 
     @staticmethod
     def _icone_rede(p, r, cor):
+        """Icone de controles rapidos: duas linhas com botoes deslizantes."""
         c = r.center()
         p.setBrush(Qt.NoBrush)
         p.setPen(QPen(cor, 1.6, Qt.SolidLine, Qt.RoundCap))
-        p.drawRoundedRect(QRectF(c.x() - 8, c.y() - 6, 16, 10), 2.5, 2.5)
-        p.drawLine(QPointF(c.x(), c.y() + 4), QPointF(c.x(), c.y() + 7))
-        p.drawLine(QPointF(c.x() - 4, c.y() + 7.5), QPointF(c.x() + 4, c.y() + 7.5))
-        p.drawLine(QPointF(c.x() - 4, c.y() - 2), QPointF(c.x() - 4, c.y() + 1))
-        p.drawLine(QPointF(c.x(), c.y() - 2), QPointF(c.x(), c.y() + 1))
-        p.drawLine(QPointF(c.x() + 4, c.y() - 2), QPointF(c.x() + 4, c.y() + 1))
+        p.drawLine(QPointF(c.x() - 8, c.y() - 4), QPointF(c.x() + 8, c.y() - 4))
+        p.drawLine(QPointF(c.x() - 8, c.y() + 4), QPointF(c.x() + 8, c.y() + 4))
+        p.setBrush(QColor(9, 9, 12))
+        p.drawEllipse(QPointF(c.x() + 3, c.y() - 4), 2.8, 2.8)
+        p.drawEllipse(QPointF(c.x() - 3, c.y() + 4), 2.8, 2.8)
 
     @staticmethod
     def _icone_sino(p, r, cor):
@@ -718,7 +777,8 @@ class Barra(QWidget):
         novo = self._alvo_em(e.position())
         if novo != self.sobre:
             self.sobre = novo
-            nomes = {"iniciar": "Iniciar", "rede": "Rede", "volume": "Volume e mixer (role para ajustar)", "relogio": "Calendario",
+            nomes = {"iniciar": "Iniciar", "rede": "Controles rapidos (Wi-Fi, Bluetooth, brilho...)", "anel_cpu": "Processador", "anel_ram": "Memoria",
+                     "anel_gpu": "Placa de video", "anel_bat": "Bateria e energia", "volume": "Volume e mixer (role para ajustar)", "relogio": "Calendario",
                      "notif": "Notificacoes", "seta": "Apps em segundo plano", "musica_toggle": "Tocar / pausar", "musica_abrir": "Musica"}
             self.dica = nomes.get(novo[1], "") if novo else ""
             if novo and novo[1] == "app":
@@ -757,7 +817,9 @@ class Barra(QWidget):
                 abrir_ou_trazer(dado, self.abertas.get(dado.lower(), []))
                 QTimer.singleShot(400, self._tick)
             elif acao == "rede":
-                os.startfile("ms-settings:network")  # noqa: S606
+                self._abrir_popup("controles", _a)
+            elif acao in ("anel_cpu", "anel_ram", "anel_gpu", "anel_bat"):
+                self._abrir_popup("sistema", _a)
             elif acao == "notif":
                 _tecla(VK_LWIN, VK_N)
             elif acao == "relogio":
@@ -791,6 +853,15 @@ class Barra(QWidget):
                 if self._pop_bandeja is None:
                     self._pop_bandeja = pop.Bandeja(self._topo_global, self._acento, self._mascote, lambda: set(self.abertas))
                 self._pop_bandeja.mostrar(float(self.mapToGlobal(QPoint(int(area.center().x()), 0)).x()))
+            elif qual == "sistema":
+                if self._pop_sis is None:
+                    self._pop_sis = pop.PainelSistema(self._topo_global, self._acento)
+                self._pop_sis.mostrar(float(self.mapToGlobal(QPoint(int(area.center().x()), 0)).x()))
+            elif qual == "controles":
+                if self._pop_ctl is None:
+                    self._pop_ctl = pop.ControlesRapidos(self._topo_global, self._acento, None, self._musica,
+                                                         lambda n: self.ilha._musica_acao(n))
+                self._pop_ctl.mostrar(float(self.mapToGlobal(QPoint(int(area.center().x()), 0)).x()))
             else:
                 if self._pop_vol is None:
                     self._pop_vol = pop.MixerVolume(self._topo_global, self._acento)
