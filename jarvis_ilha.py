@@ -1695,6 +1695,12 @@ class Ilha(QWidget):
         self.sutil = bool(v)
         _salvar_config("ilha_sutil", bool(v))
 
+    def _set_tom(self, v):
+        try:
+            _jv().definir_tom(v)
+        except Exception:  # noqa: BLE001
+            _salvar_config("tom", v)
+
     def _set_sarcasmo(self, v):
         try:
             _jv().definir_sarcasmo(v)
@@ -4534,11 +4540,13 @@ class Ilha(QWidget):
         jv = _jv()
         cfg = _config()
         nivel = str(cfg.get("sarcasmo", "leve")).lower()
+        tom = "formal" if str(cfg.get("tom", "amigo")).lower() == "formal" else "amigo"
         ditado = cfg.get("ditado", True) is not False
         atualizar = cfg.get("atualizar_sozinho", True) is not False
         barra = cfg.get("barra_tarefas", True) is not False
         esc_win = bool(cfg.get("barra_esconder_windows", False))
         linhas = [
+            ("Jeito de falar", [("Amigo", "amigo"), ("Formal", "formal")], self._set_tom, lambda v: tom == v),
             ("Sarcasmo", [("Nenhum", "nenhum"), ("Leve", "leve"), ("Médio", "medio")], self._set_sarcasmo, lambda v: nivel == v),
             ("Ditado", [("Ligado", True), ("Desligado", False)], self._set_ditado, lambda v: ditado == v),
             ("Atualizar sozinho", [("Ligado", True), ("Desligado", False)], self._set_atualizar, lambda v: atualizar == v),

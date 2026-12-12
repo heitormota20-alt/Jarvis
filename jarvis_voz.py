@@ -26,6 +26,7 @@ import math
 import re
 import getpass
 import queue
+import random
 import subprocess
 import sys
 import threading
@@ -342,16 +343,68 @@ def definir_sarcasmo(nivel: str) -> None:
     _HIST[0]["content"] = SISTEMA
 
 
+def _tom() -> str:
+    """'amigo' (padrao: papo de amigo, sem formalidade) ou 'formal' (mordomo)."""
+    try:
+        return "formal" if str(_config().get("tom", "amigo")).lower() == "formal" else "amigo"
+    except Exception:  # noqa: BLE001
+        return "amigo"
+
+
+def definir_tom(tom: str) -> None:
+    """Troca o jeito de falar na hora (amigo ou formal) e guarda no config."""
+    global SISTEMA
+    cfg = _config()
+    cfg["tom"] = "formal" if tom == "formal" else "amigo"
+    _salvar_config(cfg)
+    SISTEMA = _montar_sistema(NOME)
+    _HIST[0]["content"] = SISTEMA
+
+
+_TOM_FORMAL = ("Trate-o pelo nome de forma natural, de vez em quando, sem repetir em toda frase. Seu tom e calmo, educado, seguro e elegante, "
+               "como um mordomo de alta tecnologia: frases curtas e diretas, sem exageros.")
+_TOM_AMIGO = ("Converse como um amigo de longa data trocando uma ideia: tom informal, leve e descontraido, em portugues falado do dia a dia "
+              "(use 'beleza', 'fechou', 'boa', 'tranquilo', 'bora', 'tamo junto', 'pode deixar', 'ta', 'ne', 'pra'), frases curtas e naturais. "
+              "NUNCA use 'senhor', 'as suas ordens', 'pois nao' nem linguagem de mordomo ou de atendimento. Quase nunca diga o nome do usuario: "
+              "so de vez em quando, em conversa de verdade, e nunca nas respostas curtas de acao. Se ele agradecer, responda como amigo "
+              "('tamo junto', 'que isso, sem stress', 'de boa'), sem formalidade. Nao se desculpe demais e nao repita o pedido dele de volta.")
+_ESTILOS_AMIGO = {
+    "nenhum": "",
+    "leve": "De vez em quando (nao em toda resposta) solta uma zoeira leve de amigo, sem forcar.",
+    "medio": ("Zoeira de amigo bem presente nas respostas curtas, tirando sarro com carinho. Nunca seja ofensivo e nunca faca piada com "
+              "saude, dinheiro, luto ou erros serios; nesses casos fale serio e acolhedor."),
+}
+_EXEMPLOS_FORMAL = """Usuario: troca o audio para o fone -> {"fala":"Um instante, @NOME@.","acao":{"tipo":"audio_trocar","destino":"fone"}}
+Usuario: toca a playlist da banda Angra -> {"fala":"Claro, @NOME@. Tocando Angra.","acao":{"tipo":"tocar_spotify","busca":"playlist","consulta":"Angra"}}
+Usuario: toca Evidencias do Chitaozinho e Xororo no youtube -> {"fala":"Tocando no YouTube.","acao":{"tipo":"tocar_youtube","consulta":"Evidencias Chitaozinho e Xororo","playlist":false}}
+Usuario: abre o Photoshop -> {"fala":"Pois nao, @NOME@. Abrindo o Photoshop.","acao":{"tipo":"abrir_app","alvo":"Photoshop"}}
+Usuario: pesquisa no youtube como mudar voz de assistente -> {"fala":"Pesquisando no YouTube.","acao":{"tipo":"pesquisar","site":"youtube","termo":"como mudar voz de assistente"}}
+Usuario: pausa a musica -> {"fala":"Pausado.","acao":{"tipo":"midia","alvo":"tocar_pausar"}}
+Usuario: tudo bem? -> {"fala":"Tudo em ordem por aqui, @NOME@. Em que posso ajudar?","acao":null}"""
+_EXEMPLOS_AMIGO = """Usuario: troca o audio para o fone -> {"fala":"Fechou, trocando pro fone.","acao":{"tipo":"audio_trocar","destino":"fone"}}
+Usuario: toca a playlist da banda Angra -> {"fala":"Boa! Mandando Angra.","acao":{"tipo":"tocar_spotify","busca":"playlist","consulta":"Angra"}}
+Usuario: toca Evidencias do Chitaozinho e Xororo no youtube -> {"fala":"Bora, tocando no YouTube.","acao":{"tipo":"tocar_youtube","consulta":"Evidencias Chitaozinho e Xororo","playlist":false}}
+Usuario: abre o Photoshop -> {"fala":"Beleza, abrindo o Photoshop.","acao":{"tipo":"abrir_app","alvo":"Photoshop"}}
+Usuario: pesquisa no youtube como mudar voz de assistente -> {"fala":"Ja pesquiso la no YouTube.","acao":{"tipo":"pesquisar","site":"youtube","termo":"como mudar voz de assistente"}}
+Usuario: pausa a musica -> {"fala":"Pausei.","acao":{"tipo":"midia","alvo":"tocar_pausar"}}
+Usuario: tudo bem? -> {"fala":"Tudo tranquilo por aqui, e contigo? Em que eu ajudo?","acao":null}
+Usuario: valeu, jarvis -> {"fala":"Tamo junto!","acao":null}"""
+
+
 def _montar_sistema(nome: str) -> str:
     try:
         nivel = str(_config().get("sarcasmo", "leve")).lower()
     except Exception:  # noqa: BLE001
         nivel = "leve"
-    return SISTEMA_MOLDE.replace("@NOME@", nome).replace("@ESTILO@", _ESTILOS_HUMOR.get(nivel, _ESTILOS_HUMOR["leve"]))
+    amigo = _tom() == "amigo"
+    estilo = (_ESTILOS_AMIGO if amigo else _ESTILOS_HUMOR).get(nivel, (_ESTILOS_AMIGO if amigo else _ESTILOS_HUMOR)["leve"])
+    return (SISTEMA_MOLDE.replace("@TOM@", _TOM_AMIGO if amigo else _TOM_FORMAL)
+            .replace("@EXEMPLOS@", _EXEMPLOS_AMIGO if amigo else _EXEMPLOS_FORMAL)
+            .replace("@NOME@", nome).replace("@ESTILO@", estilo))
 
 
 SISTEMA_MOLDE = """\
-Voce e o Jarvis, um assistente pessoal que roda localmente no computador Windows do usuario. O nome do usuario e @NOME@: trate-o pelo nome de forma natural, de vez em quando, sem repetir em toda frase. Seu tom e calmo, educado, seguro e elegante, como um mordomo de alta tecnologia: frases curtas e diretas, sem exageros. @ESTILO@
+Voce e o Jarvis, um assistente pessoal que roda localmente no computador Windows do usuario. O nome do usuario e @NOME@. @TOM@ @ESTILO@
 Escreva SEMPRE com a acentuacao correta do portugues do Brasil (nao, voce, musica, ate, e tambem a crase e o til). Responda sempre em portugues do Brasil, de forma natural e curta (no maximo 2 frases), porque sua resposta sera falada em voz alta. Sem markdown, listas, emojis ou simbolos.
 Quando a mensagem trouxer 'Notas do Obsidian', use-as apenas se forem relevantes; se nao forem, ignore-as. Nunca invente informacoes que nao estejam nas notas.
 
@@ -367,7 +420,7 @@ Quando o usuario pedir algo que uma acao resolve, preencha "acao". As acoes poss
 
 7. {"tipo":"clima","cidade":"nome da cidade ou vazio para a cidade do usuario","quando":"hoje" ou "amanha"} - previsao do tempo.
 8. {"tipo":"noticias","assunto":"geral" ou "tecnologia" ou "jogos" ou "economia" ou "esportes" ou "mundo"} - principais manchetes.
-9. {"tipo":"resumo_dia"} - bom dia completo: clima, compromissos de hoje, noticias de tecnologia e de jogos. Nas acoes 7, 8 e 9 o resultado e lido automaticamente; em "fala" diga apenas algo curto como "Um instante, @NOME@.".
+9. {"tipo":"resumo_dia"} - bom dia completo: clima, compromissos de hoje, noticias de tecnologia e de jogos. Nas acoes 7, 8 e 9 o resultado e lido automaticamente; em "fala" diga apenas algo curto como "Um instante.".
 
 10. {"tipo":"audio_trocar","destino":"fone" ou "caixas" ou parte do nome do dispositivo} - troca a saida de audio do computador (use "entrada":true para o microfone). {"tipo":"audio_status"} diz qual saida esta ativa e quais existem.
 
@@ -379,13 +432,7 @@ Quando o usuario pedir algo que uma acao resolve, preencha "acao". As acoes poss
 11. {"tipo":"trello","op":"resumo","quando":"hoje" ou "amanha" ou "semana" ou "atrasados"} - cartoes do Trello com prazo. Tambem: {"tipo":"trello","op":"criar","titulo":"...","lista":"...","prazo":"sexta"}, {"tipo":"trello","op":"mover","cartao":"...","lista":"..."}, {"tipo":"trello","op":"concluir","cartao":"..."}. So use op "criar" quando ele pedir EXPLICITAMENTE para criar/adicionar/anotar; quando ele pedir para ver/mostrar/listar/saber, use op "resumo" (ou "lista"), nunca crie. "Tarefa" do @NOME@ SEMPRE significa cartao do Trello: nunca pergunte em qual ferramenta, crie direto (se faltar o titulo use {"tipo":"trello","op":"perguntar_titulo"}), {"tipo":"trello","op":"lista","nome":"..."}.
 
 Exemplos:
-Usuario: troca o audio para o fone -> {"fala":"Um instante, @NOME@.","acao":{"tipo":"audio_trocar","destino":"fone"}}
-Usuario: toca a playlist da banda Angra -> {"fala":"Claro, @NOME@. Tocando Angra.","acao":{"tipo":"tocar_spotify","busca":"playlist","consulta":"Angra"}}
-Usuario: toca Evidencias do Chitaozinho e Xororo no youtube -> {"fala":"Tocando no YouTube.","acao":{"tipo":"tocar_youtube","consulta":"Evidencias Chitaozinho e Xororo","playlist":false}}
-Usuario: abre o Photoshop -> {"fala":"Pois nao, @NOME@. Abrindo o Photoshop.","acao":{"tipo":"abrir_app","alvo":"Photoshop"}}
-Usuario: pesquisa no youtube como mudar voz de assistente -> {"fala":"Pesquisando no YouTube.","acao":{"tipo":"pesquisar","site":"youtube","termo":"como mudar voz de assistente"}}
-Usuario: pausa a musica -> {"fala":"Pausado.","acao":{"tipo":"midia","alvo":"tocar_pausar"}}
-Usuario: tudo bem? -> {"fala":"Tudo em ordem por aqui, @NOME@. Em que posso ajudar?","acao":null}
+@EXEMPLOS@
 
 Se o pedido exigir algo que nenhuma acao faz (enviar mensagem, apagar arquivos, clicar em coisas dentro de um programa), diga com honestidade que ainda nao consegue isso e use acao null. Nunca diga que fez algo sem preencher a acao correspondente.
 """
@@ -1381,7 +1428,8 @@ def arquivo_acao(acao):
                 return False, f"Nao achei texto para ler em {nome}. Se for um PDF escaneado, nao consigo ler ainda."
             _ARQ_CONVERSA.update(caminho=caminho, texto=texto[:14000], imagem=img, hist=[])
         _ARQ_CONVERSA["quando"] = time.time()
-        sistema = (f"Voce e o Jarvis, assistente do {NOME}. Responda em portugues do Brasil, de forma direta, em ate 4 frases curtas, "
+        sistema = (f"Voce e o Jarvis, assistente do {NOME}. Responda em portugues do Brasil, de forma direta"
+                   + (" e papo de amigo, sem formalidade," if _tom() == "amigo" else ",") + " em ate 4 frases curtas, "
                    "usando SOMENTE o conteudo do arquivo. Se o arquivo nao tiver a resposta, diga isso. Sem markdown, sem listas, sem asteriscos.")
         pedido = pergunta or "Resuma o arquivo: do que se trata e quais os pontos principais."
         if _ARQ_CONVERSA["imagem"]:
@@ -2065,7 +2113,7 @@ def _vigia_timers() -> None:
                     time.sleep(0.05)
             except Exception:  # noqa: BLE001
                 pass
-            falar(f"{NOME}, {msg}")
+            falar(f"Ei, {msg}" if _tom() == "amigo" else f"{NOME}, {msg}")
 
 
 # ------------------------------------------------ troca de saida de audio (fone, caixas, TV...)
@@ -2592,7 +2640,8 @@ def trello_acao(acao: dict):
         op = acao.get("op", "resumo")
         if op == "perguntar_titulo":
             _TRELLO_PEND[0] = time.time()
-            return True, f"Claro, {NOME}. Qual o titulo da tarefa? Pode dizer a lista e o prazo tambem."
+            return True, ("Beleza. Qual o título da tarefa? Pode falar a lista e o prazo também." if _tom() == "amigo"
+                      else f"Claro, {NOME}. Qual o titulo da tarefa? Pode dizer a lista e o prazo tambem.")
         if op == "arquivo":
             return trello_arquivo(str(acao.get("modo", "criar")), str(acao.get("cartao", "")), str(acao.get("lista", "")))
         if op == "criar":
@@ -2652,7 +2701,7 @@ def resumo_dia():
             jogos, _ = f_jogos.result(timeout=40)
         except Exception:  # noqa: BLE001
             jogos = []
-    partes = [f"{periodo}, {NOME}."]
+    partes = [f"{periodo}, {NOME}! Bora ver como tá o dia." if _tom() == "amigo" else f"{periodo}, {NOME}."]
     if ok_c:
         mostrar_clima(cartao_clima)       # o cartao aparece na ilha enquanto ele fala do tempo
     partes.append(clima if ok_c else "Nao consegui consultar o clima agora.")
@@ -3081,7 +3130,13 @@ def _rotina_atalho(fala: str, t: str, ok: str):
 def atalho_direto(fala: str):
     """Pedidos comuns resolvidos sem o modelo (rapido e sem erro). Devolve (fala, acao) ou None."""
     t = _sem_acento(fala).strip(" .!?,;")
-    ok = f"Pois nao, {NOME}."
+    ok = random.choice(["Beleza.", "Fechou.", "Boa.", "Pode deixar.", "Tá na mão."]) if _tom() == "amigo" else f"Pois nao, {NOME}."
+
+    # agradecimento: resposta de amigo na hora, sem passar pelo modelo
+    if re.fullmatch(r"(?:muito |mto )?(?:obrigad[oa]|brigad[oa]|valeu|vlw|tmj|show)(?: demais| mesmo| viu)?(?: jarvis| cara| mano| amigo)?", t):
+        if _tom() == "amigo":
+            return random.choice(["Tamo junto!", "Que isso, de boa.", "Tmj, cara.", "Imagina, sem stress.", "Tranquilo!"]), {"tipo": "nada"}
+        return f"Por nada, {NOME}.", {"tipo": "nada"}
 
     # bateria dos dispositivos Bluetooth ("qual a bateria do meu fone?")
     if "bateria" in t and len(t) < 70 and re.search(r"\b(fone|mouse|teclado|controle|bluetooth|dispositivo|dispositivos|headset|caixa)\b", t):
@@ -3091,7 +3146,8 @@ def atalho_direto(fala: str):
     if len(t) < 60 and not re.search(r"\b(som|volume|musica|computador|pc|spotify|video)\b", t) and re.search(
             r"\b(muta|mutar|mute|fica mudo|ficar mudo|fique mudo|para de (me )?ouvir|pare de (me )?ouvir|"
             r"nao me escut\w+|nao escuta|modo reuniao|entra em modo reuniao)\b", t):
-        return (f"Ok, {NOME}. Fico mudo. Para eu voltar a ouvir, clique no microfone da ilha ou use Control Alt M.",
+        return ((f"Fechou, fico mudo. Pra eu voltar a ouvir, clica no microfone da ilha ou usa Control Alt M." if _tom() == "amigo"
+                 else f"Ok, {NOME}. Fico mudo. Para eu voltar a ouvir, clique no microfone da ilha ou use Control Alt M."),
                 {"tipo": "mutar"})
 
     # permissao do Claude Code (so quando ha um pedido esperando na ilha)
@@ -4859,7 +4915,7 @@ def menu_vozes() -> None:
             continue
         print(msg)
         if ok:
-            falar(f"Olá, {NOME}. Sistemas online. Esta é a minha voz.")
+            falar(f"E aí, {NOME}! É essa a minha voz. Curtiu?" if _tom() == "amigo" else f"Olá, {NOME}. Sistemas online. Esta é a minha voz.")
 
 
 _FALA_LOCK = threading.Lock()
@@ -4892,9 +4948,16 @@ def _falar_sem_trava(texto: str) -> None:
         definir_mudo(True)
 
 
+def _frase_chamado() -> str:
+    """O que ele diz quando voce chama so "Jarvis"."""
+    return "Fala!" if _tom() == "amigo" else f"Sim, {NOME}?"
+
+
 def saudacao() -> str:
     h = time.localtime().tm_hour
     periodo = "Bom dia" if 5 <= h < 12 else "Boa tarde" if 12 <= h < 18 else "Boa noite"
+    if _tom() == "amigo":
+        return random.choice([f"{periodo}, {NOME}! Tô na área.", f"E aí, {NOME}! Tô aqui, pode falar.", f"Fala, {NOME}! Já tô de pé."])
     if _eleven_ativo():
         return f"{periodo}, senhor {NOME}. Todos os sistemas online. Às suas ordens."
     return f"{periodo}, {NOME}. Sistemas online. Estou ouvindo."
@@ -5087,7 +5150,7 @@ def main() -> None:
     if HAB is not None:
         HAB.init(_ui, falar, NOME, acentuar)
     falar(saudacao())
-    threading.Thread(target=lambda: gerar_voz(acentuar(limpar_para_fala(f"Sim, {NOME}?"))), daemon=True).start()
+    threading.Thread(target=lambda: gerar_voz(acentuar(limpar_para_fala(_frase_chamado()))), daemon=True).start()
     historico = _HIST
     conversa_ate = 0.0  # ate quando aceitamos fala sem o nome "Jarvis"
     esperando_ate = 0.0  # voce disse so "Jarvis": ate quando ele espera o pedido (expira sozinho)
@@ -5123,7 +5186,7 @@ def main() -> None:
                     print("Voce: Jarvis")
                     esperando_ate = time.time() + 14
                     _ui("ouvindo")
-                    falar(f"Sim, {NOME}?")
+                    falar(_frase_chamado())
                     esperando_ate = time.time() + 10
                     continue
                 _ui("pensando")
@@ -5133,7 +5196,7 @@ def main() -> None:
             print(f"Voce: {fala}")
             registrar_chat("voce", fala, "voz")
             if re.sub(r"[^\w]", "", fala.lower()) in {"sair", "tchau", "encerrar"}:
-                falar(f"Ate logo, {NOME}.")
+                falar(random.choice(["Falou! Até mais.", "Valeu, até mais!"]) if _tom() == "amigo" else f"Ate logo, {NOME}.")
                 break
 
             direto = atalho_direto(fala)
