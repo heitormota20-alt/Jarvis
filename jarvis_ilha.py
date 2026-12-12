@@ -5383,12 +5383,43 @@ def _lancador() -> str:
 
 
 def _relancar() -> None:
-    """Abre uma copia nova pelo atalho e fecha esta."""
+    """Abre uma copia nova pelo atalho e fecha esta.
+
+    O Windows pode matar os processos filhos junto com o pai (objeto de trabalho); por isso a copia nova nasce FORA daqui:
+    1) pelo Agendador de Tarefas (o proprio Windows inicia, sem depender deste processo); 2) por um 'cmd start' que
+    escapa do objeto de trabalho; 3) o jeito antigo. O resultado de cada tentativa vai para jarvis_reinicio.txt."""
     vbs = _lancador()
     if not vbs:
         return
     import subprocess
-    subprocess.Popen(["wscript.exe", vbs], creationflags=0x00000008 | 0x00000200, close_fds=True)
+    sem_janela = 0x08000000
+    diario = os.path.join(PASTA, "jarvis_reinicio.txt")
+
+    def anotar(t):
+        try:
+            with open(diario, "a", encoding="utf-8") as f:
+                f.write(time.strftime("%d/%m/%Y %H:%M:%S ") + t + "\n")
+        except Exception:  # noqa: BLE001
+            pass
+    iniciou = False
+    try:
+        nome = "JarvisReiniciar"
+        r1 = subprocess.run(["schtasks", "/Create", "/TN", nome, "/SC", "ONCE", "/ST", "00:00", "/F", "/RL", "LIMITED",
+                             "/TR", 'wscript.exe "' + vbs + '"'], capture_output=True, text=True, timeout=15, creationflags=sem_janela)
+        r2 = subprocess.run(["schtasks", "/Run", "/TN", nome], capture_output=True, text=True, timeout=15, creationflags=sem_janela)
+        anotar(f"agendador: criar={r1.returncode} executar={r2.returncode}")
+        iniciou = r1.returncode == 0 and r2.returncode == 0
+    except Exception as e:  # noqa: BLE001
+        anotar("agendador falhou: " + str(e)[:80])
+    if not iniciou:
+        for flags, rot in ((0x01000000 | 0x00000008 | 0x00000200, "breakaway"), (0x00000008 | 0x00000200, "simples")):
+            try:
+                subprocess.Popen(["cmd.exe", "/c", "start", "", "/b", "wscript.exe", vbs], creationflags=flags, close_fds=True)
+                anotar("cmd start (" + rot + ")")
+                break
+            except Exception as e:  # noqa: BLE001
+                anotar(rot + " falhou: " + str(e)[:80])
+    time.sleep(0.6)            # da tempo do Windows registrar a abertura antes de fechar esta copia
     _sair_limpo()
 
 
