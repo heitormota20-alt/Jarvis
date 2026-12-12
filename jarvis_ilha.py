@@ -1761,7 +1761,7 @@ class Ilha(QWidget):
             import jarvis_barra
             b = getattr(self, "barra", None)
             if v and b is None:
-                self.barra = jarvis_barra.iniciar(self, _config, _acento_base, desenhar_mascote)
+                self.barra = jarvis_barra.iniciar(self, _config, lambda: cor_estado("ocioso"), desenhar_mascote)
             elif v and b is not None:
                 b.show()
             elif b is not None:

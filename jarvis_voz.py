@@ -4662,13 +4662,14 @@ def reparar_atalhos() -> None:
 $ErrorActionPreference = "SilentlyContinue"
 $vbs = "@@VBS@@"; $pasta = Split-Path -Parent $vbs
 $ws = New-Object -ComObject WScript.Shell
-$feitos = @()
+$feitos = @(); $temInicio = $false
 foreach ($d in @([Environment]::GetFolderPath("Startup"), [Environment]::GetFolderPath("Desktop"), [Environment]::GetFolderPath("CommonDesktopDirectory"), [Environment]::GetFolderPath("CommonStartup"))) {
   if (-not $d -or -not (Test-Path $d)) { continue }
   foreach ($f in Get-ChildItem -Path $d -Filter *.lnk) {
     $l = $ws.CreateShortcut($f.FullName)
     $alvo = ($l.Arguments + " " + $l.TargetPath)
     if ($alvo -match 'Jarvis\.vbs') {
+      if ($d -like "*Startup*") { $temInicio = $true }
       $m = [regex]::Match($alvo, '[A-Za-z]:\\[^"]*?Jarvis\.vbs')
       if ($m.Success -and -not (Test-Path $m.Value)) {
         $l.TargetPath = "$env:WINDIR\System32\wscript.exe"; $l.Arguments = '"' + $vbs + '"'; $l.WorkingDirectory = $pasta
@@ -4681,6 +4682,7 @@ foreach ($k in @("HKCU:\Software\Microsoft\Windows\CurrentVersion\Run", "HKCU:\S
   $props = Get-ItemProperty $k
   foreach ($n in $props.PSObject.Properties) {
     if ($n.Value -is [string] -and $n.Value -match 'Jarvis\.vbs') {
+      if ($k -like "*Run") { $temInicio = $true }
       $m = [regex]::Match($n.Value, '[A-Za-z]:\\[^"]*?Jarvis\.vbs')
       if ($m.Success -and -not (Test-Path $m.Value)) { Set-ItemProperty $k $n.Name ('"' + $env:WINDIR + '\System32\wscript.exe" "' + $vbs + '"'); $feitos += "Run:" + $n.Name }
     }
@@ -4699,12 +4701,21 @@ foreach ($t in Get-ScheduledTask) {
     }
   }
 }
+if (-not $temInicio -and "@@INICIO@@" -eq "1") {
+  $ini = [Environment]::GetFolderPath("Startup")
+  if ($ini -and (Test-Path $ini)) {
+    $l = $ws.CreateShortcut((Join-Path $ini "Jarvis.lnk"))
+    $l.TargetPath = "$env:WINDIR\System32\wscript.exe"; $l.Arguments = '"' + $vbs + '"'; $l.WorkingDirectory = $pasta
+    $ico = Join-Path $pasta "jarvis.ico"; if (Test-Path $ico) { $l.IconLocation = $ico }
+    $l.Description = "Jarvis"; $l.Save(); $feitos += "Inicio com o Windows criado"
+  }
+}
 $feitos -join "; "
 """
     try:
         import subprocess
         r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand",
-                            base64.b64encode(ps.replace("@@VBS@@", vbs.replace('"', "")).encode("utf-16-le")).decode()],
+                            base64.b64encode(ps.replace("@@VBS@@", vbs.replace('"', "")).replace("@@INICIO@@", "0" if _config().get("iniciar_com_windows") is False else "1").encode("utf-16-le")).decode()],
                            capture_output=True, text=True, timeout=30, creationflags=0x08000000)
         if (r.stdout or "").strip():
             print("Atalhos antigos do Jarvis corrigidos:", r.stdout.strip()[:300])
