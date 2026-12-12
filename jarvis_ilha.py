@@ -1616,6 +1616,12 @@ class Ilha(QWidget):
             if sys.platform != "win32":
                 return False
             try:
+                import jarvis_midia
+                if jarvis_midia.atual() is not None:      # qualquer app tocando (YouTube, Spotify, VLC...)
+                    return jarvis_midia.tecla(nome)
+            except Exception:  # noqa: BLE001
+                pass
+            try:
                 import subprocess
                 out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq Spotify.exe", "/NH"], capture_output=True,
                                      text=True, creationflags=0x08000000, timeout=4).stdout
@@ -5237,6 +5243,30 @@ def _buscar_musica():
             "volume": (pb.get("device") or {}).get("volume_percent")}, capa_url
 
 
+def _midia_windows():
+    try:
+        import jarvis_midia
+        return jarvis_midia.atual()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _midia_ok() -> bool:
+    try:
+        import jarvis_midia
+        return jarvis_midia.funcionando()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _converter_midia(sm: dict) -> dict:
+    dur = sm.get("duracao") or 0
+    return {"id": f"{sm['app']}|{sm['titulo']}|{sm['artista']}", "titulo": sm["titulo"],
+            "artista": sm["artista"] or sm.get("fonte", ""), "fonte": sm.get("fonte", ""),
+            "progresso": (sm["pos_ms"] / dur) if dur else 0.0, "tocando": sm["tocando"],
+            "duracao": dur, "pos_ms": sm["pos_ms"], "quando": sm["quando"], "volume": None}
+
+
 def _parse_lrc(txt):
     linhas = []
     for ln in (txt or "").splitlines():
@@ -5376,7 +5406,15 @@ def _laco_dados(ponte: Ponte) -> None:
     usar_bt = _config().get("bluetooth", True)
     ultima_capa = ""
     ultima_letra = None
+    ultima_capa_smtc = None
     avisou_erro = False
+    try:
+        import jarvis_midia
+        jarvis_midia.iniciar()
+        import atexit
+        atexit.register(jarvis_midia.encerrar)
+    except Exception:  # noqa: BLE001
+        pass
     usar_notifs = _config().get("notificacoes", True)
     ultimo_id = jv.maior_id_notificacao() if usar_notifs else -1
     if ultimo_id < 0 and usar_notifs:
@@ -5385,16 +5423,36 @@ def _laco_dados(ponte: Ponte) -> None:
     while True:
         agora = time.time()
         if agora >= prox["musica"]:
-            prox["musica"] = agora + 8
+            # 1) o que o Windows diz que esta tocando (YouTube, Spotify, VLC...); 2) Spotify pela API (capa, letra, volume)
+            prox["musica"] = agora + 2
             try:
-                m, capa_url = _buscar_musica()
-                ponte.dados.emit({"musica": m})
-                if m and m.get("id") != ultima_letra:
-                    ultima_letra = m.get("id")
-                    threading.Thread(target=_tarefa_letra, args=(ponte, m), daemon=True).start()
-                if capa_url and capa_url != ultima_capa:
-                    ponte.dados.emit({"capa": jv._baixar(capa_url)})
-                    ultima_capa = capa_url
+                sm = _midia_windows()
+                so_api = (sm is None and not _midia_ok()) or (sm is not None and "spotify" in sm["app"].lower())
+                m, capa_url = None, ""
+                if so_api:
+                    if agora >= prox.get("spotify", 0):
+                        prox["spotify"] = agora + 8
+                        m, capa_url = _buscar_musica()
+                        if m is None and sm is not None:
+                            m = _converter_midia(sm)
+                            capa_url = ""
+                    else:
+                        m = False                       # ainda nao e hora de perguntar a API de novo
+                else:
+                    m = _converter_midia(sm) if sm is not None else None
+                if m is not False:
+                    ponte.dados.emit({"musica": m})
+                    if m and m.get("fonte"):
+                        if m.get("id") != ultima_capa_smtc:
+                            ultima_capa_smtc = m.get("id")
+                            ponte.dados.emit({"capa": sm.get("capa") or b""})
+                            ponte.dados.emit({"letra": {"id": m.get("id"), "linhas": []}})
+                    elif m and m.get("id") != ultima_letra:
+                        ultima_letra = m.get("id")
+                        threading.Thread(target=_tarefa_letra, args=(ponte, m), daemon=True).start()
+                    if capa_url and capa_url != ultima_capa:
+                        ponte.dados.emit({"capa": jv._baixar(capa_url)})
+                        ultima_capa = capa_url
             except Exception:  # noqa: BLE001
                 pass
         if agora >= prox["clima"]:
