@@ -968,24 +968,25 @@ def conectar_agenda() -> None:
         print(f"Salvei, mas o teste falhou: {eventos}")
 
 
-_cache_ics = {"t": 0.0, "dados": b""}
+_cache_ics: dict = {}
 
 
-def obter_eventos(dias: int = 7):
+def obter_eventos(dias: int = 7, url: str = ""):
     """(True, [eventos]) ou (False, mensagem). Evento: titulo, inicio(datetime local), fim, dia_inteiro, local."""
     import datetime as dt
 
-    url = _config().get("agenda_ics")
+    url = url or _config().get("agenda_ics")
     if not url:
         return False, "A agenda ainda nao esta conectada. Rode jarvis --conectar-agenda."
     try:
         import icalendar
         import recurring_ical_events
 
-        if time.time() - _cache_ics["t"] > 240 or not _cache_ics["dados"]:
-            _cache_ics["dados"] = _baixar(url, timeout=25)
-            _cache_ics["t"] = time.time()
-        cal = icalendar.Calendar.from_ical(_cache_ics["dados"])
+        c = _cache_ics.setdefault(url, {"t": 0.0, "dados": b""})
+        if time.time() - c["t"] > 240 or not c["dados"]:
+            c["dados"] = _baixar(url, timeout=25)
+            c["t"] = time.time()
+        cal = icalendar.Calendar.from_ical(c["dados"])
         tz = dt.datetime.now().astimezone().tzinfo
         agora = dt.datetime.now(tz)
         ini = agora.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -2686,7 +2687,7 @@ def resumo_dia():
         f_agenda = ex.submit(falar_agenda, "hoje") if tem_agenda else None
         f_tech = ex.submit(_buscar_manchetes, "tecnologia", 3)
         f_jogos = ex.submit(_buscar_manchetes, "jogos", 3)
-        f_todo = ex.submit(todoist_acao, {"op": "ver", "quando": "hoje"}) if str(_config().get("todoist_token", "")).strip() else None
+        f_todo = ex.submit(todoist_acao, {"op": "ver", "quando": "hoje"}) if _todoist_conectado() else None
         # ja cumprimenta enquanto as buscas rodam (nao fica mudo esperando a internet)
         falar(f"{periodo}, {NOME}! Bora ver como tá o dia." if _tom() == "amigo" else f"{periodo}, {NOME}.")
         try:
@@ -2760,15 +2761,23 @@ def _todoist_tarefas(filtro: str) -> list:
 
 
 def conectar_todoist() -> None:
-    """jarvis --conectar-todoist : cola o token pessoal (Todoist > Configuracoes > Integracoes > Desenvolvedor)."""
+    """jarvis --conectar-todoist : cola o token da API (ver, criar e concluir) OU o link iCal (so ver)."""
     print("\n== Conectar o Todoist ==")
-    print("No Todoist: Configuracoes > Integracoes > Desenvolvedor > copie o 'Token da API'.")
-    token = input("Token: ").strip()
-    if not token:
-        print("Faltou o token. Rode de novo.")
+    print("Cole UM destes (Todoist > Configuracoes > Integracoes):")
+    print("  - Desenvolvedor > 'Token da API'  (o Jarvis vê, cria e conclui tarefas)")
+    print("  - Calendario > link iCal           (o Jarvis so le o que tem data)")
+    valor = input("Token ou link: ").strip().strip("\"'")
+    if not valor:
+        print("Nada colado. Rode de novo.")
         return
     cfg = _config()
-    cfg["todoist_token"] = token
+    if valor.startswith("https://") and "ical" in valor:
+        cfg["todoist_ics"] = valor
+        _salvar_config(cfg)
+        ok, ev = obter_eventos(7, valor)
+        print(f"Salvei o link. Encontrei {len(ev)} tarefa(s) com data nos proximos 7 dias." if ok else f"Salvei, mas o teste falhou: {ev}")
+        return
+    cfg["todoist_token"] = valor
     _salvar_config(cfg)
     try:
         n = len(_todoist_tarefas("today | overdue"))
@@ -2781,7 +2790,30 @@ def conectar_todoist() -> None:
         print("Nao consegui falar com o Todoist:", str(e)[:100])
         return
     print(f"Conectado. Voce tem {n} tarefa(s) para hoje ou atrasada(s).")
-    print('Experimente: "Jarvis, o que tenho no Todoist hoje?" ou "Jarvis, adiciona no Todoist comprar leite amanha".')
+
+
+def _todoist_conectado() -> bool:
+    c = _config()
+    return bool(str(c.get("todoist_token", "")).strip() or str(c.get("todoist_ics", "")).strip())
+
+
+def _todoist_ver_ics(quando: str):
+    """So leitura, pelo link iCal: tarefas com data de hoje, amanha ou dos proximos dias."""
+    import datetime as dt
+    ok, ev = obter_eventos(8, str(_config().get("todoist_ics", "")))
+    if not ok:
+        return False, ev
+    hoje = dt.datetime.now().astimezone().date()
+    if quando == "amanha":
+        alvo = [e for e in ev if e["inicio"].date() == hoje + dt.timedelta(days=1)]
+        intro, vazio = "Amanhã você tem {n} tarefa{s} no Todoist:", "Nada marcado para amanhã no Todoist."
+    elif quando == "semana":
+        alvo = ev
+        intro, vazio = "Nos próximos dias você tem {n} tarefa{s} no Todoist:", "Nada marcado para os próximos dias no Todoist."
+    else:
+        alvo = [e for e in ev if e["inicio"].date() <= hoje]
+        intro, vazio = "Você tem {n} tarefa{s} para hoje no Todoist:", "Nenhuma tarefa para hoje no Todoist."
+    return True, _todoist_lista_falada([{"content": e["titulo"]} for e in alvo], vazio, intro)
 
 
 def _todoist_extrair(fala: str):
@@ -2811,8 +2843,14 @@ def _todoist_lista_falada(tarefas: list, vazio: str, intro: str) -> str:
 
 
 def todoist_acao(acao: dict):
-    if not str(_config().get("todoist_token", "")).strip():
+    if not _todoist_conectado():
         return False, "O Todoist ainda nao esta conectado. Rode jarvis --conectar-todoist."
+    if not str(_config().get("todoist_token", "")).strip():      # so o link iCal: le, mas nao escreve
+        if acao.get("op", "ver") in ("criar", "concluir"):
+            return False, "Pelo link do calendário eu só consigo ler. Para criar e concluir tarefas preciso do token da API do Todoist."
+        if str(acao.get("quando", "hoje")) == "atrasadas":
+            return False, "Pelo link do calendário não vejo as atrasadas, só de hoje em diante."
+        return _todoist_ver_ics(str(acao.get("quando", "hoje")))
     try:
         op = acao.get("op", "ver")
         if op == "criar":
