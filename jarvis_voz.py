@@ -429,6 +429,7 @@ Quando o usuario pedir algo que uma acao resolve, preencha "acao". As acoes poss
 15. {"tipo":"chat"} - abre a janelinha de chat com o historico das conversas ("abre o chat", "mostra nossas conversas").
 16. {"tipo":"habito","op":"agua_add"(ml)|"agua_status"|"foco_iniciar"(min)|"foco_parar"|"lembrete_criar"(fala)|"lembretes"|"tomei"} - agua (copos/litros), modo foco (25 min), lembretes em horario fixo (remedios) e confirmar remedio tomado.
 12. {"tipo":"trocar_voz","modo":"nome","nome":"dora ciborgue" ou "alex" ou "feminina" ou "padrao"...} - troca a VOZ do Jarvis pelo nome (Dora, Alex, Santa, Thalita, Antonio, Francisca; efeitos ciborgue, jarvis, natural). {"tipo":"trocar_voz","modo":"listar"} diz quais vozes existem.
+11b. {"tipo":"todoist","op":"ver","quando":"hoje" ou "amanha" ou "semana" ou "atrasadas"} / {"tipo":"todoist","op":"criar","titulo":"...","prazo":"amanha"} / {"tipo":"todoist","op":"concluir","nome":"..."} - SO quando ele disser a palavra Todoist.
 11. {"tipo":"trello","op":"resumo","quando":"hoje" ou "amanha" ou "semana" ou "atrasados"} - cartoes do Trello com prazo. Tambem: {"tipo":"trello","op":"criar","titulo":"...","lista":"...","prazo":"sexta"}, {"tipo":"trello","op":"mover","cartao":"...","lista":"..."}, {"tipo":"trello","op":"concluir","cartao":"..."}. So use op "criar" quando ele pedir EXPLICITAMENTE para criar/adicionar/anotar; quando ele pedir para ver/mostrar/listar/saber, use op "resumo" (ou "lista"), nunca crie. "Tarefa" do @NOME@ SEMPRE significa cartao do Trello: nunca pergunte em qual ferramenta, crie direto (se faltar o titulo use {"tipo":"trello","op":"perguntar_titulo"}), {"tipo":"trello","op":"lista","nome":"..."}.
 
 Exemplos:
@@ -783,8 +784,8 @@ def tocar_youtube(acao):
 
 # ------------------------------------------------------------ clima e noticias
 CIDADE_PADRAO = "São Bernardo do Campo"  # troque com "cidade" em jarvis_config.json
-ACOES_COM_RESPOSTA = {"clima", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
-SEM_ESPERA = {"resumo_dia", "habito", "rotina", "memoria", "chat", "claude_perm", "versao", "letra_notch", "trocar_voz", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler"}  # nao precisam do "Um instante"  # o resultado delas e falado em voz alta
+ACOES_COM_RESPOSTA = {"todoist", "clima", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
+SEM_ESPERA = {"todoist", "resumo_dia", "habito", "rotina", "memoria", "chat", "claude_perm", "versao", "letra_notch", "trocar_voz", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler"}  # nao precisam do "Um instante"  # o resultado delas e falado em voz alta
 
 CODIGOS_CLIMA = {
     0: "ceu limpo", 1: "ceu quase limpo", 2: "parcialmente nublado", 3: "nublado",
@@ -2685,6 +2686,7 @@ def resumo_dia():
         f_agenda = ex.submit(falar_agenda, "hoje") if tem_agenda else None
         f_tech = ex.submit(_buscar_manchetes, "tecnologia", 3)
         f_jogos = ex.submit(_buscar_manchetes, "jogos", 3)
+        f_todo = ex.submit(todoist_acao, {"op": "ver", "quando": "hoje"}) if str(_config().get("todoist_token", "")).strip() else None
         # ja cumprimenta enquanto as buscas rodam (nao fica mudo esperando a internet)
         falar(f"{periodo}, {NOME}! Bora ver como tá o dia." if _tom() == "amigo" else f"{periodo}, {NOME}.")
         try:
@@ -2711,6 +2713,13 @@ def resumo_dia():
         partes.append(agenda if ok_a else "Nao consegui ler a sua agenda agora.")
     else:
         partes.append("Sua agenda ainda nao esta conectada.")
+    if f_todo:
+        try:
+            ok_td, txt_td = f_todo.result(timeout=20)
+            if ok_td and txt_td:
+                partes.append(txt_td)
+        except Exception:  # noqa: BLE001
+            pass
     if tech:
         partes.append("No mundo da tecnologia: " + " ".join(t.rstrip(".") + "." for t, _ in tech))
     if jogos:
@@ -2718,6 +2727,133 @@ def resumo_dia():
     if not tech and not jogos:
         partes.append("Nao consegui buscar as noticias agora.")
     return True, " ".join(partes)
+
+
+# ------------------------------------------------ Todoist (token pessoal; API v1)
+_RE_TODOIST = re.compile(r"\b(todoist|tudoist|todois|todoiste|to do ist|to-do-ist|todo ist)\b")
+_RE_PRAZO = re.compile(r"\b(depois de amanha|amanha|hoje|segunda|terca|quarta|quinta|sexta|sabado|domingo)(?:[- ]feira)?"
+                       r"(?:\s+(?:de|da|a)\s+(?:manha|tarde|noite))?(?:\s+as\s+(\d{1,2})(?::(\d{2}))?\s*(?:h|horas?)?)?")
+
+
+def _todoist(metodo: str, caminho: str, corpo=None, **params):
+    token = str(_config().get("todoist_token", "")).strip()
+    url = "https://api.todoist.com/api/v1" + caminho
+    if params:
+        url += "?" + urllib.parse.urlencode({k: v for k, v in params.items() if v is not None})
+    dados = json.dumps(corpo).encode("utf-8") if corpo is not None else None
+    req = urllib.request.Request(url, data=dados, method=metodo, headers={
+        "Authorization": "Bearer " + token, "Content-Type": "application/json", "User-Agent": "Jarvis/24"})
+    with urllib.request.urlopen(req, timeout=14) as r:
+        txt = r.read().decode("utf-8")
+    return json.loads(txt) if txt.strip() else {}
+
+
+def _todoist_tarefas(filtro: str) -> list:
+    out, cursor = [], None
+    for _ in range(4):
+        d = _todoist("GET", "/tasks/filter", query=filtro, cursor=cursor, limit=100)
+        out += d.get("results", []) if isinstance(d, dict) else (d or [])
+        cursor = d.get("next_cursor") if isinstance(d, dict) else None
+        if not cursor:
+            break
+    return out
+
+
+def conectar_todoist() -> None:
+    """jarvis --conectar-todoist : cola o token pessoal (Todoist > Configuracoes > Integracoes > Desenvolvedor)."""
+    print("\n== Conectar o Todoist ==")
+    print("No Todoist: Configuracoes > Integracoes > Desenvolvedor > copie o 'Token da API'.")
+    token = input("Token: ").strip()
+    if not token:
+        print("Faltou o token. Rode de novo.")
+        return
+    cfg = _config()
+    cfg["todoist_token"] = token
+    _salvar_config(cfg)
+    try:
+        n = len(_todoist_tarefas("today | overdue"))
+    except urllib.error.HTTPError as e:
+        cfg.pop("todoist_token", None)
+        _salvar_config(cfg)
+        print(f"O Todoist recusou (erro {e.code}). Confira se copiou o token inteiro e tente de novo.")
+        return
+    except Exception as e:  # noqa: BLE001
+        print("Nao consegui falar com o Todoist:", str(e)[:100])
+        return
+    print(f"Conectado. Voce tem {n} tarefa(s) para hoje ou atrasada(s).")
+    print('Experimente: "Jarvis, o que tenho no Todoist hoje?" ou "Jarvis, adiciona no Todoist comprar leite amanha".')
+
+
+def _todoist_extrair(fala: str):
+    """Da frase falada tira (titulo, prazo). Ex.: 'adiciona no todoist comprar leite amanha as 15' -> ('comprar leite', 'amanha 15:00')."""
+    tn = _sem_acento(fala)
+    resto, prazo = fala, ""
+    m = _RE_PRAZO.search(tn)
+    if m and len(tn) == len(fala):
+        prazo = fala[m.start(1):m.end(1)] + ("-feira" if m.group(0)[len(m.group(1)):].startswith(("-feira", " feira")) else "")
+        if m.group(2):
+            prazo += f" {int(m.group(2)):02d}:{m.group(3) or '00'}"
+        resto = fala[:m.start()] + " " + fala[m.end():]
+    resto = re.sub(r"(?i)\b(?:n[oa]s?|d[oa]s?|pr[oa]|para|em|ao)?\s*(?:meu\s+|minha\s+)?(?:to-?\s?do-?\s?ist|todoist|tudoist|todois|todoiste|todo ist)\b", " ", resto)
+    resto = re.sub(r"(?i)^\s*(?:jarvis[, ]*)?(?:(?:pode|podia|quero|preciso|vou|gostaria de|queria)\s+(?:de\s+)?)?"
+                   r"(?:criar|cria|crie|adicionar|adiciona|adicione|anotar|anota|anote|colocar|coloca|poe|bota|botar|add)\s+"
+                   r"(?:(?:uma?|a|o)\s+)?(?:nova\s+)?(?:tarefa|task|lembrete)?\s*(?:chamad[ao]|com o nome(?: de)?|de nome|:|de|para|pra|que)?\s*", "", resto)
+    return re.sub(r"\s+", " ", resto).strip(" .,:;-"), prazo
+
+
+def _todoist_lista_falada(tarefas: list, vazio: str, intro: str) -> str:
+    if not tarefas:
+        return vazio
+    nomes = [str(t.get("content", "")).strip().rstrip(".") for t in tarefas[:6]]
+    resto = len(tarefas) - len(nomes)
+    corpo = ", ".join(nomes[:-1]) + " e " + nomes[-1] if len(nomes) > 1 else nomes[0]
+    return f"{intro.format(n=len(tarefas), s='' if len(tarefas) == 1 else 's')} {corpo}." + (f" E mais {resto}." if resto > 0 else "")
+
+
+def todoist_acao(acao: dict):
+    if not str(_config().get("todoist_token", "")).strip():
+        return False, "O Todoist ainda nao esta conectado. Rode jarvis --conectar-todoist."
+    try:
+        op = acao.get("op", "ver")
+        if op == "criar":
+            titulo, prazo = str(acao.get("titulo", "")).strip(), str(acao.get("prazo", "")).strip()
+            if not titulo:
+                return False, "Qual o titulo da tarefa?"
+            corpo = {"content": titulo}
+            if prazo:
+                corpo.update({"due_string": prazo, "due_lang": "pt"})
+            _todoist("POST", "/tasks", corpo)
+            return True, f"Anotado no Todoist: {titulo}" + (f", para {prazo}." if prazo else ".")
+        if op == "concluir":
+            nome = _sem_acento(str(acao.get("nome", ""))).strip()
+            if not nome:
+                return False, "Qual tarefa eu concluo?"
+            achadas = _todoist_tarefas(f"search: {nome}") or _todoist_tarefas("today | overdue")
+            cand = [t for t in achadas if nome in _sem_acento(str(t.get("content", "")))]
+            if not cand:
+                import difflib
+                cand = [t for t in achadas if difflib.SequenceMatcher(None, nome, _sem_acento(str(t.get("content", "")))).ratio() > 0.6]
+            if not cand:
+                return False, f"Nao achei uma tarefa parecida com {nome} no Todoist."
+            t = min(cand, key=lambda x: len(str(x.get("content", ""))))
+            _todoist("POST", f"/tasks/{t['id']}/close")
+            return True, f"Concluída: {str(t.get('content', '')).strip()}."
+        quando = str(acao.get("quando", "hoje"))
+        if quando == "atrasadas":
+            return True, _todoist_lista_falada(_todoist_tarefas("overdue"), "Nenhuma tarefa atrasada no Todoist.",
+                                               "Você tem {n} tarefa{s} atrasada{s} no Todoist:")
+        if quando == "amanha":
+            return True, _todoist_lista_falada(_todoist_tarefas("tomorrow"), "Nada marcado para amanhã no Todoist.",
+                                               "Amanhã você tem {n} tarefa{s} no Todoist:")
+        if quando == "semana":
+            return True, _todoist_lista_falada(_todoist_tarefas("7 days"), "Nada marcado para os próximos dias no Todoist.",
+                                               "Nos próximos dias você tem {n} tarefa{s} no Todoist:")
+        return True, _todoist_lista_falada(_todoist_tarefas("today | overdue"), "Nenhuma tarefa para hoje no Todoist.",
+                                           "Você tem {n} tarefa{s} para hoje no Todoist:")
+    except urllib.error.HTTPError as e:
+        return False, f"O Todoist recusou o pedido (erro {e.code})."
+    except Exception as e:  # noqa: BLE001
+        return False, f"Nao consegui falar com o Todoist: {str(e)[:80]}"
 
 
 _PALAVRA_OK = {"timer": "Timer ligado", "timer_cancelar": "Cancelado", "nota": "Anotado", "trocar_voz": "Voz trocada",
@@ -2738,7 +2874,7 @@ def aplicar_resultado(acao, ok, detalhe, texto_fala):
     if palavra:
         ganhar_xp({"rotina": 10, "memoria": 0}.get(tipo, 3), tipo)
         _ui("ok", palavra)
-        if tipo in ("timer", "nota") or (tipo == "trello" and acao.get("op") in ("criar", "concluir")):
+        if tipo in ("timer", "nota") or (tipo in ("trello", "todoist") and acao.get("op") in ("criar", "concluir")):
             _ui("humor", "comemorando")
     if isinstance(acao, dict) and acao.get("tipo") in ACOES_COM_RESPOSTA and detalhe:
         return detalhe
@@ -3177,6 +3313,19 @@ def atalho_direto(fala: str):
             and (re.search(r"\b(sua|teu|voce|vc|jarvis|ele|esta|estamos|instalada|atual)\b", t)
                  or re.fullmatch(r"(qual|que|me diz|diz|fala|mostra)( a| e a)? versao( dele)?", t.strip(" .?!")))):
         return f"{ok}", {"tipo": "versao"}
+
+    # Todoist: so quando ele diz "todoist" (tarefa sem essa palavra continua sendo cartao do Trello)
+    if _RE_TODOIST.search(t):
+        if re.search(r"\b(conclu\w*|termin\w*|finaliz\w*|risca\w*|ja fiz|marca\w* como (?:feit|conclu)\w*)\b", t):
+            nome_t = re.sub(r"(?i)^\s*(?:jarvis[, ]*)?(?:conclu\w+|termin\w+|finaliz\w+|risca\w*|marca\w* como (?:feit|conclu)\w+|ja fiz)\s+(?:a\s+|o\s+)?(?:tarefa\s+)?", "", fala)
+            nome_t = re.sub(r"(?i)\b(?:n[oa]s?|d[oa]s?|pr[oa]|do)?\s*(?:meu\s+|minha\s+)?(?:to-?\s?do-?\s?ist|todoist|tudoist|todois|todoiste|todo ist)\b.*$", "", nome_t)
+            return f"{ok}", {"tipo": "todoist", "op": "concluir", "nome": nome_t.strip(" .,:;-")}
+        if _RE_CRIAR.search(t) or re.search(r"\b(quero|preciso|vou|queria)\s+(?:de\s+)?(?:criar|adicionar|anotar)\b", t):
+            titulo_t, prazo_t = _todoist_extrair(fala)
+            return f"{ok}", {"tipo": "todoist", "op": "criar", "titulo": titulo_t, "prazo": prazo_t}
+        quando_t = "atrasadas" if re.search(r"\b(atrasad\w*|vencid\w*)\b", t) else "amanha" if "amanha" in t else \
+            "semana" if re.search(r"\b(semana|proximos dias)\b", t) else "hoje"
+        return f"{ok}", {"tipo": "todoist", "op": "ver", "quando": quando_t}
 
     # arquivo + Trello: "anexa esse pdf na tarefa X", "cria um cartao com esse briefing"
     _tre = r"\b(trello|trelo|trelho|tarefa|cartao|card)\b"
@@ -3676,6 +3825,8 @@ def executar_acao(acao):
             return trocar_voz(acao)
         if tipo == "trello":
             return trello_acao(acao)
+        if tipo == "todoist":
+            return todoist_acao(acao)
         if tipo == "claude_perm":
             if CCL is not None and CCL.responder(str(acao.get("decisao", "deny"))):
                 return True, "Permitido." if acao.get("decisao") == "allow" else "Negado."
@@ -5143,6 +5294,9 @@ def main() -> None:
         return
     if "--conectar-trello" in sys.argv:
         conectar_trello()
+        return
+    if "--conectar-todoist" in sys.argv:
+        conectar_todoist()
         return
     if "--ligar-claude-code" in sys.argv:
         conectar_claude_code()
