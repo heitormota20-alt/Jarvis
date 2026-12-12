@@ -377,28 +377,32 @@ def desenhar_robo(p: QPainter, cx: float, cy: float, tam: float, estado: str, t:
     if humor == "tonto":
         p.rotate(math.sin(t * 9) * 5)
     p.scale(1 + sq * 0.9, 1 - sq)
-    w, h = tam * 0.92, tam * 0.78
+    w, h = tam * 0.78, tam * 0.55
     pulso = 0.55 + 0.45 * math.sin(t * (7 if estado != "ocioso" else 2.5))
-    p.setPen(QPen(QColor(150, 158, 180), tam * 0.05, Qt.SolidLine, Qt.RoundCap))
-    p.drawLine(QPointF(0, -h / 2), QPointF(0, -h / 2 - tam * 0.14))
+    topo_h = -h / 2
+    ant_y = topo_h - h * 0.265                       # centro da bolinha da antena
+    # antena: haste + bolinha (com brilho que pulsa)
     p.setPen(Qt.NoPen)
-    p.setBrush(com_alfa(cor, 0.35 * pulso))
-    p.drawEllipse(QPointF(0, -h / 2 - tam * 0.17), tam * 0.12, tam * 0.12)
     p.setBrush(cor)
-    p.drawEllipse(QPointF(0, -h / 2 - tam * 0.17), tam * 0.06, tam * 0.06)
-    p.setBrush(QColor(70, 78, 100))
-    p.drawRoundedRect(QRectF(-w / 2 - tam * 0.05, -tam * 0.1, tam * 0.1, tam * 0.2), tam * 0.04, tam * 0.04)
-    p.drawRoundedRect(QRectF(w / 2 - tam * 0.05, -tam * 0.1, tam * 0.1, tam * 0.2), tam * 0.04, tam * 0.04)
-    g = QLinearGradient(0, -h / 2, 0, h / 2)
-    g.setColorAt(0, QColor(96, 106, 132))
-    g.setColorAt(1, QColor(46, 52, 70))
-    p.setBrush(QBrush(g))
-    p.setPen(QPen(com_alfa(cor, 0.55), tam * 0.025))
-    p.drawRoundedRect(QRectF(-w / 2, -h / 2, w, h), tam * 0.24, tam * 0.24)
-    p.setPen(Qt.NoPen)
+    p.drawRect(QRectF(-w * 0.045, ant_y, w * 0.09, h * 0.30))
+    p.setBrush(com_alfa(cor, 0.30 * pulso))
+    p.drawEllipse(QPointF(0, ant_y), w * 0.19, w * 0.19)
+    p.setBrush(cor)
+    p.drawEllipse(QPointF(0, ant_y), w * 0.124, w * 0.124)
+    # orelhas (fone), um tom abaixo da cabeca
+    p.setBrush(cor.darker(118))
+    for lado in (-1, 1):
+        ex0 = lado * (w / 2 + w * 0.133) - w * 0.093
+        p.drawRoundedRect(QRectF(ex0, -h * 0.235 + h * 0.02, w * 0.186, h * 0.47), w * 0.09, w * 0.09)
+    # cabeca chapada na cor do robo (como o icone do app) com a viseira escura
+    p.setBrush(cor)
+    p.drawRoundedRect(QRectF(-w / 2, topo_h, w, h), h * 0.30, h * 0.30)
+    vis = QRectF(-w * 0.443, topo_h + h * 0.217, w * 0.886, h * 0.609)
     p.setBrush(QColor(10, 12, 18))
-    p.drawRoundedRect(QRectF(-w * 0.40, -h * 0.30, w * 0.80, h * 0.62), tam * 0.16, tam * 0.16)
-    ex, ey, ow, oh = w * 0.19, -h * 0.06, w * 0.17, h * 0.26
+    p.drawRoundedRect(vis, h * 0.22, h * 0.22)
+    p.setBrush(cor)                                   # o "degrau" no topo da viseira
+    p.drawRoundedRect(QRectF(-w * 0.155, vis.top() - 1, w * 0.31, h * 0.07 + 1), h * 0.04, h * 0.04)
+    ex, ey, ow, oh = w * 0.21, h * 0.054, w * 0.20, h * 0.29
     desloc = olhar[0] * w * 0.10
     ey += olhar[1] * h * 0.08
     if estado == "pensando":
@@ -449,12 +453,12 @@ def desenhar_robo(p: QPainter, cx: float, cy: float, tam: float, estado: str, t:
             continue
         if humor == "surpreso":
             r = r.adjusted(-ow * 0.12, -oh * 0.18, ow * 0.12, oh * 0.18)
-        p.setBrush(com_alfa(cor, 0.28))
-        p.drawRoundedRect(r.adjusted(-tam * 0.04, -tam * 0.04, tam * 0.04, tam * 0.04), ow * 0.6, ow * 0.6)
-        p.setBrush(cor.lighter(125))
-        p.drawRoundedRect(r, ow * 0.45, ow * 0.45)
+        p.setBrush(com_alfa(cor, 0.22))
+        p.drawRoundedRect(r.adjusted(-tam * 0.035, -tam * 0.035, tam * 0.035, tam * 0.035), ow * 0.62, ow * 0.62)
+        p.setBrush(cor.lighter(110))
+        p.drawRoundedRect(r, ow * 0.5, ow * 0.5)
     p.setBrush(cor)
-    by = h * 0.20
+    by = h * 0.27
     if humor == "feliz":
         p.setBrush(Qt.NoBrush)
         p.setPen(QPen(cor, tam * 0.045, Qt.SolidLine, Qt.RoundCap))
@@ -506,7 +510,7 @@ def desenhar_robo(p: QPainter, cx: float, cy: float, tam: float, estado: str, t:
         p.setPen(Qt.NoPen)
     elif estado == "falando":
         for i in range(5):
-            alt = tam * (0.025 + 0.055 * abs(math.sin(t * 11 + i * 1.3)))
+            alt = tam * (0.02 + 0.04 * abs(math.sin(t * 11 + i * 1.3)))
             p.drawRoundedRect(QRectF(-w * 0.17 + i * w * 0.0705, by - alt / 2, w * 0.045, alt), 1.5, 1.5)
     elif estado == "ouvindo":
         p.drawEllipse(QPointF(0, by), tam * 0.05, tam * 0.05)
