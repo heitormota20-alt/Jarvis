@@ -5553,6 +5553,35 @@ def _relancar() -> None:
                 break
             except Exception as e:  # noqa: BLE001
                 anotar(rot + " falhou: " + str(e)[:80])
+    # Rede de seguranca: o agendador as vezes diz "ok" e nao abre nada. Um vigia separado espera ~25 s e,
+    # se o log do Jarvis nao foi reescrito (= ninguem iniciou), abre o Jarvis ele mesmo.
+    try:
+        log = os.path.join(PASTA, "jarvis_log.txt")
+        codigo = (
+            "import os,sys,time,subprocess\n"
+            f"log={log!r}; vbs={vbs!r}; t0={time.time()!r}\n"
+            "time.sleep(25)\n"
+            "try:\n"
+            "    ok=os.path.getmtime(log)>t0\n"
+            "except OSError:\n"
+            "    ok=False\n"
+            "if not ok:\n"
+            "    subprocess.Popen(['wscript.exe',vbs],creationflags=0x08000000)\n"
+            "    open(" + repr(diario) + ",'a',encoding='utf-8').write(time.strftime('%d/%m/%Y %H:%M:%S ')+'vigia: agendador nao abriu, abri pelo vigia\\n')\n"
+        )
+        py = sys.executable
+        if py.lower().endswith("python.exe"):
+            pw = py[:-10] + "pythonw.exe"
+            py = pw if os.path.exists(pw) else py
+        for flags in (0x01000000 | 0x00000008 | 0x00000200 | 0x08000000, 0x00000008 | 0x00000200 | 0x08000000):
+            try:
+                subprocess.Popen([py, "-c", codigo], creationflags=flags, close_fds=True)
+                anotar("vigia armado")
+                break
+            except Exception as e:  # noqa: BLE001
+                anotar("vigia falhou: " + str(e)[:80])
+    except Exception as e:  # noqa: BLE001
+        anotar("vigia erro: " + str(e)[:80])
     time.sleep(0.6)            # da tempo do Windows registrar a abertura antes de fechar esta copia
     _sair_limpo()
 
