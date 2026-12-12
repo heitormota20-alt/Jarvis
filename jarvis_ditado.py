@@ -192,12 +192,41 @@ def _prompt() -> str:
 def _obter_modelo(esperar: bool = True):
     """Modelo do ditado: o mesmo da escuta (CPU) ou um maior (GPU). Carrega uma vez, em segundo plano.
     esperar=False: se o modelo grande ainda esta carregando, usa o da escuta na hora (nao deixa voce esperando)."""
+    _uso[0] = time.time()
     if _modelo_ditado[0] is not None:
         return _modelo_ditado[0]
-    if not esperar and _carga.locked():
+    if not esperar:
+        # primeira vez (ou depois de descarregar): sobe o modelo grande em segundo plano e ja usa o da escuta agora
+        if not _carga.locked():
+            def _sobe():
+                with _carga:
+                    _carregar_modelo()
+            threading.Thread(target=_sobe, daemon=True).start()
         return _jv.STT_ATUAL[0]
     with _carga:
         return _carregar_modelo()
+
+
+_uso = [0.0]
+
+
+def _vigia_ocioso() -> None:
+    """Libera a memoria do modelo grande do ditado depois de um tempo sem uso (config: ditado_descarregar_min, padrao 8)."""
+    while True:
+        time.sleep(60)
+        try:
+            minutos = float(_jv._config().get("ditado_descarregar_min", 8) or 0)
+            m = _modelo_ditado[0]
+            if minutos <= 0 or m is None or m is _jv.STT_ATUAL[0] or _carga.locked():
+                continue
+            if time.time() - _uso[0] > minutos * 60:
+                _modelo_ditado[0] = None
+                del m
+                import gc
+                gc.collect()
+                _log(f"modelo do ditado liberado da memoria ({minutos:.0f} min sem uso)")
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def _carregar_modelo():
@@ -354,5 +383,8 @@ def iniciar(jv) -> None:
     teclas = interpretar_atalho(cfg.get("ditado_atalho", "ctrl+win"))
     _log("ligado: segure", "+".join(teclas).upper(), "e fale (Shift junto = polir o texto)")
     threading.Thread(target=_laco, args=(teclas,), daemon=True, name="ditado").start()
-    # aquece o modelo maior em segundo plano para o primeiro ditado ja sair rapido
-    threading.Thread(target=lambda: (time.sleep(15), _obter_modelo(True)), daemon=True).start()
+    # por padrao o modelo grande do ditado so sobe no primeiro uso (economiza RAM na inicializacao);
+    # "ditado_pre_carregar": true volta a carregar na abertura
+    if cfg.get("ditado_pre_carregar", False):
+        threading.Thread(target=lambda: (time.sleep(15), _obter_modelo(True)), daemon=True).start()
+    threading.Thread(target=_vigia_ocioso, daemon=True, name="ditado-ocioso").start()

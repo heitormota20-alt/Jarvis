@@ -5475,7 +5475,9 @@ def main() -> None:
         diagnostico_bluetooth()
         return
     usar_memoria = "--sem-memoria" not in sys.argv
-    threading.Thread(target=garantir_ollama, daemon=True).start()   # liga o cerebro enquanto o resto carrega
+    if cerebro_atual() == "local":
+        threading.Thread(target=garantir_ollama, daemon=True).start()   # liga o cerebro enquanto o resto carrega
+    # com Gemini/OpenAI/Claude o Ollama so liga se for preciso (reserva ou polir ditado): poupa RAM na abertura
 
     try:
         print("Microfone:", sd.query_devices(kind="input")["name"])

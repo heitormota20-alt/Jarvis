@@ -458,7 +458,10 @@ class Barra(QWidget):
         x += 4
         alvo["sep"] = x
         x += 8
-        if mus:
+        if mus and mus.get("vazio"):                  # nada tocando: so o botao de play
+            alvo["toggle"] = x
+            x += ICO + 10
+        elif mus:
             alvo["musica"] = x
             x += ICO + 6
             alvo["titulo"] = x
@@ -586,7 +589,7 @@ class Barra(QWidget):
         p.drawLine(QPointF(X("sep"), cy - 12), QPointF(X("sep"), cy + 12))
 
         # musica
-        if mus:
+        if mus and not mus.get("vazio"):
             r = QRectF(X("musica"), cy - ICO / 2, ICO, ICO)
             botao(r, "musica_abrir")
             capa = getattr(self.ilha, "capa", None)
@@ -608,6 +611,7 @@ class Barra(QWidget):
             p.setPen(QColor(205, 210, 225))
             p.setFont(fm_d)
             p.drawText(QRectF(X("titulo"), cy - 10, 125, 20), Qt.AlignVCenter | Qt.AlignLeft, titulo)
+        if mus:
             r = QRectF(X("toggle"), cy - ICO / 2 + 2, ICO - 4, ICO - 4)
             botao(r, "musica_toggle")
             p.setPen(Qt.NoPen)
