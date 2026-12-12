@@ -5692,11 +5692,11 @@ def _instancia_unica() -> None:
 
 def _lancador() -> str:
     """Caminho do Jarvis.vbs (o atalho sem janela). Vale o que o atalho passou; senao procura na pasta do Jarvis."""
-    v = os.environ.get("JARVIS_VBS", "")
-    if v and os.path.exists(v):
+    v = os.path.join(PASTA, "Jarvis.vbs")          # o da pasta onde este codigo esta rodando manda
+    if os.path.exists(v):
         return v
-    v = os.path.join(PASTA, "Jarvis.vbs")
-    return v if os.path.exists(v) else ""
+    v = os.environ.get("JARVIS_VBS", "")
+    return v if v and os.path.exists(v) else ""
 
 
 def _relancar() -> None:
@@ -5743,11 +5743,15 @@ def _relancar() -> None:
         codigo = (
             "import os,sys,time,subprocess\n"
             f"log={log!r}; vbs={vbs!r}; t0={time.time()!r}\n"
+            "def conta():\n"
+            "    try:\n"
+            "        return open(log,'r',encoding='utf-8',errors='replace').read().count('iniciando --'), os.path.getsize(log)\n"
+            "    except OSError:\n"
+            "        return 0, 0\n"
+            "n0, s0 = conta()\n"
             "time.sleep(25)\n"
-            "try:\n"
-            "    ok=os.path.getmtime(log)>t0\n"
-            "except OSError:\n"
-            "    ok=False\n"
+            "n1, s1 = conta()\n"
+            "ok = n1 > n0 or s1 < s0   # uma sessao nova escreve 'iniciando' (o log da copia que fecha nao conta)\n"
             "if not ok:\n"
             "    subprocess.Popen(['wscript.exe',vbs],creationflags=0x08000000)\n"
             "    open(" + repr(diario) + ",'a',encoding='utf-8').write(time.strftime('%d/%m/%Y %H:%M:%S ')+'vigia: agendador nao abriu, abri pelo vigia\\n')\n"
