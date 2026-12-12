@@ -19,7 +19,7 @@ import sys
 import threading
 import time
 
-from PySide6.QtCore import QFileInfo, QPoint, QPointF, QRectF, Qt, QTimer
+from PySide6.QtCore import QFileInfo, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QFileIconProvider, QLineEdit, QWidget
 
@@ -862,8 +862,11 @@ def _sessoes() -> list[dict]:
 class MixerVolume(_Base):
     W = 372
 
+    _lido = Signal()
+
     def __init__(self, ancora_fn, acento_fn, mascote_fn=None):
         super().__init__(ancora_fn, acento_fn, mascote_fn)
+        self._lido.connect(self._ler)
         self.sliders: list = []
         self.mestre, self.mudo = 0.0, False
         self.apps: list = []
@@ -924,7 +927,7 @@ class MixerVolume(_Base):
                 self.disp = [d for d in jv.listar_audio("Playback", forcar=True)]
             except Exception:  # noqa: BLE001
                 self.disp = []
-            QTimer.singleShot(0, self._ler)
+            self._lido.emit()
         threading.Thread(target=run, daemon=True).start()
 
     def _set_mestre(self, v: float) -> None:
@@ -1208,9 +1211,11 @@ def apps_em_segundo_plano(na_barra: set) -> list[dict]:
 
 class Bandeja(_Base):
     W = 320
+    _pronto = Signal()      # a busca termina em outra thread; o sinal volta para a thread da interface
 
     def __init__(self, ancora_fn, acento_fn, mascote_fn=None, na_barra_fn=None):
         super().__init__(ancora_fn, acento_fn, mascote_fn)
+        self._pronto.connect(self._atualizado)
         self.apps: list = []
         self._na_barra = na_barra_fn or (lambda: set())
         self._icones: dict = {}
@@ -1235,7 +1240,7 @@ class Bandeja(_Base):
                 novos = []
             self.apps = novos[:10]
             self._carregando = False
-            QTimer.singleShot(0, self._atualizado)
+            self._pronto.emit()
         threading.Thread(target=run, daemon=True).start()
 
     def _atualizado(self) -> None:
