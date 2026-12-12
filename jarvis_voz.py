@@ -800,7 +800,8 @@ def montar_fala_clima(nome: str, prev: dict, quando: int) -> str:
     return " ".join(partes)
 
 
-def obter_clima(cidade: str = "", quando: str = "hoje"):
+def _consultar_clima(cidade: str = "", quando: str = "hoje"):
+    """(ok, fala, cartao). O cartao alimenta o widget de clima da ilha."""
     dia = 1 if "amanha" in _sem_acento(str(quando)) else 0
     busca = (cidade or "").strip() or _config().get("cidade") or CIDADE_PADRAO
     try:
@@ -809,15 +810,39 @@ def obter_clima(cidade: str = "", quando: str = "hoje"):
             + urllib.parse.quote_plus(busca)))
         achado = (geo.get("results") or [None])[0]
         if not achado:
-            return False, f"Nao encontrei a cidade {busca}."
+            return False, f"Nao encontrei a cidade {busca}.", None
         prev = json.loads(_baixar(
             "https://api.open-meteo.com/v1/forecast?timezone=auto&forecast_days=2"
             f"&latitude={achado['latitude']}&longitude={achado['longitude']}"
             "&current=temperature_2m,apparent_temperature,weather_code"
             "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code"))
-        return True, montar_fala_clima(achado.get("name", busca), prev, dia)
+        nome = achado.get("name", busca)
+        fala = montar_fala_clima(nome, prev, dia)
+        d, atual = prev["daily"], prev.get("current") or {}
+        cod = int(d["weather_code"][dia]) if dia or not atual else int(atual.get("weather_code", d["weather_code"][0]))
+        cartao = {"cidade": nome, "quando": "amanha" if dia else "hoje", "codigo": cod,
+                  "desc": CODIGOS_CLIMA.get(cod, ""), "min": round(d["temperature_2m_min"][dia]),
+                  "max": round(d["temperature_2m_max"][dia]),
+                  "chuva": (d.get("precipitation_probability_max") or [None, None])[dia]}
+        if not dia and atual:
+            cartao["temp"] = round(atual["temperature_2m"])
+            cartao["sens"] = round(atual["apparent_temperature"])
+        return True, fala, cartao
     except Exception as e:  # noqa: BLE001
-        return False, f"Nao consegui consultar a previsao do tempo agora: {str(e)[:80]}"
+        return False, f"Nao consegui consultar a previsao do tempo agora: {str(e)[:80]}", None
+
+
+def mostrar_clima(cartao) -> None:
+    """Abre o widget de clima na ilha."""
+    if cartao:
+        _ui("clima", json.dumps(cartao, ensure_ascii=False))
+
+
+def obter_clima(cidade: str = "", quando: str = "hoje"):
+    ok, fala, cartao = _consultar_clima(cidade, quando)
+    if ok:
+        mostrar_clima(cartao)
+    return ok, fala
 
 
 def ler_manchetes(xml_bytes: bytes, quantas: int):
@@ -2607,14 +2632,14 @@ def resumo_dia():
     periodo = "Bom dia" if 5 <= h < 12 else "Boa tarde" if 12 <= h < 18 else "Boa noite"
     tem_agenda = bool(_config().get("agenda_ics"))
     with ThreadPoolExecutor(max_workers=4) as ex:
-        f_clima = ex.submit(obter_clima)
+        f_clima = ex.submit(_consultar_clima)
         f_agenda = ex.submit(falar_agenda, "hoje") if tem_agenda else None
         f_tech = ex.submit(_buscar_manchetes, "tecnologia", 3)
         f_jogos = ex.submit(_buscar_manchetes, "jogos", 3)
         try:
-            ok_c, clima = f_clima.result(timeout=40)
+            ok_c, clima, cartao_clima = f_clima.result(timeout=40)
         except Exception:  # noqa: BLE001
-            ok_c, clima = False, ""
+            ok_c, clima, cartao_clima = False, "", None
         try:
             ok_a, agenda = f_agenda.result(timeout=40) if f_agenda else (False, "")
         except Exception:  # noqa: BLE001
@@ -2628,6 +2653,8 @@ def resumo_dia():
         except Exception:  # noqa: BLE001
             jogos = []
     partes = [f"{periodo}, {NOME}."]
+    if ok_c:
+        mostrar_clima(cartao_clima)       # o cartao aparece na ilha enquanto ele fala do tempo
     partes.append(clima if ok_c else "Nao consegui consultar o clima agora.")
     if tem_agenda:
         partes.append(agenda if ok_a else "Nao consegui ler a sua agenda agora.")

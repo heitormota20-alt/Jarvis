@@ -1071,6 +1071,17 @@ class Ilha(QWidget):
             self.empurrar_aviso({"app": "Pesquisa", "titulo": titulo or "Resposta", "texto": corpo,
                                  "origem": origem, "tipo": "resposta", "dur": min(22.0, 6 + palavras * 0.4)})
             return
+        if estado == "clima":                       # widget de clima (pedido de voz ou "bom dia")
+            try:
+                c = json.loads(texto)
+            except Exception:  # noqa: BLE001
+                return
+            self.avisos = [a for a in self.avisos if a.get("tipo") != "clima"]
+            if self.aviso and self.aviso.get("tipo") == "clima":
+                self.aviso = None
+            self.avisos.insert(0, {"app": "Clima", "titulo": c.get("cidade", ""), "texto": "", "tipo": "clima", "c": c,
+                                   "w": 340.0, "h": 116.0, "dur": 16.0})
+            return
         if estado == "humor":                       # reacao do robozinho (apaixonado, piscadinha, bocejo, tonto, comemorando)
             self.humor, self.humor_ate = texto, time.time() + 2.6
             _TOQUE_T[0] = time.time()
@@ -1277,7 +1288,7 @@ class Ilha(QWidget):
         av = self.aviso
         if not av or self.estado in ("ouvindo", "pensando"):
             return None
-        if self.estado == "falando" and av["tipo"] != "resposta":
+        if self.estado == "falando" and av["tipo"] not in ("resposta", "clima"):
             return None
         return av
 
@@ -2310,6 +2321,46 @@ class Ilha(QWidget):
             p.setBrush(com_alfa(cor, 1.0 if ativo else 0.45))
             p.drawRoundedRect(QRectF(x + i * 8, cy - hh / 2, 4, hh), 2, 2)
 
+    def _aviso_clima(self, p, r, av):
+        """Widget de clima: icone, temperatura grande, descricao, min/max, sensacao e chance de chuva."""
+        c = av.get("c") or {}
+        hoje = c.get("quando") != "amanha"
+        esq = r.left() + 18
+        icone_clima(p, esq + 28, r.top() + 44, 46, int(c.get("codigo", 0)))
+        grande = c.get("temp") if (hoje and c.get("temp") is not None) else c.get("max", "")
+        p.setPen(QColor(247, 249, 253))
+        p.setFont(fonte(30, QFont.Light))
+        p.drawText(QRectF(esq + 66, r.top() + 22, 96, 44), Qt.AlignLeft | Qt.AlignVCenter, f"{grande}°")
+        p.setPen(QColor(255, 196, 92))
+        p.setFont(fonte(7.5, QFont.DemiBold))
+        topo = ("HOJE" if hoje else "AMANHÃ") + "  ·  " + str(c.get("cidade", "")).upper()
+        p.drawText(QRectF(esq, r.top() + 9, r.width() - 36, 12), Qt.AlignLeft,
+                   QFontMetrics(p.font()).elidedText(topo, Qt.ElideRight, int(r.width() - 36)))
+        p.setPen(QColor(222, 227, 240))
+        p.setFont(fonte(9, QFont.DemiBold))
+        p.drawText(QRectF(esq, r.top() + 78, r.width() - 36, 15), Qt.AlignLeft,
+                   QFontMetrics(p.font()).elidedText(str(c.get("desc", "")).capitalize(), Qt.ElideRight, int(r.width() - 36)))
+        p.setPen(QColor(165, 173, 196))
+        p.setFont(fonte(8))
+        detalhe = f"mín {c.get('min', '')}°  ·  máx {c.get('max', '')}°"
+        if hoje and c.get("sens") is not None:
+            detalhe += f"  ·  sensação {c['sens']}°"
+        p.drawText(QRectF(esq, r.top() + 95, r.width() - 36, 14), Qt.AlignLeft, detalhe)
+        chuva = c.get("chuva")
+        if chuva is not None:
+            bx, by, bw = r.right() - 92, r.top() + 34, 66
+            p.setPen(QColor(165, 173, 196))
+            p.setFont(fonte(7.5, QFont.DemiBold))
+            p.drawText(QRectF(bx, by - 15, bw + 10, 12), Qt.AlignLeft, "CHUVA")
+            p.setPen(QColor(247, 249, 253))
+            p.setFont(fonte(13, QFont.DemiBold))
+            p.drawText(QRectF(bx, by - 2, bw, 22), Qt.AlignLeft | Qt.AlignVCenter, f"{int(chuva)}%")
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255, 30))
+            p.drawRoundedRect(QRectF(bx, by + 24, bw, 4), 2, 2)
+            p.setBrush(QColor(110, 190, 255))
+            p.drawRoundedRect(QRectF(bx, by + 24, max(4.0, bw * min(100, int(chuva)) / 100.0), 4), 2, 2)
+
     def _aviso_bt(self, p, r, av):
         ev, bat = av.get("evento"), av.get("bat")
         cx, cy = r.left() + 32, r.top() + r.height() / 2
@@ -2346,6 +2397,8 @@ class Ilha(QWidget):
             return self._aviso_claude(p, r, av, t)
         if av["tipo"] == "bt":
             return self._aviso_bt(p, r, av)
+        if av["tipo"] == "clima":
+            return self._aviso_clima(p, r, av)
         base = QColor(CORES_APP.get(av["app"], _acento_base().name()))
         logo_app(p, "?" if av["tipo"] == "resposta" else av["app"], r.left() + 27, r.top() + r.height() / 2, 24, base)
         x0 = r.left() + 50
