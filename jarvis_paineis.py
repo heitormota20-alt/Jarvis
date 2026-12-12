@@ -15,7 +15,7 @@ import threading
 import time
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainterPath, QPen, QPixmap
 
 WIN = sys.platform == "win32"
 PASTA = os.path.dirname(os.path.abspath(__file__))
@@ -413,6 +413,65 @@ PADRAO = ["Explorador", "Chrome", "Claude", "Figma", "Photoshop", "Spotify"]
 CORES = [(88, 190, 255), (255, 170, 80), (177, 130, 255), (61, 220, 151), (255, 120, 150), (255, 205, 80)]
 
 
+_ALIAS_ICONE = {"Explorador": ["Explorador de Arquivos", "File Explorer"], "Chrome": ["Google Chrome"], "Claude": ["Claude"],
+                "Figma": ["Figma"], "Photoshop": ["Adobe Photoshop", "Photoshop"], "Illustrator": ["Adobe Illustrator", "Illustrator"],
+                "Spotify": ["Spotify"], "VS Code": ["Visual Studio Code"], "Configurações": ["Configurações", "Settings"]}
+_ICO_ATALHO: dict = {}
+_FAV_BUSCANDO: set = set()
+
+
+def _pm_favicon(dominio):
+    """Favicon do site (baixado uma vez para jarvis_icones/). None enquanto nao existir."""
+    import os
+    pasta = os.path.join(os.path.dirname(os.path.abspath(__file__)), "jarvis_icones")
+    arq = os.path.join(pasta, "fav_" + dominio.replace("/", "_") + ".png")
+    if os.path.exists(arq):
+        pm = QPixmap(arq)
+        return None if pm.isNull() else pm
+    if dominio not in _FAV_BUSCANDO:
+        _FAV_BUSCANDO.add(dominio)
+
+        def run():
+            try:
+                os.makedirs(pasta, exist_ok=True)
+                dados = _jv()._baixar("https://www.google.com/s2/favicons?domain=" + dominio + "&sz=64")
+                if dados:
+                    with open(arq, "wb") as f:
+                        f.write(dados)
+            except Exception:  # noqa: BLE001
+                pass
+        threading.Thread(target=run, daemon=True).start()
+    return None
+
+
+def icone_atalho(nome, tipo, alvo):
+    """Icone real do atalho: o do menu Iniciar do Windows (mesmo dos apps), ou o favicon se for so um site."""
+    c = _ICO_ATALHO.get(nome)
+    if c is not None and not isinstance(c, float):
+        return c
+    if isinstance(c, float) and time.time() < c:
+        return None
+    pm = None
+    try:
+        import sys
+        pop = sys.modules.get("jarvis_popups")
+        if pop is not None:
+            pm = pop.icone_por_nome(_ALIAS_ICONE.get(nome, []) + ([alvo] if tipo == "app" else []) + [nome])
+        if pm is None and nome == "Explorador":
+            from PySide6.QtWidgets import QFileIconProvider
+            from PySide6.QtCore import QFileInfo
+            ex = __import__("os").path.join(__import__("os").environ.get("SystemRoot", r"C:\\Windows"), "explorer.exe")
+            ic = QFileIconProvider().icon(QFileInfo(ex))
+            if not ic.isNull():
+                pm = ic.pixmap(64, 64)
+        if pm is None and tipo == "site":
+            pm = _pm_favicon(alvo)
+    except Exception:  # noqa: BLE001
+        pm = None
+    _ICO_ATALHO[nome] = pm if (pm is not None and not pm.isNull()) else time.time() + 4
+    return _ICO_ATALHO[nome] if not isinstance(_ICO_ATALHO[nome], float) else None
+
+
 def atalhos_ativos() -> list:
     nomes = _cfg().get("atalhos_rapidos")
     if not isinstance(nomes, list):
@@ -463,8 +522,12 @@ def faixa_atalhos(il, p, rect) -> None:
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(cor.red(), cor.green(), cor.blue(), 60))
         bad = QRectF(r.left() + 10, r.center().y() - 11, 22, 22)
-        p.drawRoundedRect(bad, 7, 7)
-        _texto(p, il, bad, nome[:1].upper(), 9, cor.lighter(130), QFont.Bold, Qt.AlignCenter)
+        pm = icone_atalho(nome, tipo, alvo)
+        if pm is not None:
+            p.drawPixmap(bad.toRect(), pm.scaled(44, 44, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        else:
+            p.drawRoundedRect(bad, 7, 7)
+            _texto(p, il, bad, nome[:1].upper(), 9, cor.lighter(130), QFont.Bold, Qt.AlignCenter)
         _texto(p, il, QRectF(bad.right() + 7, r.top(), r.width() - 48, r.height()), nome, 9, QColor(235, 238, 248), QFont.DemiBold)
         il.alvos.append((r, lambda n=nome, t=tipo, a=alvo: abrir_atalho(n, t, a)))
 

@@ -577,7 +577,22 @@ class Barra(QWidget):
         if mus:
             r = QRectF(X("musica"), cy - ICO / 2, ICO, ICO)
             botao(r, "musica_abrir")
-            self._mascote(p, r.center().x(), r.center().y(), 26, "ocioso", time.time(), ac)
+            capa = getattr(self.ilha, "capa", None)
+            if capa is not None and not capa.isNull():
+                # miniatura da capa do album que esta tocando (no lugar do robozinho)
+                lado = 30.0
+                rc = QRectF(r.center().x() - lado / 2, r.center().y() - lado / 2, lado, lado)
+                caminho = QPainterPath()
+                caminho.addRoundedRect(rc, 7, 7)
+                p.save()
+                p.setClipPath(caminho)
+                p.drawPixmap(rc, capa, QRectF(capa.rect()))
+                p.restore()
+                p.setPen(QPen(QColor(255, 255, 255, 40), 1))
+                p.setBrush(Qt.NoBrush)
+                p.drawRoundedRect(rc, 7, 7)
+            else:
+                self._mascote(p, r.center().x(), r.center().y(), 26, "ocioso", time.time(), ac)
             p.setPen(QColor(205, 210, 225))
             p.setFont(fm_d)
             p.drawText(QRectF(X("titulo"), cy - 10, 125, 20), Qt.AlignVCenter | Qt.AlignLeft, titulo)

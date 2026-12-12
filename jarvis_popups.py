@@ -283,6 +283,24 @@ def icone_por_exe(exe: str):
     return icone_app(melhor[1]) if melhor else None
 
 
+def icone_por_nome(nomes):
+    """QPixmap do icone do menu Iniciar do primeiro app cujo nome bate com algum dos nomes dados (ou None)."""
+    if not _APPS["lista"]:
+        _carregar_cache()
+    for nome in nomes:
+        k = re.sub(r"[^a-z0-9]", "", _sem_acento(str(nome)))
+        if len(k) < 3:
+            continue
+        exato = [a for a in _APPS["lista"] if re.sub(r"[^a-z0-9]", "", _sem_acento(a["nome"])) == k]
+        parcial = [a for a in _APPS["lista"] if k in re.sub(r"[^a-z0-9]", "", _sem_acento(a["nome"]))]
+        parcial.sort(key=lambda a: len(a["nome"]))
+        for a in (exato + parcial)[:1]:
+            pm = icone_app(a)
+            if pm is not None:
+                return pm
+    return None
+
+
 def _icone_ou_distintivo(p, rect, app, raio=9) -> None:
     pm = icone_app(app)
     if pm is not None:
@@ -363,8 +381,8 @@ def _icone_energia(p, c, r, cor, tipo: str) -> None:
     p.setPen(QPen(cor, 1.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
     x, y = c.x(), c.y()
     if tipo == "desligar":
-        p.drawArc(QRectF(x - r, y - r + 1, 2 * r, 2 * r), 120 * 16, -300 * 16)
-        p.drawLine(QPointF(x, y - r - 1), QPointF(x, y - 1))
+        p.drawArc(QRectF(x - r, y - r + 1.5, 2 * r, 2 * r), 125 * 16, 290 * 16)       # circulo aberto em cima
+        p.drawLine(QPointF(x, y - r - 1.5), QPointF(x, y + 0.5))
     elif tipo == "reiniciar":
         p.drawArc(QRectF(x - r, y - r, 2 * r, 2 * r), 60 * 16, 270 * 16)
         p.drawPolyline([QPointF(x + r * 0.55, y - r - 2.5), QPointF(x + r * 0.55 + 1, y - r * 0.55), QPointF(x - 2, y - r * 0.55 - 0.5)])
@@ -449,6 +467,9 @@ class MenuIniciar(_Base):
         self.confirmar = None
         self._r_gaveta = self._r_energia = None
         self.gaveta = False                         # gaveta de energia (Bloqueio, Suspender, Desligar, Reiniciar)
+        self.ctx = None                             # menu do botao direito: {"app", "pos", "confirmar"}
+        self._r_ctx = None
+        self.alvos_app: list = []                   # (rect, app) de cada icone/linha de app, para o botao direito
         self.busca = QLineEdit(self)
         self.busca.setPlaceholderText("Buscar apps, configurações…")
         self.busca.setGeometry(64, 16, self.W - 84, 38)
@@ -466,7 +487,7 @@ class MenuIniciar(_Base):
 
     def mostrar(self, centro_x: float) -> None:
         self.busca.clear()
-        self.rolagem, self.confirmar, self.gaveta = 0.0, None, False
+        self.rolagem, self.confirmar, self.gaveta, self.ctx = 0.0, None, False, None
         atualizar_apps()
         self._refiltrar()
         self.abrir(centro_x, self.W, self.H)
@@ -515,6 +536,82 @@ class MenuIniciar(_Base):
         _abrir_app(app)
         self.close()
 
+    # --- botao direito num app (como o menu do Windows: abrir, fixar/desafixar, administrador, desinstalar)
+    def _e_fixado(self, app) -> bool:
+        return any(a["id"] == app["id"] for a in self._fixados())
+
+    def _alternar_fixo(self, app) -> None:
+        atuais = [a["nome"] for a in self._fixados()]
+        if self._e_fixado(app):
+            atuais = [n for n in atuais if n != app["nome"]]
+        elif len(atuais) < 12:
+            atuais.append(app["nome"])
+        try:
+            cfg = _jv()._config()
+            cfg["menu_fixados"] = atuais or ["__nenhum__"]
+            _jv()._salvar_config(cfg)
+        except Exception:  # noqa: BLE001
+            pass
+        self.ctx = None
+        self.update()
+
+    def _como_admin(self, app) -> None:
+        self.close()
+        _sistema(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command",
+                  "Start-Process 'shell:AppsFolder\\" + app["id"].replace("'", "''") + "' -Verb RunAs"])
+
+    def _desinstalar(self, app) -> None:
+        if self.ctx is not None and not self.ctx.get("confirmar"):
+            self.ctx["confirmar"] = True               # primeiro clique so pede confirmacao
+            self.update()
+            return
+        self.ctx = None
+        if "!" in app["id"]:                           # app da Microsoft Store: remove o pacote
+            pf = app["id"].split("!")[0].replace("'", "''")
+            _sistema(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command",
+                      "Get-AppxPackage | Where-Object {$_.PackageFamilyName -eq '" + pf + "'} | Remove-AppxPackage"])
+            self.update()
+        else:                                          # programa comum: abre Programas e Recursos, como o Windows
+            self.close()
+            try:
+                os.startfile("appwiz.cpl")  # noqa: S606
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _ctx_itens(self, app) -> list:
+        fix = self._e_fixado(app)
+        loja = "!" in app["id"]
+        conf = bool(self.ctx and self.ctx.get("confirmar"))
+        return [("Abrir", lambda: self._rodar(app), False),
+                ("Desafixar do Iniciar" if fix else "Fixar no Iniciar", lambda: self._alternar_fixo(app), False),
+                ("Executar como administrador", lambda: self._como_admin(app), False),
+                (("Clique de novo p/ remover" if loja else "Clique de novo p/ continuar") if conf else "Desinstalar",
+                 lambda: self._desinstalar(app), True)]
+
+    def _desenhar_ctx(self, p) -> None:
+        self._r_ctx = None
+        if not self.ctx:
+            return
+        itens = self._ctx_itens(self.ctx["app"])
+        mw, mh = 230.0, 8.0 + len(itens) * 32.0 + 8.0
+        pos = self.ctx["pos"]
+        g = QRectF(max(8.0, min(self.width() - mw - 8, pos.x())), max(8.0, min(self.height() - mh - 8, pos.y())), mw, mh)
+        p.setPen(QPen(QColor(255, 255, 255, 40), 1))
+        p.setBrush(QColor(22, 22, 28, 252))
+        p.drawRoundedRect(g, 12, 12)
+        self._r_ctx = g
+        self.alvos.append((g, lambda: None))
+        for i, (rot, fn, perigo) in enumerate(itens):
+            r = QRectF(g.left() + 6, g.top() + 8 + i * 32, mw - 12, 30)
+            if self.sobre is not None and self.sobre.toRect() == r.toRect():
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(255, 90, 90, 40) if perigo else QColor(255, 255, 255, 26))
+                p.drawRoundedRect(r, 8, 8)
+            p.setPen(QColor(255, 140, 140) if perigo else QColor(236, 240, 250))
+            p.setFont(_f(9.5))
+            p.drawText(QRectF(r.left() + 12, r.top(), r.width() - 16, r.height()), Qt.AlignVCenter | Qt.AlignLeft, rot)
+            self.alvos.append((r, fn))
+
     def _alternar_gaveta(self) -> None:
         self.gaveta = not self.gaveta
         self.update()
@@ -548,6 +645,7 @@ class MenuIniciar(_Base):
         p = QPainter(self)
         p.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing | QPainter.SmoothPixmapTransform)
         self.alvos = []
+        self.alvos_app = []
         ac = self._acento()
         self._fundo(p)
         W = self.width()
@@ -578,6 +676,7 @@ class MenuIniciar(_Base):
                 p.drawText(QRectF(r.left() + 2, r.top() + 46, r.width() - 4, 18), Qt.AlignCenter,
                            QFontMetrics(p.font()).elidedText(a["nome"], Qt.ElideRight, int(r.width() - 6)))
                 self.alvos.append((r, lambda a=a: self._rodar(a)))
+                self.alvos_app.append((r, a))
             y += ch * ((len(fixos) + 5) // 6) + 8
         topo_lista = y
         p.setPen(QColor(150, 158, 178))
@@ -611,6 +710,7 @@ class MenuIniciar(_Base):
             p.drawText(QRectF(r.left() + 44, r.top(), r.width() - 56, lin), Qt.AlignVCenter | Qt.AlignLeft,
                        QFontMetrics(p.font()).elidedText(a["nome"], Qt.ElideRight, int(r.width() - 60)))
             self.alvos.append((r.intersected(area), lambda a=a: self._rodar(a)))
+            self.alvos_app.append((r.intersected(area), a))
         p.restore()
         # rodape: usuario + energia
         ry = self.height() - rodape
@@ -673,6 +773,7 @@ class MenuIniciar(_Base):
                 p.setFont(_f(9.5))
                 p.drawText(QRectF(r.left() + 40, r.top(), r.width() - 44, r.height()), Qt.AlignVCenter | Qt.AlignLeft, rot)
                 self.alvos.append((r, lambda n=nome: self._acao_sistema(n)))
+        self._desenhar_ctx(p)
         p.end()
 
     def wheelEvent(self, e) -> None:
@@ -680,9 +781,23 @@ class MenuIniciar(_Base):
         self.update()
 
     def mousePressEvent(self, e) -> None:
+        pos = e.position()
+        if e.button() == Qt.RightButton:
+            self.gaveta = False
+            for r, a in reversed(self.alvos_app):
+                if r.contains(pos) and not (self._r_ctx is not None and self._r_ctx.contains(pos)):
+                    self.ctx = {"app": a, "pos": pos, "confirmar": False}
+                    self.update()
+                    return
+            self.ctx = None
+            self.update()
+            return
         if e.button() != Qt.LeftButton:
             return
-        pos = e.position()
+        if self.ctx is not None and not (self._r_ctx is not None and self._r_ctx.contains(pos)):
+            self.ctx = None                         # clicou fora do menu de contexto: so fecha ele
+            self.update()
+            return
         if self.gaveta and not (self._r_gaveta is not None and self._r_gaveta.contains(pos)) \
                 and not (self._r_energia is not None and self._r_energia.contains(pos)):
             self.gaveta = False                     # clicou fora da gaveta: so fecha ela
