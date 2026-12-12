@@ -977,7 +977,10 @@ class Ilha(QWidget):
         self.setMouseTracking(True)
         cfg = _config()
         self.estilo = cfg.get("estilo_ilha", "notch")
-        self.topo = 0 if self.estilo == "notch" else TOPO
+        self.topo = self._topo_padrao() if cfg.get("ilha_topo") is None else float(cfg.get("ilha_topo"))
+        self.marg_int = float(cfg.get("ilha_margem", 14) or 14)           # margem interna do painel (px)
+        self.brilho = float(cfg.get("ilha_brilho", 0) or 0)               # 0 a 100: clareia o fundo da ilha
+        self.sliders_aj, self._arr_aj, self._pend_aj = [], None, {}
         self.esc = max(0.7, min(1.6, float(cfg.get("escala", 1.0))))
         self.minimo = bool(cfg.get("notch_minimo", False))
         self.sutil = bool(cfg.get("ilha_sutil", True))
@@ -1625,10 +1628,18 @@ class Ilha(QWidget):
         self.esc = float(v)
         _salvar_config("escala", float(v))
 
+    def _topo_padrao(self) -> float:
+        return 0.0 if getattr(self, "estilo", "notch") == "notch" else float(TOPO)
+
     def _set_estilo(self, v):
         self.estilo = v
-        self.topo = 0 if v == "notch" else TOPO
+        self.topo = self._topo_padrao() if _config().get("ilha_topo") is None else float(_config().get("ilha_topo"))
         _salvar_config("estilo_ilha", v)
+
+    def _cor_fundo(self) -> QColor:
+        """Fundo do painel/avisos: quase preto; o brilho (Robo > Ilha) clareia."""
+        b = int(max(0.0, min(100.0, self.brilho)) * 0.55)
+        return QColor(8 + b, 8 + b, 10 + b, 252)
 
     def _set_mascote(self, v):
         _salvar_config("mascote", {**(_config().get("mascote") or {}), "estilo": v})
@@ -1731,6 +1742,11 @@ class Ilha(QWidget):
                     else:
                         self.pagina = idx
                     return
+            for sl in self.sliders_aj:
+                if sl[0].adjusted(-8, -10, 8, 10).contains(pos):
+                    self._arr_aj = sl
+                    self._arrastar_slider_aj(pos.x())
+                    return
             if self.pagina == 0 and self.vol_rect is not None and self.vol_rect.adjusted(-8, -9, 8, 9).contains(pos):
                 self.vol_arrasto = True
                 self._volume_x(pos.x())
@@ -1795,7 +1811,9 @@ class Ilha(QWidget):
                 self.sobre = self.rect().contains(self.mapFromGlobal(QCursor.pos()))
 
     def mouseMoveEvent(self, e):
-        if self.vol_arrasto:
+        if self._arr_aj is not None:
+            self._arrastar_slider_aj((e.position() / self.esc).x())
+        elif self.vol_arrasto:
             self._volume_x((e.position() / self.esc).x())
         elif self.press and (e.buttons() & Qt.LeftButton):
             if (e.position() - self.press[1]).manhattanLength() > 14:
@@ -1804,7 +1822,9 @@ class Ilha(QWidget):
                 self._arrastar_para_fora(caminho)
 
     def mouseReleaseEvent(self, e):
-        if self.vol_arrasto:
+        if self._arr_aj is not None:
+            self._arrastar_slider_aj((e.position() / self.esc).x(), final=True)
+        elif self.vol_arrasto:
             self.vol_arrasto = False
             self._volume_x((e.position() / self.esc).x(), final=True)
         elif self.press:
@@ -1841,7 +1861,7 @@ class Ilha(QWidget):
         p.save()
         p.setClipPath(caminho)
         if sutil or av or self.expandida:
-            p.fillRect(R, QColor(8, 8, 10, 252))      # painel quase preto, cartoes chapados por cima
+            p.fillRect(R, self._cor_fundo())      # painel quase preto, cartoes chapados por cima
         else:
             self._vidro(p, R)
         if letra:
@@ -2080,6 +2100,8 @@ class Ilha(QWidget):
             g.setColorAt(0, QColor(34, 38, 56, 238))
             g.setColorAt(1, QColor(14, 16, 26, 242))
             p.fillRect(R, QBrush(g))
+        if self.brilho > 0:
+            p.fillRect(R, QColor(255, 255, 255, int(self.brilho * 0.5)))
         brilho = QLinearGradient(0, R.top(), 0, R.bottom())
         brilho.setColorAt(0, QColor(255, 255, 255, 18 if self.estilo == "notch" else 46))
         brilho.setColorAt(0.5, QColor(255, 255, 255, 10))
@@ -2383,8 +2405,10 @@ class Ilha(QWidget):
     # --------------------------------------------------------------------- painel
     def _painel(self, p, r, t):
         self.alvos, self.tiles_shelf, self.vol_rect, self.abas = [], [], None, []
-        topo = r.top() + 10
-        area = QRectF(r.left() + 14, topo + 40 + 10, r.width() - 28, r.bottom() - 16 - (topo + 40 + 10))
+        m = self.marg_int
+        self.sliders_aj = []
+        topo = r.top() + m - 4
+        area = QRectF(r.left() + m, topo + 40 + 10, r.width() - 2 * m, r.bottom() - m - 2 - (topo + 40 + 10))
         self._cabecalho_painel(p, r, t, topo)
         if self.pagina == 0:
             self._pagina_inicio(p, area, t)
@@ -2401,7 +2425,7 @@ class Ilha(QWidget):
         b, gap = 38.0, 6.0
         h = 40.0
         acento = _ac()
-        x = r.right() - 14
+        x = r.right() - self.marg_int
         cor_ic = QColor(190, 197, 216)
 
         def botao(rect, desenho, fn, ativo=False, perigo=False):
@@ -3308,7 +3332,7 @@ class Ilha(QWidget):
         sec = getattr(self, "robo_sec", "robo")
         # sub-abas: Robô | Aparência | Voz
         x = area.left() + 14
-        for chave, nome in (("robo", "Robô"), ("aparencia", "Aparência"), ("voz", "Voz")):
+        for chave, nome in (("robo", "Robô"), ("aparencia", "Aparência"), ("ilha", "Ilha"), ("voz", "Voz")):
             w = QFontMetrics(fonte(8.5, QFont.DemiBold)).horizontalAdvance(nome) + 30
             r = QRectF(x, area.top() + 8, w, 26)
             on = chave == sec
@@ -3323,6 +3347,8 @@ class Ilha(QWidget):
         sub = QRectF(area.left(), area.top() + 36, area.width(), area.height() - 36)
         if sec == "aparencia":
             return self._aj_aparencia(p, QRectF(sub.left() + 16, sub.top() + 8, sub.width() - 32, sub.height() - 12))
+        if sec == "ilha":
+            return self._aj_ilha(p, QRectF(sub.left() + 16, sub.top() + 8, sub.width() - 32, sub.height() - 12))
         if sec == "voz":
             return self._aj_voz(p, QRectF(sub.left() + 16, sub.top() + 8, sub.width() - 32, sub.height() - 12))
         self._robo_mascote(p, sub)
@@ -4152,11 +4178,94 @@ class Ilha(QWidget):
             pass
         self.update()
 
+    def _slider_aj(self, p, rect, valor, lo, hi, aplicar, chave):
+        """Barra deslizante das configuracoes: arrasta com o mouse; aplica na hora e grava ao soltar."""
+        trilho = QRectF(rect.left(), rect.center().y() - 3, rect.width(), 6)
+        frac = 0.0 if hi == lo else max(0.0, min(1.0, (valor - lo) / (hi - lo)))
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 30))
+        p.drawRoundedRect(trilho, 3, 3)
+        p.setBrush(_ac(200))
+        p.drawRoundedRect(QRectF(trilho.left(), trilho.top(), max(6.0, trilho.width() * frac), 6), 3, 3)
+        p.setBrush(QColor(245, 247, 252))
+        p.drawEllipse(QPointF(trilho.left() + trilho.width() * frac, rect.center().y()), 7, 7)
+        self.sliders_aj.append((rect, lo, hi, aplicar, chave))
+
+    def _arrastar_slider_aj(self, x: float, final: bool = False) -> None:
+        rect, lo, hi, aplicar, chave = self._arr_aj
+        v = lo + max(0.0, min(1.0, (x - rect.left()) / max(1.0, rect.width()))) * (hi - lo)
+        v = round(v, 2) if hi - lo <= 3 else float(round(v))
+        if chave in ("escala", "ilha_margem") and not final:
+            self._pend_aj[chave] = v           # tamanho e margem mexem na propria barra: so aplicam ao soltar
+        else:
+            aplicar(v)
+        if final:
+            self._pend_aj.pop(chave, None)
+            _salvar_config(chave, v)
+            self._arr_aj = None
+        self.update()
+
+    def _aj_ilha(self, p, area):
+        """Tamanho, distancia do topo, margem interna e brilho da ilha, ao gosto de cada um."""
+        def a_esc(v):
+            self.esc = float(v)
+
+        def a_topo(v):
+            self.topo = float(v)
+
+        def a_marg(v):
+            self.marg_int = float(v)
+
+        def a_bri(v):
+            self.brilho = float(v)
+        linhas = [
+            ("Tamanho", self.esc, 0.7, 1.6, a_esc, "escala", lambda v: f"{v * 100:.0f}%"),
+            ("Distância do topo", self.topo, 0, 60, a_topo, "ilha_topo", lambda v: f"{v:.0f} px"),
+            ("Margem interna", self.marg_int, 6, 30, a_marg, "ilha_margem", lambda v: f"{v:.0f} px"),
+            ("Brilho", self.brilho, 0, 100, a_bri, "ilha_brilho", lambda v: f"{v:.0f}%"),
+        ]
+        y = area.top() + 6
+        for rotulo, val, lo, hi, ap, chave, fmt in linhas:
+            val = self._pend_aj.get(chave, val)
+            p.setPen(QColor(200, 206, 224))
+            p.setFont(fonte(8.5, QFont.DemiBold))
+            p.drawText(QRectF(area.left() + 2, y, 130, 28), Qt.AlignVCenter | Qt.AlignLeft, rotulo)
+            self._slider_aj(p, QRectF(area.left() + 140, y + 2, min(300.0, area.width() - 240), 24), val, lo, hi, ap, chave)
+            p.setPen(QColor(235, 239, 248))
+            p.drawText(QRectF(area.left() + 140 + min(300.0, area.width() - 240) + 12, y, 70, 28), Qt.AlignVCenter | Qt.AlignLeft, fmt(val))
+            y += 40
+        # restaurar o padrao
+        fm = QFontMetrics(fonte(8.5, QFont.DemiBold))
+        rot = "Restaurar padrão"
+        r = QRectF(area.left() + 2, y + 6, fm.horizontalAdvance(rot) + 28, 26)
+        p.setPen(QPen(QColor(255, 255, 255, 40), 1))
+        p.setBrush(QColor(255, 255, 255, 14))
+        p.drawRoundedRect(r, 13, 13)
+        p.setPen(QColor(220, 225, 240))
+        p.drawText(r, Qt.AlignCenter, rot)
+        self.alvos.append((r, self._restaurar_ilha))
+        p.setPen(QColor(130, 138, 160))
+        p.setFont(fonte(7.5))
+        p.drawText(QRectF(area.left() + 2, y + 40, area.width() - 4, 16), Qt.AlignVCenter | Qt.AlignLeft,
+                   "Distância e brilho mudam na hora; tamanho e margem aplicam ao soltar. Margem interna: espaço entre a borda do painel e o conteúdo.")
+
+    def _restaurar_ilha(self):
+        self.esc, self.marg_int, self.brilho = 1.0, 14.0, 0.0
+        self.topo = self._topo_padrao()
+        _salvar_config("escala", 1.0)
+        _salvar_config("ilha_margem", 14)
+        _salvar_config("ilha_brilho", 0)
+        try:
+            c = _config()
+            c.pop("ilha_topo", None)
+            _jv()._salvar_config(c)
+        except Exception:  # noqa: BLE001
+            pass
+        self.update()
+
     def _aj_aparencia(self, p, area):
         masc = (_config().get("mascote") or {}).get("estilo", "robo")
         linhas = [
-            ("Tamanho", [("80%", 0.8), ("100%", 1.0), ("115%", 1.15), ("130%", 1.3), ("150%", 1.5)], self._set_escala,
-             lambda v: abs(self.esc - v) < 0.02),
             ("Formato", [("Notch", "notch"), ("Ilha", "ilha"), ("Linha", "linha")], self._set_estilo, lambda v: self.estilo == v),
             ("Mascote", [("Robô", "robo"), ("Orbe", "orbe")], self._set_mascote, lambda v: masc == v),
             ("Em repouso", [("Normal", False), ("Mínimo", True)], self._set_minimo, lambda v: self.minimo == v),

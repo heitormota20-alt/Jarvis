@@ -907,6 +907,7 @@ def pagina_inicio(il, p, area, t) -> None:
 
 
 # ------------------------------------------------------------------ saude da maquina: alerta de RAM e limpeza
+_T_INICIO = time.time()
 _SAUDE = {"acima": 0, "ult_ram": 0.0, "medindo": False, "limpeza": None}
 
 
@@ -1005,6 +1006,8 @@ def checar_saude(il, cfg: dict) -> None:
     if not WIN or not cfg.get("alertas_saude", True):
         return
     agora = time.time()
+    if agora - _T_INICIO < float(cfg.get("alerta_espera_min", 10) or 10) * 60:
+        return                      # logo que o Jarvis abre a memoria sobe (carrega o Gemma, o PC acabou de ligar): nao alerta
     a = amostra()
     limite = float(cfg.get("alerta_ram", 85) or 85)
     if a.get("ram_pct", 0) >= limite:

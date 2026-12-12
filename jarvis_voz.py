@@ -4149,6 +4149,23 @@ def diagnosticar_gemma() -> None:
     GEMMA_GPU[0] = GEMMA_GPU[0] if GEMMA_GPU[0] is not None else -1
 
 
+def _ram_pct() -> float:
+    """Memoria do PC em uso (%). 0 se nao der para medir."""
+    try:
+        import ctypes
+
+        class _M(ctypes.Structure):
+            _fields_ = [("len", ctypes.c_ulong), ("carga", ctypes.c_ulong), ("total", ctypes.c_ulonglong), ("livre", ctypes.c_ulonglong),
+                        ("a", ctypes.c_ulonglong), ("b", ctypes.c_ulonglong), ("c", ctypes.c_ulonglong), ("d", ctypes.c_ulonglong),
+                        ("e", ctypes.c_ulonglong)]
+        m = _M()
+        m.len = ctypes.sizeof(m)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+        return float(m.carga)
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
 def _keep_alive() -> str:
     """Quanto tempo o Gemma fica na memoria depois do ultimo pedido (liberta RAM/VRAM). Config: llm_keep_alive."""
     try:
@@ -4919,6 +4936,11 @@ def main() -> None:
         def _aquecer():
             t0 = time.time()
             garantir_ollama(240)   # no boot do Windows ele demora; espera ate 4 min sem travar o resto
+            if _ram_pct() >= float(_config().get("aquecer_ate_ram", 70) or 70):
+                # o PC ja esta cheio: nao carrega o Gemma agora (ele entra sozinho no primeiro pedido)
+                print(f"   memoria em {_ram_pct():.0f}%: o cerebro carrega no primeiro pedido")
+                GEMMA_PRONTO.set()
+                return
             try:
                 _chamar_ollama([{"role": "system", "content": SISTEMA}, {"role": "user", "content": "oi"}], True)
                 print(f"   cerebro pronto em {time.time() - t0:.1f}s")

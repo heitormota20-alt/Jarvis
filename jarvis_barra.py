@@ -277,11 +277,28 @@ def _tela_cheia_na_frente(tela) -> bool:
                 return False
         except Exception:  # noqa: BLE001
             pass
+        # jogo em tela cheia exclusiva (Direct3D) ou modo apresentacao: o proprio Windows avisa
+        try:
+            estado = ctypes.c_int(0)
+            if ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(estado)) == 0 and estado.value in (3, 4):
+                return True
+        except Exception:  # noqa: BLE001
+            pass
+        # tela cheia de verdade: a janela cobre o monitor EXATAMENTE e nao e uma janela normal. Janela maximizada
+        # (tem barra de titulo, ou passa um pouco das bordas) NAO conta, mesmo com a barra do Windows escondida.
         r = (ctypes.c_long * 4)()
         u.GetWindowRect(h, r)
         g, d = tela.geometry(), tela.devicePixelRatio()
-        return (r[0] <= g.x() * d + 1 and r[1] <= g.y() * d + 1 and r[2] >= (g.x() + g.width()) * d - 1
-                and r[3] >= (g.y() + g.height()) * d - 1)
+        esq, topo, dir_, base = g.x() * d, g.y() * d, (g.x() + g.width()) * d, (g.y() + g.height()) * d
+        exato = (abs(r[0] - esq) <= 2 and abs(r[1] - topo) <= 2 and abs(r[2] - dir_) <= 2 and abs(r[3] - base) <= 2)
+        if not exato:
+            return False
+        estilo = u.GetWindowLongW(h, -16) & 0xFFFFFFFF
+        if estilo & 0x00C00000:                                    # WS_CAPTION: janela normal
+            return False
+        if u.IsZoomed(h) and (estilo & 0x00040000):                # maximizada e redimensionavel (sem moldura propria)
+            return False
+        return True
     except Exception:  # noqa: BLE001
         return False
 
