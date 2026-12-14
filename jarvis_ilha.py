@@ -1784,6 +1784,20 @@ class Ilha(QWidget):
             m.pop("cor", None)
         _salvar_config("mascote", m)
         self._refazer_icone()
+        self._repintar_barra()
+
+    def _repintar_barra(self) -> None:
+        """A barra de tarefas pega a cor do robo na hora (sem esperar o proximo ciclo de desenho)."""
+        b = getattr(self, "barra", None)
+        if b is not None:
+            try:
+                b.update()
+                for nome in ("_pop_menu", "_pop_bandeja", "_pop_sis", "_pop_ctl", "_pop_vol"):
+                    w = getattr(b, nome, None)
+                    if w is not None:
+                        w.update()
+            except Exception:  # noqa: BLE001
+                pass
 
     def _set_acessorio(self, v):
         _salvar_config("mascote", {**(_config().get("mascote") or {}), "acessorio": v})
@@ -4688,7 +4702,9 @@ class Ilha(QWidget):
 
     def _refazer_icone(self):
         """Gera de novo o jarvis.ico/png (so se voce ja escolheu um modelo) e troca o icone da janela na hora."""
-        modelo = str(_config().get("icone_modelo") or "limao")      # sem escolha = icone na cor do robo
+        modelo = str(_config().get("icone_modelo") or "")
+        if not modelo:
+            return
         try:
             import jarvis_icone
             cor = cor_estado("ocioso")
@@ -4714,6 +4730,7 @@ class Ilha(QWidget):
         except Exception:  # noqa: BLE001
             pass
         self._refazer_icone()
+        self._repintar_barra()
         self.update()
 
     def _slider_aj(self, p, rect, valor, lo, hi, aplicar, chave):
@@ -4851,7 +4868,7 @@ class Ilha(QWidget):
         p.setPen(QColor(200, 206, 224))
         p.setFont(fonte(8.5, QFont.DemiBold))
         p.drawText(QRectF(area.left() + 2, y, 110, 40), Qt.AlignVCenter | Qt.AlignLeft, "Ícone do app")
-        atual_ic = str(_config().get("icone_modelo") or "limao")
+        atual_ic = str(_config().get("icone_modelo") or "")
         try:
             import jarvis_icone
             for i, (mod, nome_m) in enumerate(jarvis_icone.MODELOS):
@@ -6149,7 +6166,6 @@ def iniciar(funcao_jarvis) -> None:
     ilha = Ilha(ponte)
     ilha.show()
     _ILHA[0] = ilha
-    QTimer.singleShot(4000, ilha._refazer_icone)       # o icone do app acompanha a cor do robo desde que liga
     try:     # rede neural de presenca (humor + aprendizado); Ajustes: "presenca": false desliga
         import jarvis_presenca
         ilha.presenca = jarvis_presenca.iniciar(_config())
