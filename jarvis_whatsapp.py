@@ -54,6 +54,9 @@ _RE_MANDAR = re.compile(
 _RE_RESPONDER = re.compile(
     r"(?:responde|responda|responder|retruca|manda de volta)\s+(?:a\s+|o\s+)?(?P<c>.+?)?\s*"
     r"(?:dizendo|falando|com|escrevendo)\s*[:,]?\s+(?P<m>.+)$", re.I)
+_RE_AVISAR = re.compile(
+    r"(?:diz|diga|fala|fale|avisa|avise|pergunta|pergunte|manda dizer)\s+(?:pra|para|pro|ao|o|a)\s+(?P<c>[^,:]+?)\s+(?:no\s+(?:zap|whats\w*)\s+)?"
+    r"(?P<w>que|se|o que|como|quando|onde)\s+(?P<m>.+)$", re.I)
 
 
 def _ultimo_contato() -> str:
@@ -70,6 +73,10 @@ def extrair(fala: str):
     contato = texto = ""
     if m:
         contato, texto = m.group("c"), m.group("m")
+    elif _RE_AVISAR.search(f):
+        m = _RE_AVISAR.search(f)
+        contato = m.group("c")
+        texto = (m.group("w") + " " if m.group("w").lower() != "que" else "") + m.group("m")
     else:
         m = _RE_RESPONDER.search(f)
         if m:
