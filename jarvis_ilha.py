@@ -1300,6 +1300,8 @@ class Ilha(QWidget):
         """Cartao do Claude Code com botoes na tela (nao abre o painel ao passar o mouse)."""
         if self.cc.get("permissoes"):
             return True
+        if self.aviso and self.aviso.get("tipo") == "noticias" and self.estado != "ouvindo":
+            return True          # card de noticias tem botoes: passar o mouse nao expande a ilha
         agora = time.time()
         return any(x["estado"] == "terminou" and not x.get("visto") and agora - x.get("fim", 0) < 15
                    for x in self.cc.get("sessoes", {}).values())
