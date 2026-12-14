@@ -5792,7 +5792,8 @@ def main() -> None:
                 break
     threading.Thread(target=_pre_gerar, daemon=True).start()
     historico = _HIST
-    conversa_ate = 0.0  # ate quando aceitamos fala sem o nome "Jarvis"
+    # depois das boas-vindas ("pode falar!") o microfone ja fica aberto: pode pedir sem dizer "Jarvis" por um tempo
+    conversa_ate = time.time() + max(_janela_sem_nome(), float(_config().get("janela_boas_vindas", 20)))
     esperando_ate = 0.0  # voce disse so "Jarvis": ate quando ele espera o pedido (expira sozinho)
     if OUVINTE is not None:
         OUVINTE.mostrar = lambda: time.time() < max(esperando_ate, conversa_ate) and not CANCELAR[0]
