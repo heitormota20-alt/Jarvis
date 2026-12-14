@@ -1098,6 +1098,15 @@ class Ilha(QWidget):
             self.avisos.insert(0, {"app": "Clima", "titulo": c.get("cidade", ""), "texto": "", "tipo": "clima", "c": c,
                                    "w": 340.0, "h": 116.0, "dur": 16.0})
             return
+        if estado == "noticias":                    # card de noticias (estado fica em jarvis_voz.NOTICIAS)
+            self.avisos = [a for a in self.avisos if a.get("tipo") != "noticias"]
+            if self.aviso and self.aviso.get("tipo") == "noticias":
+                self.aviso = None
+            av = {"app": "Notícias", "titulo": "Notícias", "texto": "", "tipo": "noticias", "w": 452.0, "h": 214.0,
+                  "dur": 1e9, "imgs": {}}
+            self.avisos.insert(0, av)
+            threading.Thread(target=self._baixar_capas_noticias, args=(av,), daemon=True).start()
+            return
         if estado == "humor":                       # reacao do robozinho (apaixonado, piscadinha, bocejo, tonto, comemorando)
             self.humor, self.humor_ate = texto, time.time() + 2.6
             _TOQUE_T[0] = time.time()
@@ -1251,6 +1260,24 @@ class Ilha(QWidget):
         self.empurrar_aviso({"app": "Bluetooth", "titulo": dev.get("nome", "Dispositivo"), "texto": texto, "tipo": "bt",
                              "evento": ev, "icone": dev.get("tipo", "bluetooth"), "bat": bat, "bat_txt": dev.get("bat_txt", ""), "dur": 5.5 if ev != "desconectou" else 3.5})
 
+    def _baixar_capas_noticias(self, av: dict) -> None:
+        """Baixa as fotos das materias (so o que o proprio feed traz) para o card."""
+        import urllib.request
+        n = _jv().NOTICIAS
+        for i, it in enumerate(list(n.get("itens", []))):
+            url = it.get("img") or ""
+            if not url:
+                continue
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 Jarvis/1.0"})
+                with urllib.request.urlopen(req, timeout=8) as r:
+                    dados = r.read(2_500_000)
+                im = QImage()
+                if im.loadFromData(dados) and not im.isNull():
+                    av["imgs"][i] = im.scaled(240, 240, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+            except Exception:  # noqa: BLE001
+                continue
+
     def empurrar_aviso(self, av: dict) -> None:
         fm = QFontMetrics(fonte(8.5))
         larg = 440.0 if av["tipo"] == "resposta" else 372.0
@@ -1298,13 +1325,15 @@ class Ilha(QWidget):
         agora = time.time()
         if self.aviso and agora - self.aviso["t_ini"] > self.aviso["dur"]:
             self.aviso = None
+        if self.aviso and self.aviso.get("tipo") == "noticias" and not _jv().NOTICIAS.get("ativo"):
+            self.aviso = None
         if self.aviso is None and self.avisos:
             self.aviso = self.avisos.pop(0)
             self.aviso["t_ini"] = agora
         av = self.aviso
-        if not av or self.estado in ("ouvindo", "pensando"):
+        if not av or self.estado == "ouvindo" or (self.estado == "pensando" and av["tipo"] != "noticias"):
             return None
-        if self.estado == "falando" and av["tipo"] not in ("resposta", "clima"):
+        if self.estado == "falando" and av["tipo"] not in ("resposta", "clima", "noticias"):
             return None
         return av
 
@@ -2413,6 +2442,87 @@ class Ilha(QWidget):
             p.setBrush(QColor(110, 190, 255))
             p.drawRoundedRect(QRectF(bx, by + 24, max(4.0, bw * min(100, int(chuva)) / 100.0), 4), 2, 2)
 
+    @staticmethod
+    def _capa(p, rect, im, raio=8.0):
+        """Foto recortada (cover) com cantos arredondados; sem foto, um bloco discreto."""
+        caminho = QPainterPath()
+        caminho.addRoundedRect(rect, raio, raio)
+        p.save()
+        p.setClipPath(caminho)
+        if im is not None:
+            w, h = im.width(), im.height()
+            esc = max(rect.width() / w, rect.height() / h)
+            sw, sh = rect.width() / esc, rect.height() / esc
+            p.drawImage(rect, im, QRectF((w - sw) / 2, (h - sh) / 2, sw, sh))
+        else:
+            p.fillRect(rect, QColor(255, 255, 255, 18))
+            p.setPen(QColor(255, 255, 255, 60))
+            p.setFont(fonte(max(8.0, rect.height() * 0.28), QFont.DemiBold))
+            p.drawText(rect, Qt.AlignCenter, "N")
+        p.restore()
+
+    def _aviso_noticias(self, p, r, av):
+        """Card de noticias: foto, fonte, manchete, resumo, botoes e carrossel das materias."""
+        n = _jv().NOTICIAS
+        itens = n.get("itens") or []
+        if not itens:
+            return
+        i = max(0, min(len(itens) - 1, int(n.get("idx", 0))))
+        it, imgs, lidas = itens[i], av.get("imgs", {}), n.get("lidas", set())
+        ac = _ac()
+        esq, topo = r.left() + 14, r.top() + 14
+        self._capa(p, QRectF(esq, topo, 84, 84), imgs.get(i), 10)
+        x0, larg = esq + 84 + 12, r.width() - 14 - 84 - 12 - 14
+        p.setPen(ac)
+        p.setFont(fonte(7.5, QFont.Bold))
+        p.drawText(QRectF(x0, topo - 1, larg, 12), Qt.AlignLeft | Qt.AlignVCenter,
+                   QFontMetrics(p.font()).elidedText(f"{str(n.get('fonte', '')).upper()}  ·  {i + 1} DE {len(itens)}", Qt.ElideRight, int(larg)))
+        p.setPen(QColor(247, 249, 253))
+        p.setFont(fonte(10.5, QFont.Bold))
+        fm = QFontMetrics(p.font())
+        tit = it.get("t", "")
+        if fm.boundingRect(0, 0, int(larg), 2000, Qt.TextWordWrap, tit).height() > fm.lineSpacing() * 2 + 2:
+            while len(tit) > 10 and fm.boundingRect(0, 0, int(larg), 2000, Qt.TextWordWrap, tit + "...").height() > fm.lineSpacing() * 2 + 2:
+                tit = tit[:-4].rstrip()
+            tit += "..."
+        p.drawText(QRectF(x0, topo + 13, larg, fm.lineSpacing() * 2 + 2), Qt.AlignLeft | Qt.TextWordWrap, tit)
+        p.setPen(QColor(165, 173, 196))
+        p.setFont(fonte(8))
+        fm2 = QFontMetrics(p.font())
+        res = it.get("r", "")
+        ry = topo + 13 + fm.lineSpacing() * 2 + 6
+        alt_res = fm2.lineSpacing() * 2 + 2
+        if res and fm2.boundingRect(0, 0, int(larg), 2000, Qt.TextWordWrap, res).height() > alt_res:
+            while len(res) > 10 and fm2.boundingRect(0, 0, int(larg), 2000, Qt.TextWordWrap, res + "...").height() > alt_res:
+                res = res[:-4].rstrip()
+            res += "..."
+        p.drawText(QRectF(x0, ry, larg, alt_res), Qt.AlignLeft | Qt.TextWordWrap, res)
+        # botoes
+        by = r.top() + 108
+        wp, wf = 118.0, 108.0
+        self._botao(p, QRectF(esq, by, wp, 22), "Próxima notícia  ▶", True, _jv().noticias_proxima)
+        self._botao(p, QRectF(esq + wp + 8, by, wf, 22), "Pular notícias", False, _jv().noticias_fechar)
+        # carrossel
+        cy = r.top() + 142
+        gap = 6.0
+        k = len(itens)
+        cw = (r.width() - 28 - gap * (k - 1)) / k
+        for j, jt in enumerate(itens):
+            cr = QRectF(esq + j * (cw + gap), cy, cw, 60)
+            atual = (j == i)
+            p.setPen(QPen(ac, 1.6) if atual else QPen(QColor(255, 255, 255, 26), 1.0))
+            p.setBrush(QColor(255, 255, 255, 14 if atual else 8))
+            p.drawRoundedRect(cr, 8, 8)
+            self._capa(p, QRectF(cr.left() + 4, cr.top() + 4, cr.width() - 8, 24), imgs.get(j), 5)
+            p.setPen(ac if j in lidas else (QColor(235, 239, 248) if atual else QColor(150, 158, 182)))
+            p.setFont(fonte(6.5, QFont.DemiBold))
+            tj = ("✓ " if j in lidas else "") + jt.get("t", "")
+            fmj = QFontMetrics(p.font())
+            while len(tj) > 6 and fmj.boundingRect(0, 0, int(cw - 8), 2000, Qt.TextWordWrap, tj).height() > fmj.lineSpacing() * 2 + 1:
+                tj = tj[:-4].rstrip() + "..."
+            p.drawText(QRectF(cr.left() + 4, cr.top() + 31, cr.width() - 8, fmj.lineSpacing() * 2 + 2), Qt.AlignLeft | Qt.TextWordWrap, tj)
+            self.alvos_aviso.append((cr, (lambda jj=j: _jv().noticias_ir(jj))))
+
     def _aviso_bt(self, p, r, av):
         ev, bat = av.get("evento"), av.get("bat")
         cx, cy = r.left() + 32, r.top() + r.height() / 2
@@ -2451,6 +2561,8 @@ class Ilha(QWidget):
             return self._aviso_bt(p, r, av)
         if av["tipo"] == "clima":
             return self._aviso_clima(p, r, av)
+        if av["tipo"] == "noticias":
+            return self._aviso_noticias(p, r, av)
         base = QColor(CORES_APP.get(av["app"], _acento_base().name()))
         logo_app(p, "?" if av["tipo"] == "resposta" else av["app"], r.left() + 27, r.top() + r.height() / 2, 24, base)
         x0 = r.left() + 50

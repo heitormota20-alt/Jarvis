@@ -932,19 +932,149 @@ def _buscar_manchetes(chave: str, quantas: int):
     return [], ultimo_erro
 
 
+def _limpar_html(txt: str) -> str:
+    txt = re.sub(r"<[^>]+>", " ", html.unescape(txt or ""))
+    return re.sub(r"\s+", " ", html.unescape(txt)).strip()
+
+
+def ler_noticias_ricas(xml_bytes: bytes, quantas: int):
+    """Como ler_manchetes, mas devolve dicts {t, link, r (resumo), img}. Gratis: so le o que o proprio feed traz."""
+    raiz = ET.fromstring(xml_bytes)
+    nome_fonte = ""
+    for f in raiz.iter():
+        if f.tag.rsplit("}", 1)[-1] == "title" and f.text:
+            nome_fonte = html.unescape(f.text.strip())
+            break
+    itens = []
+    for it in raiz.iter():
+        if it.tag.rsplit("}", 1)[-1] not in ("item", "entry"):
+            continue
+        titulo = link = resumo = img = ""
+        bruto = ""
+        for f in it:
+            ft = f.tag.rsplit("}", 1)[-1]
+            if ft == "title" and not titulo:
+                titulo = html.unescape((f.text or "").strip())
+            elif ft == "link" and not link:
+                link = (f.text or "").strip() or f.get("href", "")
+            elif ft in ("description", "summary", "encoded", "content") and not resumo:
+                bruto = bruto or (f.text or "")
+                resumo = _limpar_html(f.text or "")
+            elif ft in ("thumbnail", "content", "enclosure") and not img:
+                u = f.get("url", "")
+                tipo = (f.get("type", "") or "").lower()
+                if u and (tipo.startswith("image") or ft == "thumbnail" or re.search(r"\.(jpe?g|png|webp)(\?|$)", u, re.I)):
+                    img = u
+        if not img and bruto:
+            m = re.search(r"<img[^>]+src=[\"']([^\"']+)", html.unescape(bruto), re.I)
+            if m:
+                img = m.group(1)
+        if titulo:
+            if resumo.lower().startswith(titulo.lower()):
+                resumo = resumo[len(titulo):].strip(" -:.")
+            itens.append({"t": titulo, "link": link, "r": resumo[:260], "img": img})
+        if len(itens) >= quantas:
+            break
+    return itens, nome_fonte
+
+
+def _buscar_noticias_ricas(chave: str, quantas: int):
+    """(itens, fonte, erro). Mesma ordem de fontes de _buscar_manchetes."""
+    ultimo_erro = ""
+    for url in FEEDS.get(chave, FEEDS["geral"]):
+        try:
+            itens, fonte = ler_noticias_ricas(_baixar(url), quantas)
+        except Exception as e:  # noqa: BLE001
+            ultimo_erro = str(e)[:80]
+            continue
+        if itens:
+            if "news.google" in url:
+                for i in itens:
+                    i["t"] = re.sub(r"\s+-\s+[^-]{2,40}$", "", i["t"])
+                    i["r"] = ""
+            fonte = re.sub(r"\s*[-|:].*$", "", fonte).strip()[:22] or "Notícias"
+            print(f"   Noticias ({chave}) - fonte: {url}")
+            return itens, fonte, ""
+    return [], "", ultimo_erro
+
+
+# card de noticias da ilha: o estado fica aqui e a ilha so desenha (botoes chamam as funcoes abaixo)
+NOTICIAS = {"ativo": False, "itens": [], "idx": 0, "salto": None, "lidas": set(), "fonte": "", "assunto": "", "gen": 0,
+            "pular": threading.Event()}
+
+
+def noticias_proxima() -> None:
+    n = NOTICIAS
+    if n["ativo"]:
+        n["pular"].set()
+        try:
+            sd.stop()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def noticias_ir(i: int) -> None:
+    n = NOTICIAS
+    if n["ativo"] and 0 <= i < len(n["itens"]):
+        n["salto"] = i            # a leitura salta para ca ao terminar a fala atual
+        noticias_proxima()
+
+
+def noticias_fechar() -> None:
+    n = NOTICIAS
+    n["gen"] += 1
+    n["ativo"] = False
+    n["pular"].set()
+    try:
+        sd.stop()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _ler_noticias_em_sequencia(gen: int) -> None:
+    n = NOTICIAS
+    while n["gen"] == gen and n["ativo"] and n["idx"] < len(n["itens"]):
+        it = n["itens"][n["idx"]]
+        n["pular"].clear()
+        resumo = it.get("r", "")
+        frase = it["t"] + ("." if not it["t"].endswith((".", "!", "?")) else "")
+        if resumo:
+            frase += " " + (_dividir_fala(resumo)[0] if resumo else "")
+        try:
+            falar(f"{ORDINAIS[min(n['idx'], 6)]}: {frase}")
+        except Exception:  # noqa: BLE001
+            pass
+        if n["gen"] != gen or not n["ativo"]:
+            return
+        if n.get("salto") is not None:
+            n["idx"], n["salto"] = n["salto"], None
+        else:
+            n["lidas"].add(n["idx"])
+            n["idx"] += 1
+    if n["gen"] == gen:
+        time.sleep(4.0)           # deixa o card aberto um instante no fim
+        if n["gen"] == gen:
+            n["ativo"] = False
+
+
 def obter_noticias(assunto: str = "geral", quantas: int = 5):
     chave = _sem_acento(str(assunto or "geral")).strip()
     chave = {"tech": "tecnologia", "esporte": "esportes", "internacional": "mundo", "games": "jogos", "game": "jogos",
              "videogame": "jogos", "videogames": "jogos",
              "mercado": "economia", "financas": "economia", "futebol": "esportes"}.get(chave, chave)
     quantas = max(1, min(7, int(quantas or 5)))
-    itens, erro = _buscar_manchetes(chave, quantas)
-    if itens:
-        for titulo, link in itens:
-            print(f"   - {titulo}\n     {link}")
-        falado = " ".join(f"{ORDINAIS[i]}: {t}." for i, (t, _) in enumerate(itens))
-        return True, f"Estas sao as principais manchetes. {falado}"
-    return False, f"Nao consegui buscar as noticias agora. {erro}".strip()
+    itens, fonte, erro = _buscar_noticias_ricas(chave, quantas)
+    if not itens:
+        return False, f"Nao consegui buscar as noticias agora. {erro}".strip()
+    for i in itens:
+        print(f"   - {i['t']}\n     {i['link']}")
+    n = NOTICIAS
+    n["gen"] += 1
+    gen = n["gen"]
+    n.update({"ativo": True, "itens": itens, "idx": 0, "lidas": set(), "fonte": fonte, "assunto": chave})
+    _ui("noticias", json.dumps({"gen": gen, "n": len(itens)}))
+    threading.Thread(target=_ler_noticias_em_sequencia, args=(gen,), daemon=True).start()
+    return True, "Aqui estao as principais noticias."
 
 
 # ------------------------------------------------ agenda (Google Agenda via endereco iCal secreto)
@@ -3644,6 +3774,14 @@ def atalho_direto(fala: str):
                     re.sub(r"\s+", " ", re.sub(r"[,.!?;]", " ", t)).strip()):
         return f"{ok} Um instante.", {"tipo": "resumo_dia"}
 
+    # card de noticias aberto: "proxima noticia", "pula essa", "fecha as noticias"
+    if NOTICIAS["ativo"]:
+        if re.search(r"\b(fecha|fechar|para|parar|chega|encerra|encerrar|cancela)\b", t) and re.search(r"\b(noticia|noticias|leitura)\b", t):
+            noticias_fechar()
+            return f"{ok}", {"tipo": "nada"}
+        if re.search(r"\b(proxima|proximo|pula|pular|avanca|seguinte)\b", t) and re.search(r"\b(noticia|noticias|essa|esse|essa ai)\b", t):
+            noticias_proxima()
+            return f"{ok}", {"tipo": "nada"}
     # resumo do dia, clima e noticias
     if re.search(r"\b(resumo do dia|resumo da manha|resumo de hoje|briefing|como esta meu dia|o que tem pra hoje)\b", t):
         return f"{ok} Um instante.", {"tipo": "resumo_dia"}
