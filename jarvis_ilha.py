@@ -984,6 +984,11 @@ def _log_musica(msg: str) -> None:
         pass
 
 
+def _zapmod():
+    import jarvis_whatsapp
+    return jarvis_whatsapp
+
+
 class Ilha(QWidget):
     def __init__(self, ponte: Ponte):
         super().__init__()
@@ -1106,6 +1111,12 @@ class Ilha(QWidget):
                   "dur": 1e9, "imgs": {}}
             self.avisos.insert(0, av)
             threading.Thread(target=self._baixar_capas_noticias, args=(av,), daemon=True).start()
+            return
+        if estado == "zap":                         # card "posso mandar?" do WhatsApp (estado em jarvis_whatsapp.ESTADO)
+            self.avisos = [a for a in self.avisos if a.get("tipo") != "zap"]
+            if self.aviso and self.aviso.get("tipo") == "zap":
+                self.aviso = None
+            self.avisos.insert(0, {"app": "WhatsApp", "titulo": "WhatsApp", "texto": "", "tipo": "zap", "w": 400.0, "h": 150.0, "dur": 1e9})
             return
         if estado == "humor":                       # reacao do robozinho (apaixonado, piscadinha, bocejo, tonto, comemorando)
             self.humor, self.humor_ate = texto, time.time() + 2.6
@@ -1300,7 +1311,7 @@ class Ilha(QWidget):
         """Cartao do Claude Code com botoes na tela (nao abre o painel ao passar o mouse)."""
         if self.cc.get("permissoes"):
             return True
-        if self.aviso and self.aviso.get("tipo") == "noticias" and self.estado != "ouvindo":
+        if self.aviso and self.aviso.get("tipo") in ("noticias", "zap") and self.estado != "ouvindo":
             return True          # card de noticias tem botoes: passar o mouse nao expande a ilha
         agora = time.time()
         return any(x["estado"] == "terminou" and not x.get("visto") and agora - x.get("fim", 0) < 15
@@ -1329,13 +1340,15 @@ class Ilha(QWidget):
             self.aviso = None
         if self.aviso and self.aviso.get("tipo") == "noticias" and not _jv().NOTICIAS.get("ativo"):
             self.aviso = None
+        if self.aviso and self.aviso.get("tipo") == "zap" and not _zapmod().ESTADO.get("ativo"):
+            self.aviso = None
         if self.aviso is None and self.avisos:
             self.aviso = self.avisos.pop(0)
             self.aviso["t_ini"] = agora
         av = self.aviso
-        if not av or self.estado == "ouvindo" or (self.estado == "pensando" and av["tipo"] != "noticias"):
+        if not av or self.estado == "ouvindo" or (self.estado == "pensando" and av["tipo"] not in ("noticias", "zap")):
             return None
-        if self.estado == "falando" and av["tipo"] not in ("resposta", "clima", "noticias"):
+        if self.estado == "falando" and av["tipo"] not in ("resposta", "clima", "noticias", "zap"):
             return None
         return av
 
@@ -2525,6 +2538,63 @@ class Ilha(QWidget):
             p.drawText(QRectF(cr.left() + 4, cr.top() + 31, cr.width() - 8, fmj.lineSpacing() * 2 + 2), Qt.AlignLeft | Qt.TextWordWrap, tj)
             self.alvos_aviso.append((cr, (lambda jj=j: _jv().noticias_ir(jj))))
 
+    def _aviso_zap(self, p, r, av, t):
+        """Card do WhatsApp: contato, rascunho em balao e botoes Nao / Sim, manda (depois: enviando... / enviado)."""
+        z = _zapmod().ESTADO
+        verde = QColor(37, 211, 102)
+        nome, texto, etapa = z.get("contato", ""), z.get("texto", ""), z.get("etapa", "")
+        esq, topo = r.left() + 16, r.top() + 14
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 30))
+        p.drawEllipse(QRectF(esq, topo, 36, 36))
+        p.setPen(QColor(240, 243, 250))
+        p.setFont(fonte(13, QFont.DemiBold))
+        p.drawText(QRectF(esq, topo, 36, 36), Qt.AlignCenter, (nome[:1] or "?").upper())
+        x0 = esq + 46
+        p.setPen(QColor(247, 249, 253))
+        p.setFont(fonte(10.5, QFont.Bold))
+        p.drawText(QRectF(x0, topo, r.width() - 80, 18), Qt.AlignLeft | Qt.AlignVCenter,
+                   QFontMetrics(p.font()).elidedText(nome, Qt.ElideRight, int(r.width() - 80)))
+        p.setPen(verde)
+        p.setFont(fonte(8, QFont.DemiBold))
+        sub = {"confirmando": "WhatsApp  ·  posso mandar?", "enviando": "WhatsApp  ·  enviando...",
+               "enviado": "WhatsApp  ·  enviado", "erro": "WhatsApp  ·  não consegui enviar"}.get(etapa, "WhatsApp")
+        if etapa == "erro":
+            p.setPen(QColor(255, 120, 110))
+        p.drawText(QRectF(x0, topo + 19, r.width() - 80, 14), Qt.AlignLeft | Qt.AlignVCenter, sub)
+        # balao com o rascunho
+        bx, by, bw = x0, topo + 42, r.width() - 46 - 32
+        fm = QFontMetrics(fonte(9.5))
+        tx = texto
+        while len(tx) > 8 and fm.boundingRect(0, 0, int(bw - 20), 2000, Qt.TextWordWrap, tx).height() > fm.lineSpacing() * 2 + 1:
+            tx = tx[:-4].rstrip() + "..."
+        bh = fm.boundingRect(0, 0, int(bw - 20), 2000, Qt.TextWordWrap, tx).height() + 14
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(37, 211, 102, 235))
+        p.drawRoundedRect(QRectF(bx, by, bw, bh), 12, 12)
+        p.setPen(QColor(8, 40, 22))
+        p.setFont(fonte(9.5))
+        p.drawText(QRectF(bx + 10, by + 7, bw - 20, bh - 10), Qt.AlignLeft | Qt.TextWordWrap, tx)
+        yb = r.bottom() - 32
+        if etapa == "confirmando":
+            wsim = 96.0
+            self._botao(p, QRectF(r.right() - 16 - wsim, yb, wsim, 24), "Sim, manda", True, _zapmod().confirmar)
+            self._botao(p, QRectF(r.right() - 16 - wsim - 8 - 60, yb, 60, 24), "Não", False, _zapmod().cancelar)
+        elif etapa == "enviando":
+            n = int(t * 3) % 4
+            p.setPen(verde)
+            p.setFont(fonte(8.5, QFont.DemiBold))
+            p.drawText(QRectF(r.right() - 16 - 120, yb, 120, 24), Qt.AlignRight | Qt.AlignVCenter, "enviando" + "." * n)
+        elif etapa == "enviado":
+            p.setPen(verde)
+            p.setFont(fonte(9.5, QFont.Bold))
+            p.drawText(QRectF(r.right() - 16 - 120, yb, 120, 24), Qt.AlignRight | Qt.AlignVCenter, "enviado  ✓")
+        elif etapa == "erro":
+            p.setPen(QColor(255, 150, 140))
+            p.setFont(fonte(8))
+            p.drawText(QRectF(x0, yb, r.width() - 80, 24), Qt.AlignLeft | Qt.AlignVCenter,
+                       QFontMetrics(p.font()).elidedText(z.get("erro", ""), Qt.ElideRight, int(r.width() - 80)))
+
     def _aviso_bt(self, p, r, av):
         ev, bat = av.get("evento"), av.get("bat")
         cx, cy = r.left() + 32, r.top() + r.height() / 2
@@ -2565,6 +2635,8 @@ class Ilha(QWidget):
             return self._aviso_clima(p, r, av)
         if av["tipo"] == "noticias":
             return self._aviso_noticias(p, r, av)
+        if av["tipo"] == "zap":
+            return self._aviso_zap(p, r, av, t)
         base = QColor(CORES_APP.get(av["app"], _acento_base().name()))
         logo_app(p, "?" if av["tipo"] == "resposta" else av["app"], r.left() + 27, r.top() + r.height() / 2, 24, base)
         x0 = r.left() + 50

@@ -785,7 +785,7 @@ def tocar_youtube(acao):
 
 # ------------------------------------------------------------ clima e noticias
 CIDADE_PADRAO = "São Bernardo do Campo"  # troque com "cidade" em jarvis_config.json
-ACOES_COM_RESPOSTA = {"todoist", "clima", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
+ACOES_COM_RESPOSTA = {"whatsapp", "todoist", "clima", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
 SEM_ESPERA = {"todoist", "resumo_dia", "habito", "rotina", "memoria", "chat", "claude_perm", "versao", "letra_notch", "trocar_voz", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler"}  # nao precisam do "Um instante"  # o resultado delas e falado em voz alta
 
 CODIGOS_CLIMA = {
@@ -3554,6 +3554,15 @@ def _rotina_atalho(fala: str, t: str, ok: str):
 
 
 
+def _zap():
+    """Modulo do WhatsApp (mandar/responder com confirmacao), configurado na primeira vez."""
+    import jarvis_whatsapp as z
+    if not getattr(z, "_ligado", False):
+        z.configurar(ui=_ui, config=_config, notifs=NOTIFS_RECENTES)
+        z._ligado = True
+    return z
+
+
 def atalho_direto(fala: str):
     """Pedidos comuns resolvidos sem o modelo (rapido e sem erro). Devolve (fala, acao) ou None."""
     t = _sem_acento(fala).strip(" .!?,;")
@@ -3773,6 +3782,24 @@ def atalho_direto(fala: str):
     if re.fullmatch(r"(?:(?:oi|ola|e ai|opa)\s+)?(?:jarvis\s+)?bom dia(?:\s+jarvis)?(?:\s+(?:tudo bem|como vai(?: voce)?|chefe|senhor))?",
                     re.sub(r"\s+", " ", re.sub(r"[,.!?;]", " ", t)).strip()):
         return f"{ok} Um instante.", {"tipo": "resumo_dia"}
+
+    # WhatsApp: confirmacao ("sim, manda" / "nao") e novos pedidos ("manda mensagem pro Jose dizendo ...", "responde dizendo ...")
+    try:
+        z = _zap()
+        if z.aguardando():
+            r = z.resposta_por_voz(t)
+            if r == "sim":
+                z.confirmar()
+                return f"{ok}", {"tipo": "nada"}
+            if r == "nao":
+                z.cancelar()
+                return "Beleza, não mandei.", {"tipo": "nada"}
+        if re.search(r"\b(manda|mande|envia|envie|responde|responda|escreve|escreva)\b", t) and re.search(r"\b(dizendo|falando|escrevendo|perguntando|avisando|que|com)\b", t):
+            pedido = z.extrair(fala)
+            if pedido:
+                return f"{ok}", {"tipo": "whatsapp", "contato": pedido[0], "texto": pedido[1]}
+    except Exception as e:  # noqa: BLE001
+        print("   WhatsApp: erro no atalho:", str(e)[:80])
 
     # card de noticias aberto: "proxima noticia", "pula essa", "fecha as noticias"
     if NOTICIAS["ativo"]:
@@ -4048,6 +4075,8 @@ def executar_acao(acao):
             return True, url
         if tipo == "clima":
             return obter_clima(str(acao.get("cidade", "")), str(acao.get("quando", "hoje")))
+        if tipo == "whatsapp":
+            return _zap().preparar(str(acao.get("contato", "")), str(acao.get("texto", "")))
         if tipo == "noticias":
             return obter_noticias(str(acao.get("assunto", "geral")), acao.get("quantas", 5))
         if tipo == "resumo_dia":
