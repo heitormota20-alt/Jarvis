@@ -247,6 +247,84 @@ def enviar(contato: str, texto: str) -> str:
                 pass
 
 
+# ------------------------------------------------------------------ caixa de entrada (previa das mensagens)
+CAIXA: list = []      # ultimas mensagens do WhatsApp vindas das notificacoes: {contato, texto, audio, dur, t}
+_RE_AUDIO = re.compile(r"(🎤|🎙|🎧|mensagem de voz|voice message|\báudio\b|\baudio\b)", re.I)
+
+
+def registrar_msg(n: dict) -> dict:
+    """Guarda a mensagem (da notificacao do Windows) e devolve {contato, texto, audio, dur, t}."""
+    contato = str(n.get("titulo", "")).strip()
+    texto = str(n.get("texto", "")).strip()
+    audio = bool(_RE_AUDIO.search(texto))
+    m = re.search(r"\b(\d{1,2}:\d{2})\b", texto)
+    info = {"contato": contato, "texto": texto, "audio": audio, "dur": m.group(1) if (audio and m) else "", "t": time.time()}
+    CAIXA.append(info)
+    del CAIXA[:-12]
+    return info
+
+
+def ultimo_audio() -> str:
+    """Contato do audio mais recente (ou da mensagem mais recente, se nao houver audio)."""
+    for i in reversed(CAIXA):
+        if i["audio"]:
+            return i["contato"]
+    return CAIXA[-1]["contato"] if CAIXA else ""
+
+
+def enviar_agora(contato: str, texto: str) -> None:
+    """Resposta digitada pelo proprio usuario: envia direto (sem o 'posso mandar?'), mostrando enviando/enviado no card."""
+    ESTADO["gen"] += 1
+    ESTADO.update({"ativo": True, "etapa": "enviando", "contato": contato, "texto": texto, "erro": ""})
+    _ui("zap", json.dumps({"gen": ESTADO["gen"]}))
+    threading.Thread(target=_enviar_thread, args=(ESTADO["gen"],), daemon=True).start()
+
+
+def abrir_conversa(contato: str) -> str:
+    """Abre a conversa no WhatsApp Desktop (para ouvir os audios, por exemplo). Devolve "" ou o erro."""
+    if os.name != "nt":
+        return "so funciona no Windows"
+    fone = _fone_do_contato(contato)
+    try:
+        if fone:
+            os.startfile("whatsapp://send?phone=" + fone)  # noqa: S606
+            return "" if _whatsapp_em_foco(7.0) else "nao consegui abrir o WhatsApp"
+        os.startfile("whatsapp:")  # noqa: S606
+        if not _whatsapp_em_foco(7.0):
+            return "nao consegui abrir o WhatsApp"
+        if not contato:
+            return ""
+        antigo = ""
+        try:
+            antigo = _clip_ler()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            time.sleep(1.2)
+            _tecla("ctrl", "f")
+            time.sleep(0.5)
+            if not _whatsapp_em_foco(1.0):
+                return "o WhatsApp saiu de foco"
+            _colar(contato)
+            time.sleep(1.5)
+            if not _whatsapp_em_foco(1.0):
+                return "o WhatsApp saiu de foco"
+            _tecla("enter")
+        finally:
+            if antigo:
+                try:
+                    _clip_escrever(antigo)
+                except Exception:  # noqa: BLE001
+                    pass
+        return ""
+    except Exception as e:  # noqa: BLE001
+        return str(e)[:60]
+
+
+def abrir_conversa_async(contato: str) -> None:
+    threading.Thread(target=abrir_conversa, args=(contato,), daemon=True).start()
+
+
 # ------------------------------------------------------------------ voz: "sim, manda" / "nao"
 _RE_SIM = re.compile(r"^(?:jarvis[, ]*)?(?:sim|pode|pode mandar|pode enviar|manda|manda ai|envia|enviar|confirma|isso|bora|claro|fechou|beleza|ok)\b")
 _RE_NAO = re.compile(r"^(?:jarvis[, ]*)?(?:nao|cancela|cancelar|deixa|deixa quieto|esquece|para|melhor nao)\b")

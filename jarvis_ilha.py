@@ -1149,6 +1149,9 @@ class Ilha(QWidget):
         if "notifs_novas" in d:
             for n in d.pop("notifs_novas"):
                 self.dados["historico"] = (self.dados["historico"] + [n])[-8:]
+                if n.get("app") == "WhatsApp" and n.get("titulo") and not _jv().MUDO[0] and _config().get("zap_previa", True):
+                    self._zap_msg(n)
+                    continue
                 self.empurrar_aviso({**n, "tipo": "notif", "dur": 6.5})
         if "capa" in d:
             pm = QPixmap()
@@ -1289,6 +1292,22 @@ class Ilha(QWidget):
             except Exception:  # noqa: BLE001
                 continue
 
+    def _zap_msg(self, n: dict) -> None:
+        """Previa de mensagem do WhatsApp: contato, texto (ou audio) e botoes Responder / Abrir conversa."""
+        info = _zapmod().registrar_msg(n)
+        self.avisos = [a for a in self.avisos if not (a.get("tipo") == "zapmsg" and a["m"]["contato"] == info["contato"])]
+        if self.aviso and self.aviso.get("tipo") == "zapmsg" and self.aviso["m"]["contato"] == info["contato"]:
+            self.aviso = None
+        self.avisos.append({"app": "WhatsApp", "titulo": info["contato"], "texto": info["texto"], "tipo": "zapmsg",
+                            "w": 410.0, "h": 128.0, "dur": 20.0, "m": info})
+
+    def _zap_responder(self, contato: str) -> None:
+        """Abre a caixinha para digitar a resposta (Enter envia)."""
+        if getattr(self, "_zap_jan", None) is None:
+            self._zap_jan = RespostaZap()
+        self._zap_jan.abrir(contato, self.geometry())
+        self.aviso = None                      # fecha a previa enquanto escreve
+
     def empurrar_aviso(self, av: dict) -> None:
         fm = QFontMetrics(fonte(8.5))
         larg = 440.0 if av["tipo"] == "resposta" else 372.0
@@ -1311,7 +1330,7 @@ class Ilha(QWidget):
         """Cartao do Claude Code com botoes na tela (nao abre o painel ao passar o mouse)."""
         if self.cc.get("permissoes"):
             return True
-        if self.aviso and self.aviso.get("tipo") in ("noticias", "zap") and self.estado != "ouvindo":
+        if self.aviso and self.aviso.get("tipo") in ("noticias", "zap", "zapmsg") and self.estado != "ouvindo":
             return True          # card de noticias tem botoes: passar o mouse nao expande a ilha
         agora = time.time()
         return any(x["estado"] == "terminou" and not x.get("visto") and agora - x.get("fim", 0) < 15
@@ -1346,9 +1365,9 @@ class Ilha(QWidget):
             self.aviso = self.avisos.pop(0)
             self.aviso["t_ini"] = agora
         av = self.aviso
-        if not av or self.estado == "ouvindo" or (self.estado == "pensando" and av["tipo"] not in ("noticias", "zap")):
+        if not av or self.estado == "ouvindo" or (self.estado == "pensando" and av["tipo"] not in ("noticias", "zap", "zapmsg")):
             return None
-        if self.estado == "falando" and av["tipo"] not in ("resposta", "clima", "noticias", "zap"):
+        if self.estado == "falando" and av["tipo"] not in ("resposta", "clima", "noticias", "zap", "zapmsg"):
             return None
         return av
 
@@ -2595,6 +2614,40 @@ class Ilha(QWidget):
             p.drawText(QRectF(x0, yb, r.width() - 80, 24), Qt.AlignLeft | Qt.AlignVCenter,
                        QFontMetrics(p.font()).elidedText(z.get("erro", ""), Qt.ElideRight, int(r.width() - 80)))
 
+    def _aviso_zapmsg(self, p, r, av):
+        """Previa de mensagem do WhatsApp (texto ou audio) com Responder / Abrir conversa."""
+        m = av["m"]
+        verde = QColor(37, 211, 102)
+        nome = m["contato"]
+        esq, topo = r.left() + 16, r.top() + 14
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 30))
+        p.drawEllipse(QRectF(esq, topo, 36, 36))
+        p.setPen(QColor(240, 243, 250))
+        p.setFont(fonte(13, QFont.DemiBold))
+        p.drawText(QRectF(esq, topo, 36, 36), Qt.AlignCenter, (nome[:1] or "?").upper())
+        x0, larg = esq + 46, r.width() - 16 - 46 - 16
+        p.setPen(QColor(247, 249, 253))
+        p.setFont(fonte(10.5, QFont.Bold))
+        p.drawText(QRectF(x0, topo - 1, larg, 18), Qt.AlignLeft | Qt.AlignVCenter,
+                   QFontMetrics(p.font()).elidedText(nome, Qt.ElideRight, int(larg)))
+        p.setPen(verde)
+        p.setFont(fonte(8, QFont.DemiBold))
+        p.drawText(QRectF(x0, topo + 17, larg, 14), Qt.AlignLeft | Qt.AlignVCenter,
+                   "WhatsApp  ·  áudio" + (f"  {m['dur']}" if m.get("dur") else "") if m.get("audio") else "WhatsApp  ·  nova mensagem")
+        p.setPen(QColor(205, 211, 228))
+        p.setFont(fonte(9))
+        fm = QFontMetrics(p.font())
+        tx = ("🎤 Mensagem de voz" + (f" ({m['dur']})" if m.get("dur") else "")) if m.get("audio") else m.get("texto", "")
+        while len(tx) > 8 and fm.boundingRect(0, 0, int(larg), 2000, Qt.TextWordWrap, tx).height() > fm.lineSpacing() * 2 + 1:
+            tx = tx[:-4].rstrip() + "..."
+        p.drawText(QRectF(x0, topo + 36, larg, fm.lineSpacing() * 2 + 2), Qt.AlignLeft | Qt.TextWordWrap, tx)
+        yb = r.bottom() - 34
+        wr, wa = 88.0, 118.0
+        self._botao(p, QRectF(r.right() - 16 - wr, yb, wr, 24), "Responder", True, lambda c=nome: self._zap_responder(c))
+        self._botao(p, QRectF(r.right() - 16 - wr - 8 - wa, yb, wa, 24), "Abrir conversa", False,
+                    lambda c=nome: (_zapmod().abrir_conversa_async(c), setattr(self, "aviso", None)))
+
     def _aviso_bt(self, p, r, av):
         ev, bat = av.get("evento"), av.get("bat")
         cx, cy = r.left() + 32, r.top() + r.height() / 2
@@ -2637,6 +2690,8 @@ class Ilha(QWidget):
             return self._aviso_noticias(p, r, av)
         if av["tipo"] == "zap":
             return self._aviso_zap(p, r, av, t)
+        if av["tipo"] == "zapmsg":
+            return self._aviso_zapmsg(p, r, av)
         base = QColor(CORES_APP.get(av["app"], _acento_base().name()))
         logo_app(p, "?" if av["tipo"] == "resposta" else av["app"], r.left() + 27, r.top() + r.height() / 2, 24, base)
         x0 = r.left() + 50
@@ -5797,6 +5852,69 @@ def _laco_dados(ponte: Ponte) -> None:
 
 
 # ------------------------------------------------------------------ mini chat
+class RespostaZap(QWidget):
+    """Caixinha para digitar a resposta de uma mensagem do WhatsApp (Enter envia, Esc fecha)."""
+
+    def __init__(self):
+        super().__init__(None, Qt.Window | Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint | Qt.Tool)
+        from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout
+        self.contato = ""
+        self.setFixedWidth(420)
+        self.setStyleSheet("""
+            QWidget { background: #14161d; color: #e6e9f2; font-family: 'Segoe UI'; font-size: 10pt; }
+            QLineEdit { background: #1f2330; border: 1px solid #2c3142; border-radius: 10px; padding: 8px 12px; color: #fff; }
+            QLineEdit:focus { border: 1px solid #25d366; }
+            QPushButton { background: #25d366; border: none; border-radius: 10px; padding: 8px 14px; color: #08280f; font-weight: 700; }
+            QPushButton#fraco { background: #232838; color: #aab1c8; font-weight: 400; }
+        """)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(14, 12, 14, 12)
+        self.titulo = QLabel("")
+        self.titulo.setStyleSheet("color:#25d366; font-weight:700;")
+        lay.addWidget(self.titulo)
+        linha = QHBoxLayout()
+        self.campo = QLineEdit()
+        self.campo.setPlaceholderText("Escreva a resposta e aperte Enter")
+        self.campo.returnPressed.connect(self._enviar)
+        enviar = QPushButton("Enviar")
+        enviar.clicked.connect(self._enviar)
+        cancelar = QPushButton("✕")
+        cancelar.setObjectName("fraco")
+        cancelar.clicked.connect(self.hide)
+        linha.addWidget(self.campo, 1)
+        linha.addWidget(enviar)
+        linha.addWidget(cancelar)
+        lay.addLayout(linha)
+
+    def abrir(self, contato: str, geo_ilha=None):
+        self.contato = contato
+        self.titulo.setText(f"Responder {contato} no WhatsApp")
+        self.campo.clear()
+        try:
+            tela = QGuiApplication.primaryScreen().availableGeometry()
+            self.adjustSize()
+            self.move(tela.center().x() - self.width() // 2, tela.top() + 150)
+        except Exception:  # noqa: BLE001
+            pass
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        self.campo.setFocus()
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key_Escape:
+            self.hide()
+            return
+        super().keyPressEvent(e)
+
+    def _enviar(self):
+        txt = self.campo.text().strip()
+        if not txt or not self.contato:
+            return
+        self.hide()
+        _zapmod().enviar_agora(self.contato, txt)
+
+
 class ChatJanela(QWidget):
     """Janelinha para conversar por texto e ver o historico das conversas (voz e texto)."""
 

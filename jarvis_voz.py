@@ -3795,6 +3795,14 @@ def atalho_direto(fala: str):
             if r == "nao":
                 z.cancelar()
                 return "Beleza, não mandei.", {"tipo": "nada"}
+        m_ab = re.match(r"^(?:jarvis[, ]*)?(?:abre|abrir|abra|mostra|mostrar|me leva (?:pra|para))\s+(?:o\s+|a\s+|esse\s+|essa\s+|ultimo\s+|ultima\s+)*(conversa|chat|audio|audios|zap|whatsapp)\b\s*(?:do|da|de|com|dele|dela)?\s*(?P<c>.*)$", t)
+        if m_ab and m_ab.group(1) in ("conversa", "chat", "audio", "audios") or (m_ab and m_ab.group("c")):
+            alvo = (m_ab.group("c") or "").strip()
+            if alvo in ("", "dele", "dela", "ultimo", "ultima", "zap", "whatsapp"):
+                alvo = z.ultimo_audio() if (m_ab.group(1) in ("audio", "audios") or not z.CAIXA) else (z.CAIXA[-1]["contato"] if z.CAIXA else "")
+            if alvo:
+                z.abrir_conversa_async(alvo)
+                return f"{ok} Abrindo a conversa com {alvo}.", {"tipo": "nada"}
         if re.search(r"\b(manda|mande|envia|envie|responde|responda|escreve|escreva|diz|diga|avisa|avise|pergunta|pergunte|fala|fale)\b", t) and re.search(r"\b(dizendo|falando|escrevendo|perguntando|avisando|que|com|se|como|quando|onde)\b", t):
             pedido = z.extrair(fala)
             if pedido:
