@@ -432,6 +432,7 @@ Quando o usuario pedir algo que uma acao resolve, preencha "acao". As acoes poss
 12. {"tipo":"trocar_voz","modo":"nome","nome":"dora ciborgue" ou "alex" ou "feminina" ou "padrao"...} - troca a VOZ do Jarvis pelo nome (Dora, Alex, Santa, Thalita, Antonio, Francisca; efeitos ciborgue, jarvis, natural). {"tipo":"trocar_voz","modo":"listar"} diz quais vozes existem.
 11b. {"tipo":"todoist","op":"ver","quando":"hoje" ou "amanha" ou "semana" ou "atrasadas"} / {"tipo":"todoist","op":"criar","titulo":"...","prazo":"amanha","urgente":false} / {"tipo":"todoist","op":"concluir","nome":"..."} - quando ele disser a palavra Todoist OU 'minha lista' (ex.: 'adiciona na minha lista comprar leite para amanha'); 'urgente' vira urgente:true.
 17. {"tipo":"whatsapp","contato":"nome de quem recebe (vazio = quem mandou a ultima mensagem)","texto":"a mensagem a enviar"} - manda/responde mensagem no WhatsApp: o Jarvis mostra o rascunho na ilha e so envia depois do "sim". Use para "manda mensagem pro Fulano dizendo ...", "responde dizendo ...", "avisa o Fulano que ...". Em "fala" diga so "Beleza.".
+18. {"tipo":"volume_app","app":"chrome" ou "spotify" ou "discord" ou "youtube"...,"nivel":0 a 100 ou "delta":-15/+15 ou "mudo":true/false} - volume so de UM programa (nao o volume geral). Use para "abaixa o Chrome", "Spotify em 40", "muta o Discord". Para o volume geral do PC continue usando a acao 4.
 11. {"tipo":"trello","op":"resumo","quando":"hoje" ou "amanha" ou "semana" ou "atrasados"} - cartoes do Trello com prazo. Tambem: {"tipo":"trello","op":"criar","titulo":"...","lista":"...","prazo":"sexta"}, {"tipo":"trello","op":"mover","cartao":"...","lista":"..."}, {"tipo":"trello","op":"concluir","cartao":"..."}. So use op "criar" quando ele pedir EXPLICITAMENTE para criar/adicionar/anotar; quando ele pedir para ver/mostrar/listar/saber, use op "resumo" (ou "lista"), nunca crie. "Tarefa" do @NOME@ SEMPRE significa cartao do Trello: nunca pergunte em qual ferramenta, crie direto (se faltar o titulo use {"tipo":"trello","op":"perguntar_titulo"}), {"tipo":"trello","op":"lista","nome":"..."}.
 
 Exemplos:
@@ -786,7 +787,7 @@ def tocar_youtube(acao):
 
 # ------------------------------------------------------------ clima e noticias
 CIDADE_PADRAO = "São Bernardo do Campo"  # troque com "cidade" em jarvis_config.json
-ACOES_COM_RESPOSTA = {"whatsapp", "todoist", "clima", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
+ACOES_COM_RESPOSTA = {"volume_app", "whatsapp", "todoist", "clima", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
 SEM_ESPERA = {"todoist", "resumo_dia", "habito", "rotina", "memoria", "chat", "claude_perm", "versao", "letra_notch", "trocar_voz", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler"}  # nao precisam do "Um instante"  # o resultado delas e falado em voz alta
 
 CODIGOS_CLIMA = {
@@ -3575,6 +3576,15 @@ def atalho_direto(fala: str):
             return random.choice(["Tamo junto!", "Que isso, de boa.", "Tamo junto, cara.", "Imagina, sem stress.", "Tranquilo!"]), {"tipo": "nada"}
         return f"Por nada, {NOME}.", {"tipo": "nada"}
 
+    # volume so de um programa ("abaixa o Chrome", "Spotify em 40", "muta o Discord")
+    try:
+        import jarvis_volapp
+        _va = jarvis_volapp.interpretar(t)
+    except Exception:  # noqa: BLE001
+        _va = None
+    if _va:
+        return f"{ok}", _va
+
     # bateria dos dispositivos Bluetooth ("qual a bateria do meu fone?")
     if "bateria" in t and len(t) < 70 and re.search(r"\b(fone|mouse|teclado|controle|bluetooth|dispositivo|dispositivos|headset|caixa)\b", t):
         return (bateria_falada(t), {"tipo": "nada"})
@@ -4188,6 +4198,9 @@ def executar_acao(acao):
             return status_audio("Recording" if acao.get("entrada") else "Playback")
         if tipo == "midia":
             return controlar_midia(str(acao.get("alvo", "")).lower(), acao.get("vezes", 1))
+        if tipo == "volume_app":
+            import jarvis_volapp
+            return jarvis_volapp.executar(acao)
     except Exception as e:  # noqa: BLE001
         return False, f"Deu erro ao executar: {e}"
     return False, "Nao sei fazer essa acao ainda."
