@@ -560,7 +560,7 @@ class Barra(QWidget):
         # logo do Iniciar (os 4 quadradinhos do Windows), pintado com a cor do robozinho
         sq = 7
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(ac).lighter(112))
+        p.setBrush(QColor(ac))
         c0x, c0y = r.center().x() - sq - 1.5, r.center().y() - sq - 1.5
         for i in range(2):
             for j in range(2):

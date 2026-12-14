@@ -4688,9 +4688,7 @@ class Ilha(QWidget):
 
     def _refazer_icone(self):
         """Gera de novo o jarvis.ico/png (so se voce ja escolheu um modelo) e troca o icone da janela na hora."""
-        modelo = str(_config().get("icone_modelo") or "")
-        if not modelo:
-            return
+        modelo = str(_config().get("icone_modelo") or "limao")      # sem escolha = icone na cor do robo
         try:
             import jarvis_icone
             cor = cor_estado("ocioso")
@@ -4853,7 +4851,7 @@ class Ilha(QWidget):
         p.setPen(QColor(200, 206, 224))
         p.setFont(fonte(8.5, QFont.DemiBold))
         p.drawText(QRectF(area.left() + 2, y, 110, 40), Qt.AlignVCenter | Qt.AlignLeft, "Ícone do app")
-        atual_ic = str(_config().get("icone_modelo") or "")
+        atual_ic = str(_config().get("icone_modelo") or "limao")
         try:
             import jarvis_icone
             for i, (mod, nome_m) in enumerate(jarvis_icone.MODELOS):
@@ -6151,6 +6149,7 @@ def iniciar(funcao_jarvis) -> None:
     ilha = Ilha(ponte)
     ilha.show()
     _ILHA[0] = ilha
+    QTimer.singleShot(4000, ilha._refazer_icone)       # o icone do app acompanha a cor do robo desde que liga
     try:     # rede neural de presenca (humor + aprendizado); Ajustes: "presenca": false desliga
         import jarvis_presenca
         ilha.presenca = jarvis_presenca.iniciar(_config())
@@ -6159,7 +6158,7 @@ def iniciar(funcao_jarvis) -> None:
         print("presenca indisponivel:", str(e)[:100])
     try:     # barra de tarefas flutuante, embaixo (Ajustes > Personalidade liga/desliga)
         import jarvis_barra
-        ilha.barra = jarvis_barra.iniciar(ilha, _config, _acento_base, desenhar_mascote)
+        ilha.barra = jarvis_barra.iniciar(ilha, _config, lambda: cor_estado(getattr(ilha, "estado", "ocioso")), desenhar_mascote)
     except Exception as e:  # noqa: BLE001
         print("barra de baixo indisponivel:", str(e)[:100])
     bandeja = QSystemTrayIcon(_icone(), app)
