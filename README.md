@@ -84,4 +84,4 @@ Baixe o **JarvisSetup.exe** em [Releases](https://github.com/heitormota20-alt/Ja
 
 Quem tinha a versão antiga (pasta `Documentos\jarvis-voz`): rode `Limpar_instalacao_antiga.cmd` (também no Release) antes. Ele manda tudo para a Lixeira.
 
-Gerar um release novo: `git tag v1.0.1 && git push origin v1.0.1` (o GitHub Actions monta e publica o instalador).
+Gerar um release novo: mude o número em `instalador/VERSAO` e envie para o main (o GitHub Actions monta e publica o instalador).
