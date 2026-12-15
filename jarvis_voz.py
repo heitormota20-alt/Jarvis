@@ -5717,7 +5717,11 @@ def _falar_sem_trava(texto: str) -> None:
 
 def _frase_chamado() -> str:
     """O que ele diz quando voce chama so "Jarvis"."""
-    return "Fala!" if _tom() == "amigo" else f"Sim, {NOME}?"
+    if _tom() != "amigo":
+        return f"Sim, {NOME}?"
+    if not NOME or NOME == "amigo":                 # ainda sem nome cadastrado
+        return "Fala!"
+    return random.choice([f"Fala, {NOME}!", f"Diga, {NOME}!", f"Opa, {NOME}! Fala aí.", f"Tô aqui, {NOME}."])
 
 
 def saudacao() -> str:
