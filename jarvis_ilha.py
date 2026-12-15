@@ -1002,11 +1002,12 @@ class Ponte(QObject):
     abrir = Signal()      # abrir a janela do chat
 
 
-def _excluir_da_captura(win_id) -> bool:
-    """Faz a captura de tela ignorar a ilha (assim o vidro desfoca o que esta ATRAS dela). Windows 10 2004+."""
+def _excluir_da_captura(win_id, excluir: bool = True) -> bool:
+    """excluir=True: prints, gravacoes e lives ignoram a ilha (o vidro desfoca o que esta ATRAS dela). Windows 10 2004+.
+    excluir=False: a ilha aparece normalmente em prints e lives (padrao)."""
     try:
         import ctypes
-        return bool(ctypes.windll.user32.SetWindowDisplayAffinity(int(win_id), 0x11))
+        return bool(ctypes.windll.user32.SetWindowDisplayAffinity(int(win_id), 0x11 if excluir else 0)) and excluir
     except Exception:  # noqa: BLE001
         return False
 
@@ -1113,8 +1114,15 @@ class Ilha(QWidget):
 
     def showEvent(self, e):
         super().showEvent(e)
-        if _config().get("vidro", True):
-            self.captura_ok = _excluir_da_captura(int(self.winId()))
+        self._aplicar_prints()
+
+    def _aplicar_prints(self, esconder=None) -> None:
+        """Por padrao a ilha aparece em prints e lives. "Esconder dos prints" volta ao modo antigo (vidro desfocado)."""
+        if esconder is None:
+            esconder = bool(_config().get("esconder_dos_prints", False))
+        self.captura_ok = _excluir_da_captura(int(self.winId()), esconder and self.vidro_on)
+        if not self.captura_ok:
+            self.fundo = None                       # sem fotografar a tela: o vidro vira o fundo escuro liso
 
     # ------------------------------------------------------------ eventos de fora
     def mudar_estado(self, estado: str, texto: str = "") -> None:
@@ -1931,6 +1939,13 @@ class Ilha(QWidget):
     def _set_vidro(self, v):
         self.vidro_on = bool(v)
         _salvar_config("vidro", bool(v))
+        _CFG["t"] = 0.0
+        self._aplicar_prints()
+
+    def _set_prints(self, v):
+        _salvar_config("esconder_dos_prints", bool(v))
+        _CFG["t"] = 0.0
+        self._aplicar_prints(bool(v))
 
     def _trocar_saida(self, id_dispositivo: str) -> None:
         for sd in self.saidas:
@@ -4929,6 +4944,8 @@ class Ilha(QWidget):
             ("Estilo do notch", [("Sutil", True), ("Clássico", False)], self._set_sutil, lambda v: self.sutil == v),
             ("Letra no notch", [("Ligada", True), ("Desligada", False)], self._set_letra, lambda v: self.letra_notch == v),
             ("Vidro", [("Ligado", True), ("Desligado", False)], self._set_vidro, lambda v: self.vidro_on == v),
+            ("Em prints", [("Aparece", False), ("Esconde", True)], self._set_prints,
+             lambda v: bool(_config().get("esconder_dos_prints", False)) == v),
         ]
         fm = QFontMetrics(fonte(8.5, QFont.DemiBold))
         y = area.top() + 4
@@ -6303,6 +6320,39 @@ def iniciar(funcao_jarvis) -> None:
     sair.triggered.connect(lambda: _sair_limpo())
     menu.addAction(sair)
     bandeja.setContextMenu(menu)
+
+    # "Jarvis atualizado": ao abrir numa versao nova (atualizou antes de abrir ou reiniciou sozinho), conta o que mudou
+    def _novidades():
+        try:
+            with open(os.path.join(PASTA, ".jarvis_versao"), encoding="utf-8") as f:
+                novo = f.read().strip()
+        except OSError:
+            return
+        vista = str(_config().get("versao_vista") or "")
+        if not novo or novo == vista:
+            return
+        _salvar_config("versao_vista", novo)
+        if not vista:
+            return                          # instalacao nova: nada para contar ainda
+
+        def buscar():
+            import urllib.request
+            msgs = []
+            try:
+                req = urllib.request.Request(f"https://api.github.com/repos/heitormota20-alt/Jarvis/compare/{vista}...{novo}",
+                                             headers={"User-Agent": "jarvis", "Accept": "application/vnd.github+json"})
+                with urllib.request.urlopen(req, timeout=8) as r:
+                    dados = json.loads(r.read())
+                for c in reversed(dados.get("commits") or []):
+                    linha = (c.get("commit", {}).get("message") or "").splitlines()[0].strip()
+                    if linha and not linha.lower().startswith("merge"):
+                        msgs.append(linha)
+            except Exception:  # noqa: BLE001
+                pass
+            texto = " · ".join(msgs[:3]) + (f" (+{len(msgs) - 3})" if len(msgs) > 3 else "") if msgs else "Versão nova instalada."
+            ilha.empurrar_aviso({"app": "Jarvis", "titulo": "Jarvis atualizado", "texto": texto, "tipo": "notif", "dur": 12.0})
+        threading.Thread(target=buscar, daemon=True).start()
+    QTimer.singleShot(6000, _novidades)
 
     # atualizacao automatica: quando os arquivos do Jarvis mudam na pasta, ele se reinicia sozinho
     arquivos = [os.path.join(PASTA, n) for n in ("jarvis_voz.py", "jarvis_ilha.py", "jarvis_claude.py", "jarvis_hook.py", "jarvis_habitos.py", "jarvis_setup.py", "jarvis_barra.py", "jarvis_popups.py", "jarvis_paineis.py", "jarvis_presenca.py", "jarvis_ditado.py", "jarvis_central.py")]
