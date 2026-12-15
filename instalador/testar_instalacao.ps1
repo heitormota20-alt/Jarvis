@@ -1,6 +1,6 @@
 ﻿# Roda no GitHub Actions (Windows limpo): instala o JarvisSetup.exe como um usuario faria, confere tudo e desinstala.
 # Qualquer falha encerra com erro e o Release NAO e publicado.
-param([string]$Setup = "instalador\saida\JarvisSetup.exe")
+param([string]$Setup = (Get-ChildItem "instalador\saida\JarvisSetup-*.exe" | Select-Object -First 1).FullName)
 
 $ErrorActionPreference = "Continue"
 $diag = Join-Path $env:GITHUB_WORKSPACE "instalador\diag"

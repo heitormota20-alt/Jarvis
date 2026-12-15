@@ -1,6 +1,6 @@
 ## Como instalar
 
-1. Baixe o **JarvisSetup.exe** aqui embaixo, em *Assets*.
+1. Baixe o **JarvisSetup-(versão).exe** aqui embaixo, em *Assets*.
 2. Abra o arquivo. Se o Windows mostrar "O Windows protegeu o seu computador", clique em **Mais informações** e depois em **Executar assim mesmo** (o instalador ainda não tem assinatura digital paga).
 3. Escolha as opções (atalho, abrir com o Windows, cérebro local) e clique em **Instalar**.
 4. A janela verde **Preparando o Jarvis** baixa o Python e as bibliotecas só para o Jarvis (3 a 10 minutos, precisa de internet). Se a conexão cair, ela tenta de novo sozinha; se não der, aparece o botão **Tentar de novo**.

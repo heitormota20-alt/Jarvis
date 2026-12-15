@@ -59,7 +59,7 @@ jobs:
           "VERSAO=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           & $iscc "/DVersao=$v" instalador\jarvis.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          Get-Item instalador\saida\JarvisSetup.exe
+          Get-Item instalador\saida\JarvisSetup-*.exe
 
       - name: Testar a instalacao num Windows limpo (instala, confere, desinstala)
         shell: powershell
@@ -86,7 +86,7 @@ jobs:
           name: Jarvis v${{ env.VERSAO }}
           body_path: instalador/NOTAS.md
           files: |
-            instalador/saida/JarvisSetup.exe
+            instalador/saida/JarvisSetup-*.exe
             instalador/Limpar_instalacao_antiga.cmd
             instalador/Limpar_instalacao_antiga.ps1
 
