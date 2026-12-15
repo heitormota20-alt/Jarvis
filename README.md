@@ -48,3 +48,19 @@ Sem contas, sem servidor próprio, sem telemetria. A voz e o texto só saem do P
 ## Licença
 
 MIT. Veja `LICENSE`.
+
+## Voz local (VoiceStudio) e limpeza de disco
+
+**Voz do Jarvis com o VoiceStudio** (opcional, 100% local e gratuito)
+1. Abra o VoiceStudio (app instalado no PC) e deixe-o rodando; ele serve uma API compatível com OpenAI.
+2. Crie o perfil de voz do Jarvis dentro do VoiceStudio (aba de vozes/clonagem) e anote o id do perfil.
+3. No `jarvis_config.json` coloque: `"voz_motor": "voicestudio"`, `"voicestudio_voz": "<id do perfil>"` e, se a porta não for a padrão, `"voicestudio_url": "http://localhost:3900"`.
+4. Teste sem o VoiceStudio aberto: `python jarvis_vozstudio.py --autoteste`. Se o VoiceStudio estiver fora do ar, o Jarvis avisa uma vez na ilha e responde só em texto (não troca para outra voz).
+5. Licença: os pesos padrão do modelo (OmniVoice) são **CC-BY-NC**, só uso não comercial; o app VoiceStudio é AGPL-3.0.
+
+**Limpeza de disco** (`jarvis_disco.py`)
+- Diga "analisa meu disco". Ele só **lê** Downloads e Área de Trabalho: instaladores com 90+ dias, duplicados (mesmo conteúdo) e arquivos de 500 MB+ (estes só informativo).
+- A ilha mostra "Limpar X do disco?" com **Negar / Aprovar**. Só ao aprovar os arquivos vão para a **Lixeira** (dá pra restaurar). Nada de registro nem "otimização automática".
+- Demo/teste offline: `python jarvis_disco.py --autoteste` (teste) · `python jarvis_disco.py "C:\Users\voce\Downloads"` (só relatório).
+
+**Personalidade**: "modo sarcástico", "modo amigo" ou "modo formal" por voz. O sarcástico (voz de mordomo, papo de mano) fica sério em erro/assunto sério e nunca inventa resultado.

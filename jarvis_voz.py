@@ -356,12 +356,17 @@ def definir_tom(tom: str) -> None:
     """Troca o jeito de falar na hora (amigo ou formal) e guarda no config."""
     global SISTEMA
     cfg = _config()
-    cfg["tom"] = "formal" if tom == "formal" else "amigo"
+    cfg["tom"] = tom if tom in ("formal", "sarcastico") else "amigo"
     _salvar_config(cfg)
     SISTEMA = _montar_sistema(NOME)
     _HIST[0]["content"] = SISTEMA
 
 
+_TOM_SARCASTICO = ("Voce tem a voz e a pose de um mordomo britanico (calmo, elegante, seguro), mas fala portugues do dia a dia como um parceiro "
+                   "('mano', 'beleza', 'fechou', 'bora'). Tem humor seco, ironico e sarcastico: nas respostas de acao solta uma alfinetada curta "
+                   "e inteligente (ex.: 'Aberto. Milagrosamente sem travar.', 'Pronto, mano. De nada, ne.'), sem exagerar e sem repetir a mesma piada. "
+                   "O sarcasmo some quando for erro, falha, dinheiro, saude, luto ou assunto serio: ai voce fala direto, claro e acolhedor. "
+                   "NUNCA seja ofensivo de verdade. NUNCA invente resultado: se uma acao nao foi executada ou deu erro, diga que nao foi executada.")
 _TOM_FORMAL = ("Trate-o pelo nome de forma natural, de vez em quando, sem repetir em toda frase. Seu tom e calmo, educado, seguro e elegante, "
                "como um mordomo de alta tecnologia: frases curtas e diretas, sem exageros.")
 _TOM_AMIGO = ("Converse como um amigo de longa data trocando uma ideia: tom informal, leve e descontraido, em portugues falado do dia a dia "
@@ -397,8 +402,12 @@ def _montar_sistema(nome: str) -> str:
         nivel = str(_config().get("sarcasmo", "leve")).lower()
     except Exception:  # noqa: BLE001
         nivel = "leve"
+    sarc = str(_config().get("tom", "amigo")).lower() == "sarcastico"
     amigo = _tom() == "amigo"
     estilo = (_ESTILOS_AMIGO if amigo else _ESTILOS_HUMOR).get(nivel, (_ESTILOS_AMIGO if amigo else _ESTILOS_HUMOR)["leve"])
+    if sarc:
+        return (SISTEMA_MOLDE.replace("@TOM@", _TOM_SARCASTICO).replace("@EXEMPLOS@", _EXEMPLOS_AMIGO)
+                .replace("@NOME@", nome).replace("@ESTILO@", ""))
     return (SISTEMA_MOLDE.replace("@TOM@", _TOM_AMIGO if amigo else _TOM_FORMAL)
             .replace("@EXEMPLOS@", _EXEMPLOS_AMIGO if amigo else _EXEMPLOS_FORMAL)
             .replace("@NOME@", nome).replace("@ESTILO@", estilo))
@@ -407,7 +416,7 @@ def _montar_sistema(nome: str) -> str:
 SISTEMA_MOLDE = """\
 Voce e o Jarvis, um assistente pessoal que roda localmente no computador Windows do usuario. O nome do usuario e @NOME@. @TOM@ @ESTILO@
 Escreva SEMPRE com a acentuacao correta do portugues do Brasil (nao, voce, musica, ate, e tambem a crase e o til). Responda sempre em portugues do Brasil, de forma natural e curta (no maximo 2 frases), porque sua resposta sera falada em voz alta. Sem markdown, listas, emojis ou simbolos.
-Quando a mensagem trouxer 'Notas do Obsidian', use-as apenas se forem relevantes; se nao forem, ignore-as. Nunca invente informacoes que nao estejam nas notas.
+Quando a mensagem trouxer 'Notas do Obsidian', use-as apenas se forem relevantes; se nao forem, ignore-as. Nunca invente informacoes que nao estejam nas notas. Nunca invente resultados: se voce nao executou algo, diga que nao executou.
 
 Voce TEM controle do computador atraves de acoes. Responda SEMPRE com um unico objeto JSON, neste formato:
 {"fala": "o que voce vai dizer", "acao": null}
@@ -3584,6 +3593,23 @@ def atalho_direto(fala: str):
         _va = None
     if _va:
         return f"{ok}", _va
+
+    # troca de personalidade por voz
+    _m = re.fullmatch(r"(?:ativa |muda pra |muda para |coloca |volta pro |volta para )?(?:o )?(?:modo |tom )(sarcastico|mordomo sarcastico|amigo|formal)(?: jarvis)?", t)
+    if _m:
+        _novo = "sarcastico" if "sarc" in _m.group(1) else _m.group(1)
+        definir_tom(_novo)
+        return {"sarcastico": "Modo sarcástico ligado. Tente não se arrepender, mano.", "amigo": "Beleza, voltei pro modo amigo.",
+                "formal": f"Modo formal ativado, {NOME}."}[_novo], {"tipo": "nada"}
+
+    # analise de disco: so le; apagar so com o Aprovar do cartao e vai para a Lixeira
+    if len(t) < 60 and re.search(r"\b(analisa|analise|varre|varrer|verifica|confere|limpa|limpar)\b.*\b(disco|armazenamento|espaco)\b|\bespaco (no|do) (disco|pc)\b", t):
+        try:
+            import jarvis_disco
+            jarvis_disco.analisar_e_perguntar(avisar=falar)
+        except Exception as e:  # noqa: BLE001
+            return f"Não consegui analisar o disco: {e}", {"tipo": "nada"}
+        return "Beleza, varrendo Downloads e Área de Trabalho. Só leio, nada some sem o seu Aprovar.", {"tipo": "nada"}
 
     # bateria dos dispositivos Bluetooth ("qual a bateria do meu fone?")
     if "bateria" in t and len(t) < 70 and re.search(r"\b(fone|mouse|teclado|controle|bluetooth|dispositivo|dispositivos|headset|caixa)\b", t):
