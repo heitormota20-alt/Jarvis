@@ -94,10 +94,13 @@ def executar() -> bool:
     import time
     import webbrowser
 
+    sys.path.insert(0, PASTA)
+    import jarvis_conexoes
+
     from PySide6.QtCore import QEventLoop, QObject, QPointF, QRectF, Qt, QTimer, Signal
     from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPainterPath, QPen
-    from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
-                                   QProgressBar, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
+    from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QLabel,
+                                   QLineEdit, QProgressBar, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
     app = QApplication.instance() or QApplication(sys.argv)
 
@@ -202,7 +205,7 @@ def executar() -> bool:
         def __init__(self):
             super().__init__()
             self.setFixedHeight(22)
-            self.rotulo, self.passo, self.total = "", 0, 5
+            self.rotulo, self.passo, self.total = "", 0, 6
 
         def paintEvent(self, _e):
             p = QPainter(self)
@@ -297,6 +300,7 @@ def executar() -> bool:
             v.addLayout(rod)
             self._pag_nome()
             self._pag_rotina()
+            self._pag_ferramentas()
             self._pag_voz()
             self._pag_cerebro()
             self._pag_notas()
@@ -368,6 +372,69 @@ def executar() -> bool:
             b.clicked.connect(self._avancar)
             v.addWidget(b)
             v.addStretch(1)
+
+        _FERR = [("todoist", "tarefas"), ("agenda", "rotina"), ("gmail", "mensagens"), ("spotify", "foco")]
+
+        def _pag_ferramentas(self):
+            v = self._pagina("Quais ferramentas você\nquer conectar?",
+                             "Pode ser agora ou depois, em Ajustes. Marquei as que combinam com a sua rotina.")
+            self.pag_ferr = self.pilha.widget(self.pilha.count() - 1)
+            self.linhas_ferr = {}
+            for tipo, _obj in self._FERR:
+                fr = QFrame()
+                fr.setObjectName("ferr")
+                fr.setFixedHeight(56)
+                fr.setStyleSheet("QFrame#ferr{background:#FCFCFA;border:1px solid #DCDDD6;border-radius:9px;}")
+                h = QHBoxLayout(fr)
+                h.setContentsMargins(16, 6, 10, 6)
+                col = QVBoxLayout()
+                col.setSpacing(0)
+                t = QLabel()
+                t.setFont(fonte(10, QFont.Medium))
+                t.setStyleSheet("color:#1B201A;border:none;")
+                d = QLabel(jarvis_conexoes.FERRAMENTAS[tipo]["desc"])
+                d.setFont(fonte(8.8))
+                d.setStyleSheet("color:#73786F;border:none;")
+                col.addWidget(t)
+                col.addWidget(d)
+                h.addLayout(col, 1)
+                b = QPushButton()
+                b.setCursor(Qt.PointingHandCursor)
+                b.setFixedHeight(32)
+                b.setMinimumWidth(122)
+                b.setFont(fonte(9.2, QFont.DemiBold))
+                b.clicked.connect(lambda _c=False, tp=tipo: self._conectar(tp))
+                h.addWidget(b)
+                self.linhas_ferr[tipo] = (fr, t, b)
+                v.addWidget(fr)
+                v.addSpacing(6)
+            v.addSpacing(10)
+            b = Botao("Continuar")
+            b.clicked.connect(self._avancar)
+            v.addWidget(b)
+            v.addStretch(1)
+
+        def _atualizar_ferr(self):
+            objetivos = {o.chave for o in self.ops_rotina if o.isChecked()}
+            for tipo, obj in self._FERR:
+                fr, t, b = self.linhas_ferr[tipo]
+                ok = jarvis_conexoes.conectado(tipo)
+                rec = (obj in objetivos) and not ok
+                t.setText(jarvis_conexoes.FERRAMENTAS[tipo]["nome"] + ("   \u2022 recomendado" if rec else ""))
+                fr.setStyleSheet("QFrame#ferr{background:%s;border:1px solid %s;border-radius:9px;}"
+                                 % (("#F7FBEA", "#729224") if (rec or ok) else ("#FCFCFA", "#DCDDD6")))
+                b.setText("\u2713 Conectado" if ok else "Conectar")
+                b.setStyleSheet("QPushButton{border-radius:8px;padding:0 12px;%s}"
+                                % ("background:transparent;color:#4E7A12;border:none;" if ok else
+                                   "background:#C5F832;color:#111812;border:none;" if rec else
+                                   "background:#FFFFFF;color:#111812;border:1px solid #DCDDD6;"))
+
+        def _conectar(self, tipo):
+            try:
+                jarvis_conexoes.dialogo(tipo, self)
+            except Exception as e:  # noqa: BLE001
+                print("conexao falhou:", e)
+            self._atualizar_ferr()
 
         def _grupo(self, v, itens):
             g = QButtonGroup(self)
@@ -463,12 +530,13 @@ def executar() -> bool:
             v.addStretch(1)
 
         # --- logica
-        _ROTULOS = ["01 / SEU NOME", "02 / SUA ROTINA", "03 / VOZ", "04 / CÉREBRO", "05 / NOTAS", "PRONTO"]
+        _ROTULOS = ["01 / SEU NOME", "02 / SUA ROTINA", "03 / FERRAMENTAS", "04 / VOZ", "05 / CÉREBRO", "06 / NOTAS", "PRONTO"]
+        NOME, ROTINA, FERR, VOZ, CEREBRO, NOTAS = range(6)
 
         def _ir(self, i):
             i = max(0, min(self.pilha.count() - 1, i))
             self.pilha.setCurrentIndex(i)
-            self.cab.rotulo, self.cab.passo = self._ROTULOS[i], min(i, 4)
+            self.cab.rotulo, self.cab.passo = self._ROTULOS[i], min(i, 5)
             self.cab.update()
             self.b_voltar.setVisible(0 < i < self.pilha.count() - 1 and not self.baixando)
             nome = self.nome.text().strip() or "você"
@@ -478,12 +546,15 @@ def executar() -> bool:
                 self.pag_rotina.titulo.setText(f"Olá, {nome}, como eu posso\nte auxiliar na sua rotina?")
                 marcados = [o.chave for o in self.ops_rotina if o.isChecked()]
                 self._rotina_mudou(marcados[-1] if marcados else "", bool(marcados))
-            elif i == 2:
+            elif i == self.FERR:
+                self.olhos, self.ilha_txt = "linhas", ("Suas ferramentas", "Tarefas, agenda, e-mail e música")
+                self._atualizar_ferr()
+            elif i == self.VOZ:
                 self.olhos, self.ilha_txt = "onda", ("Minha voz", "Escolha como eu falo com você")
-            elif i == 3:
+            elif i == self.CEREBRO:
                 self.olhos, self.ilha_txt = "olhos", ("Meu cérebro", "Quem entende e responde")
                 self._cerebro_mudou(self.g_cer.checkedButton())
-            elif i == 4:
+            elif i == self.NOTAS:
                 self.olhos, self.ilha_txt = "linhas", ("Suas notas", "Respostas com o que você já anotou")
             else:
                 self.olhos, self.ilha_txt = "feliz", (f"Prazer, {nome}!", "Me chame de “Jarvis”")
@@ -525,10 +596,10 @@ def executar() -> bool:
             i = self.pilha.currentIndex()
             if i == 0 and not self.nome.text().strip():
                 return
-            if i == 2 and self._escolha(self.g_voz) == "kokoro" and not self.voz_ok:
+            if i == self.VOZ and self._escolha(self.g_voz) == "kokoro" and not self.voz_ok:
                 self._baixar_voz()
                 return
-            if i == 4:
+            if i == self.NOTAS:
                 self._concluir()
                 return
             if i == self.pilha.count() - 1:
@@ -553,7 +624,7 @@ def executar() -> bool:
             if f >= 1.0:
                 self.voz_ok, self.baixando = True, False
                 self.b_voz.setEnabled(True)
-                self._ir(3)
+                self._ir(self.CEREBRO)
             elif f < 0:
                 self.baixando = False
                 self.b_voz.setEnabled(True)

@@ -1,0 +1,360 @@
+"""Conectar ferramentas sem terminal: Todoist, Google Agenda, Gmail e Spotify.
+
+Cada uma abre uma janela com o passo a passo, um botao que abre a pagina certa, o campo para colar e um teste na hora.
+So salva no jarvis_config.json depois que o teste passar. Usado no primeiro uso (jarvis_setup) e nos Ajustes da ilha.
+
+Teste offline: python jarvis_conexoes.py --autoteste
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import threading
+import urllib.error
+import urllib.parse
+import urllib.request
+import webbrowser
+
+PASTA = os.path.dirname(os.path.abspath(__file__))
+ARQ_CONFIG = os.path.join(PASTA, "jarvis_config.json")
+
+
+def _ler() -> dict:
+    try:
+        with open(ARQ_CONFIG, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _gravar(novos: dict, tirar: tuple = ()) -> None:
+    cfg = _ler()
+    cfg.update(novos)
+    for k in tirar:
+        cfg.pop(k, None)
+    with open(ARQ_CONFIG, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2, ensure_ascii=False)
+
+
+def conectado(tipo: str, cfg: dict | None = None) -> bool:
+    c = _ler() if cfg is None else cfg
+    if tipo == "todoist":
+        return bool(str(c.get("todoist_token", "")).strip() or str(c.get("todoist_ics", "")).strip())
+    if tipo == "agenda":
+        return bool(str(c.get("agenda_ics", "")).strip())
+    if tipo == "gmail":
+        return bool(c.get("gmail_user") and c.get("gmail_senha"))
+    if tipo == "spotify":
+        return bool(str(c.get("spotify_client_id", "")).strip()) and os.path.exists(os.path.join(PASTA, ".spotify_cache"))
+    return False
+
+
+# ------------------------------------------------------------------ testes (sem interface)
+def _baixar(url: str, cab: dict | None = None, tempo: float = 15.0) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "Jarvis", **(cab or {})})
+    with urllib.request.urlopen(req, timeout=tempo) as r:
+        return r.read()
+
+
+def testar_todoist(valor: str, baixar=_baixar):
+    """(ok, mensagem, dados para salvar). Aceita o token da API ou o link iCal do Todoist."""
+    valor = valor.strip().strip("\"'")
+    if not valor:
+        return False, "Cole o token do Todoist.", {}
+    if valor.startswith("https://") and "ical" in valor.lower():
+        try:
+            txt = baixar(valor).decode("utf-8", "replace")
+        except Exception as e:  # noqa: BLE001
+            return False, f"Não consegui abrir esse link ({str(e)[:60]}).", {}
+        if "BEGIN:VCALENDAR" not in txt:
+            return False, "Esse link não parece o calendário do Todoist.", {}
+        return True, "Conectado (só leitura das tarefas com data).", {"todoist_ics": valor}
+    if len(valor) < 20 or " " in valor:
+        return False, "Isso não parece o token (é uma sequência longa de letras e números).", {}
+    url = "https://api.todoist.com/api/v1/tasks/filter?" + urllib.parse.urlencode({"query": "today | overdue", "limit": 50})
+    try:
+        d = json.loads(baixar(url, {"Authorization": "Bearer " + valor}).decode("utf-8") or "{}")
+    except urllib.error.HTTPError as e:
+        return False, f"O Todoist recusou o token (erro {e.code}). Confira se copiou ele inteiro.", {}
+    except Exception as e:  # noqa: BLE001
+        return False, f"Não consegui falar com o Todoist ({str(e)[:60]}).", {}
+    n = len(d.get("results", [])) if isinstance(d, dict) else len(d or [])
+    return True, f"Conectado! Você tem {n} tarefa(s) para hoje ou atrasada(s).", {"todoist_token": valor}
+
+
+def testar_agenda(url: str, baixar=_baixar):
+    url = url.strip().strip("\"'")
+    if not url.startswith("https://") or ".ics" not in url:
+        return False, "Isso não parece o endereço iCal (começa com https:// e termina em .ics).", {}
+    try:
+        txt = baixar(url).decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        dica = " Use o endereço SECRETO, não o público." if "/public/" in url else ""
+        return False, f"O Google recusou o endereço (erro {e.code}).{dica}", {}
+    except Exception as e:  # noqa: BLE001
+        return False, f"Não consegui abrir o endereço ({str(e)[:60]}).", {}
+    if "BEGIN:VCALENDAR" not in txt:
+        return False, "Esse endereço não devolveu uma agenda.", {}
+    n = txt.count("BEGIN:VEVENT")
+    return True, f"Agenda conectada ({n} evento(s) encontrados).", {"agenda_ics": url}
+
+
+def testar_gmail(usuario: str, senha: str, entrar=None):
+    usuario, senha = usuario.strip(), senha.strip().replace(" ", "")
+    if "@" not in usuario:
+        return False, "Digite o seu endereço do Gmail.", {}
+    if len(senha) != 16:
+        return False, "A senha de app tem 16 letras (não é a sua senha normal).", {}
+    if entrar is None:
+        def entrar(u, s):
+            import imaplib
+            m = imaplib.IMAP4_SSL("imap.gmail.com", timeout=25)
+            m.login(u, s)
+            m.select("INBOX", readonly=True)
+            _t, d = m.search(None, "UNSEEN")
+            m.logout()
+            return len((d[0] or b"").split())
+    try:
+        n = entrar(usuario, senha)
+    except Exception as e:  # noqa: BLE001
+        if "AUTHENTICATIONFAILED" in str(e).upper() or "credentials" in str(e).lower() or type(e).__name__ == "error":
+            return False, "O Gmail recusou. Confira se é a senha de APP (16 letras), não a senha normal.", {}
+        return False, f"Não consegui falar com o Gmail ({str(e)[:60]}).", {}
+    return True, f"Conectado! Você tem {n} e-mail(s) não lido(s).", {"gmail_user": usuario, "gmail_senha": senha}
+
+
+SPOTIFY_REDIRECT = "http://127.0.0.1:8888/callback"
+SPOTIFY_ESCOPO = ("user-modify-playback-state user-read-playback-state user-read-currently-playing "
+                  "playlist-read-private playlist-read-collaborative user-library-read")
+
+
+def testar_spotify(cid: str, autorizar=None):
+    """Confere o Client ID e abre o navegador para a pessoa autorizar (espera ate 3 minutos)."""
+    import re
+    cid = re.sub(r"\s+", "", cid.strip().strip("\"'"))
+    if not re.fullmatch(r"[0-9a-fA-F]{32}", cid):
+        return False, "O Client ID tem 32 letras e números. Use o botão de copiar do painel do Spotify.", {}
+    if autorizar is None:
+        def autorizar(c):
+            import spotipy
+            from spotipy.oauth2 import SpotifyPKCE
+            cache = os.path.join(PASTA, ".spotify_cache")
+            try:
+                os.remove(cache)
+            except OSError:
+                pass
+            auth = SpotifyPKCE(client_id=c, redirect_uri=SPOTIFY_REDIRECT, scope=SPOTIFY_ESCOPO,
+                               cache_path=cache, open_browser=True)
+            auth.get_access_token()
+            return spotipy.Spotify(auth_manager=auth).current_user().get("display_name") or "sua conta"
+    try:
+        nome = autorizar(cid)
+    except Exception as e:  # noqa: BLE001
+        txt = str(e)
+        if "INVALID_CLIENT" in txt.upper() or "redirect" in txt.lower():
+            return False, "O Spotify recusou. Confira o Client ID e se o endereço de retorno foi colado certinho no app.", {}
+        return False, f"Não deu para autorizar ({txt[:70]}).", {}
+    return True, f"Conectado ao Spotify como {nome}!", {"spotify_client_id": cid}
+
+
+FERRAMENTAS = {
+    "todoist": {
+        "nome": "Todoist", "desc": "Ver, criar e concluir tarefas",
+        "passos": ["Clique em Abrir o Todoist (abre as Integrações).", "Na aba Desenvolvedor, copie o Token da API.",
+                   "Cole aqui embaixo e clique em Conectar."],
+        "url": "https://app.todoist.com/app/settings/integrations/developer",
+        "campos": [("Token da API", True)], "teste": lambda v: testar_todoist(v[0]),
+    },
+    "agenda": {
+        "nome": "Google Agenda", "desc": "Compromissos de hoje e amanhã",
+        "passos": ["Clique em Abrir o Google Agenda (abre as configurações).",
+                   "À esquerda, em 'Configurações das minhas agendas', clique na sua agenda.",
+                   "Em 'Integrar agenda', copie o 'Endereço secreto no formato iCal' e cole aqui."],
+        "url": "https://calendar.google.com/calendar/r/settings",
+        "campos": [("Endereço secreto no formato iCal", False)], "teste": lambda v: testar_agenda(v[0]),
+    },
+    "gmail": {
+        "nome": "Gmail", "desc": "Avisar e ler e-mails novos",
+        "passos": ["A verificação em duas etapas da sua conta Google precisa estar ligada.",
+                   "Clique em Abrir o Google e crie uma senha de app com o nome Jarvis.",
+                   "Cole o seu Gmail e a senha de 16 letras aqui."],
+        "url": "https://myaccount.google.com/apppasswords",
+        "campos": [("Seu Gmail", False), ("Senha de app (16 letras)", True)], "teste": lambda v: testar_gmail(v[0], v[1]),
+    },
+    "spotify": {
+        "nome": "Spotify", "desc": "Tocar músicas e playlists",
+        "passos": ["Clique em Abrir o Spotify, entre com sua conta e clique em Create app (nome: Jarvis).",
+                   "Em Redirect URIs, cole o endereço de retorno (botão Copiar abaixo), marque Web API e salve.",
+                   "Abra o app criado, copie o Client ID, cole aqui e clique em Conectar: o navegador abre para você autorizar."],
+        "url": "https://developer.spotify.com/dashboard",
+        "copiar": ("Copiar o endereço de retorno", SPOTIFY_REDIRECT),
+        "campos": [("Client ID", False)], "teste": lambda v: testar_spotify(v[0]),
+    },
+}
+
+
+# ------------------------------------------------------------------ janela
+def dialogo(tipo: str, pai=None, escuro: bool = False) -> bool:
+    """Abre a janela de conexao. True se conectou (e salvou)."""
+    from PySide6.QtCore import Qt, QTimer
+    from PySide6.QtGui import QFont
+    from PySide6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout)
+
+    QApplication.instance() or QApplication(sys.argv)
+    f = FERRAMENTAS[tipo]
+    d = QDialog(pai)
+    d.setWindowTitle(f"Conectar {f['nome']}")
+    d.setMinimumWidth(500)
+    fundo, texto, sutil, borda, campo = (("#171A22", "#F2F4F8", "#A4ABBE", "#2C3142", "#1F2330") if escuro
+                                         else ("#FAFAF8", "#121712", "#5E635A", "#DCDDD6", "#FFFFFF"))
+    d.setStyleSheet(
+        f"QDialog{{background:{fundo};}} QLabel{{color:{texto};background:transparent;}} QLabel#sutil{{color:{sutil};}}"
+        f"QLabel#ok{{color:#4E7A12;}} QLabel#erro{{color:#C0392B;}}"
+        f"QLineEdit{{background:{campo};border:1px solid {borda};border-radius:9px;padding:0 12px;min-height:40px;color:{texto};}}"
+        "QLineEdit:focus{border:1px solid #729224;}"
+        "QPushButton{border-radius:9px;min-height:40px;padding:0 18px;font-weight:600;}"
+        "QPushButton#prim{background:#C5F832;color:#111812;border:none;}"
+        "QPushButton#prim:disabled{background:#DFE1DC;color:#7E837A;}"
+        f"QPushButton#sec{{background:transparent;color:{texto};border:1px solid {borda};}}")
+    v = QVBoxLayout(d)
+    v.setContentsMargins(26, 22, 26, 22)
+    v.setSpacing(8)
+    t = QLabel(f"Conectar {f['nome']}")
+    ft = QFont()
+    ft.setFamilies(["Manrope", "Segoe UI", "Arial"])
+    ft.setPointSizeF(15)
+    ft.setBold(True)
+    t.setFont(ft)
+    v.addWidget(t)
+    for i, passo in enumerate(f["passos"], 1):
+        l = QLabel(f"{i}.  {passo}")
+        l.setObjectName("sutil")
+        l.setWordWrap(True)
+        v.addWidget(l)
+    abrir = QPushButton(f"Abrir o {f['nome'].split()[0] if tipo != 'agenda' else 'Google Agenda'}  ↗")
+    abrir.setObjectName("sec")
+    abrir.setCursor(Qt.PointingHandCursor)
+    abrir.clicked.connect(lambda: webbrowser.open(f["url"]))
+    h0 = QHBoxLayout()
+    h0.addWidget(abrir)
+    if f.get("copiar"):
+        rot, txt_c = f["copiar"]
+        cop = QPushButton(rot)
+        cop.setObjectName("sec")
+        cop.setCursor(Qt.PointingHandCursor)
+
+        def copiar():
+            QApplication.clipboard().setText(txt_c)
+            cop.setText("Copiado \u2713")
+        cop.clicked.connect(copiar)
+        h0.addWidget(cop)
+    h0.addStretch(1)
+    v.addSpacing(4)
+    v.addLayout(h0)
+    v.addSpacing(6)
+    entradas = []
+    atual = _ler()
+    for rotulo, segredo in f["campos"]:
+        r = QLabel(rotulo)
+        v.addWidget(r)
+        e = QLineEdit()
+        if segredo:
+            e.setEchoMode(QLineEdit.Password)
+        if tipo == "gmail" and not segredo:
+            e.setText(str(atual.get("gmail_user", "")))
+        v.addWidget(e)
+        entradas.append(e)
+    st = QLabel("")
+    st.setWordWrap(True)
+    v.addWidget(st)
+    h = QHBoxLayout()
+    h.addStretch(1)
+    cancelar = QPushButton("Agora não")
+    cancelar.setObjectName("sec")
+    cancelar.clicked.connect(d.reject)
+    conectar = QPushButton("Conectar")
+    conectar.setObjectName("prim")
+    conectar.setDefault(True)
+    h.addWidget(cancelar)
+    h.addWidget(conectar)
+    v.addSpacing(6)
+    v.addLayout(h)
+    res = {"fim": None}
+
+    def checar():
+        if res["fim"] is None:
+            return
+        ok, msg, dados = res["fim"]
+        res["fim"] = None
+        timer.stop()
+        conectar.setEnabled(True)
+        conectar.setText("Conectar")
+        st.setObjectName("ok" if ok else "erro")
+        st.setStyleSheet("")
+        st.setText(msg)
+        if ok:
+            _gravar(dados, ("todoist_ics",) if "todoist_token" in dados else ())
+            conectar.setText("Pronto")
+            conectar.clicked.disconnect()
+            conectar.clicked.connect(d.accept)
+    timer = QTimer(d)
+    timer.timeout.connect(checar)
+
+    def tentar():
+        valores = [e.text() for e in entradas]
+        conectar.setEnabled(False)
+        conectar.setText("Testando…")
+        st.setObjectName("sutil")
+        st.setStyleSheet("")
+        st.setText("Autorize no navegador que abriu…" if tipo == "spotify" else "Testando a conexão…")
+
+        def run():
+            try:
+                res["fim"] = f["teste"](valores)
+            except Exception as e:  # noqa: BLE001
+                res["fim"] = (False, f"Algo deu errado: {str(e)[:80]}", {})
+        threading.Thread(target=run, daemon=True).start()
+        timer.start(120)
+    conectar.clicked.connect(tentar)
+    return d.exec() == QDialog.Accepted
+
+
+def _autoteste() -> None:
+    import tempfile
+    global ARQ_CONFIG
+    ARQ_CONFIG = os.path.join(tempfile.mkdtemp(), "c.json")
+    _gravar({"usuario_nome": "Teste"})
+
+    def falso(resp):
+        def b(url, cab=None, tempo=15):
+            if isinstance(resp, Exception):
+                raise resp
+            return resp
+        return b
+    ok, msg, dados = testar_todoist("x" * 40, baixar=falso(b'{"results":[{"id":1},{"id":2}]}'))
+    assert ok and "2 tarefa" in msg and dados == {"todoist_token": "x" * 40}, msg
+    erro = urllib.error.HTTPError("u", 401, "no", {}, None)
+    assert testar_todoist("y" * 40, baixar=falso(erro))[0] is False
+    assert testar_todoist("curto")[0] is False
+    assert testar_todoist("https://todoist.com/ical/abc", baixar=falso(b"BEGIN:VCALENDAR\nEND:VCALENDAR"))[2] == {"todoist_ics": "https://todoist.com/ical/abc"}
+    ok, msg, dados = testar_agenda("https://calendar.google.com/calendar/ical/x/private-1/basic.ics",
+                                   baixar=falso(b"BEGIN:VCALENDAR\nBEGIN:VEVENT\nEND:VEVENT\nEND:VCALENDAR"))
+    assert ok and "1 evento" in msg and "agenda_ics" in dados
+    assert testar_agenda("http://nada")[0] is False
+    ok, msg, dados = testar_gmail("eu@gmail.com", "abcd efgh ijkl mnop", entrar=lambda u, s: 3)
+    assert ok and dados["gmail_senha"] == "abcdefghijklmnop" and "3 e-mail" in msg
+    assert testar_gmail("eu@gmail.com", "curta")[0] is False
+    ok, msg, dados = testar_spotify("a" * 32, autorizar=lambda c: "Heitor")
+    assert ok and dados == {"spotify_client_id": "a" * 32} and "Heitor" in msg
+    assert testar_spotify("123")[0] is False
+    _gravar({"todoist_token": "z" * 40}, ("todoist_ics",))
+    assert conectado("todoist") and not conectado("agenda") and _ler()["usuario_nome"] == "Teste"
+    print("autoteste OK: Todoist (token e iCal), Google Agenda, Gmail, Spotify; so salva o que passou no teste e preserva o resto")
+
+
+if __name__ == "__main__":
+    if "--autoteste" in sys.argv:
+        _autoteste()
+    elif len(sys.argv) > 1 and sys.argv[1] in FERRAMENTAS:
+        print("conectado" if dialogo(sys.argv[1]) else "cancelado")

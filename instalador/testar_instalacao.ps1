@@ -67,7 +67,7 @@ Conferir "todas as bibliotecas importam" ($LASTEXITCODE -eq 0)
 Write-Host "== 4) Codigo do Jarvis abre sem erro"
 $env:QT_QPA_PLATFORM = "offscreen"
 Push-Location $app
-foreach ($m in @("jarvis_voz", "jarvis_ilha", "jarvis_setup", "jarvis_habitos", "jarvis_teclas", "jarvis_disco", "jarvis_vozstudio", "jarvis_volapp", "jarvis_paineis", "jarvis_barra")) {
+foreach ($m in @("jarvis_voz", "jarvis_ilha", "jarvis_setup", "jarvis_habitos", "jarvis_teclas", "jarvis_disco", "jarvis_vozstudio", "jarvis_volapp", "jarvis_paineis", "jarvis_barra", "jarvis_conexoes")) {
     $j = Start-Job -ScriptBlock { param($py, $app, $m) Set-Location $app; $env:QT_QPA_PLATFORM = "offscreen"; & $py -c "import sys; sys.path.insert(0, r'$app'); import $m; print('importou $m')" 2>&1; "SAIDA=$LASTEXITCODE" } -ArgumentList $py, $app, $m
     if (Wait-Job $j -Timeout 180) {
         $saida = Receive-Job $j | Out-String
@@ -76,7 +76,7 @@ foreach ($m in @("jarvis_voz", "jarvis_ilha", "jarvis_setup", "jarvis_habitos", 
     } else { Stop-Job $j; Conferir "importa $m (passou de 3 min)" $false }
     Remove-Job $j -Force
 }
-foreach ($t in @("jarvis_teclas.py", "jarvis_disco.py", "jarvis_vozstudio.py")) {
+foreach ($t in @("jarvis_teclas.py", "jarvis_disco.py", "jarvis_vozstudio.py", "jarvis_conexoes.py")) {
     & $py $t --autoteste
     Conferir "autoteste $t" ($LASTEXITCODE -eq 0)
 }

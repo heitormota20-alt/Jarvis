@@ -4784,7 +4784,9 @@ class Ilha(QWidget):
         p.drawText(QRectF(c.left() + 2, y, 260, 14), Qt.AlignVCenter | Qt.AlignLeft, txt)
         return y + 18
 
-    def _aj_status(self, p, c, y, ok, titulo, detalhe, comando=""):
+    def _aj_status(self, p, c, y, ok, titulo, detalhe, comando="", tipo=""):
+        if tipo:
+            comando = ""
         r = QRectF(c.left(), y, c.width() - 6, 64 if comando else 46)
         self._cartao(p, r)
         p.setPen(Qt.NoPen)
@@ -4801,7 +4803,27 @@ class Ilha(QWidget):
             p.setPen(_ac())
             p.setFont(fonte(8.5, QFont.DemiBold))
             p.drawText(QRectF(r.left() + 32, r.top() + 44, r.width() - 44, 16), Qt.AlignVCenter | Qt.AlignLeft, comando)
+        if tipo:                                    # botao que abre a janela de conexao (sem terminal)
+            rot = "Reconectar" if ok else "Conectar"
+            w = QFontMetrics(fonte(8.5, QFont.DemiBold)).horizontalAdvance(rot) + 28
+            br = QRectF(r.right() - w - 12, r.center().y() - 12, w, 24)
+            p.setPen(Qt.NoPen if not ok else QPen(QColor(255, 255, 255, 40), 1))
+            p.setBrush(_ac(200) if not ok else QColor(255, 255, 255, 12))
+            p.drawRoundedRect(br, 12, 12)
+            p.setPen(QColor(16, 20, 12) if not ok else QColor(200, 206, 224))
+            p.setFont(fonte(8.5, QFont.DemiBold))
+            p.drawText(br, Qt.AlignCenter, rot)
+            self.alvos.append((br.adjusted(-4, -4, 4, 4), lambda t=tipo: QTimer.singleShot(0, lambda: self._abrir_conexao(t))))
         return r.bottom() + 10
+
+    def _abrir_conexao(self, tipo):
+        try:
+            import jarvis_conexoes
+            jarvis_conexoes.dialogo(tipo, None, escuro=True)
+        except Exception as e:  # noqa: BLE001
+            print("conexao falhou:", e)
+        _CFG["t"] = 0.0
+        self.update()
 
     _ACENTOS = [("Azul", "#7C9CFF"), ("Verde-limão", "#92E32A"), ("Menta", "#3DDC97"), ("Laranja", "#FFB454"),
                 ("Rosa", "#FF6B8B"), ("Roxo", "#B48CFF"), ("Ciano", "#4FD1F5")]
@@ -5261,11 +5283,11 @@ class Ilha(QWidget):
 
     def _aj_spotify(self, p, c):
         ok = bool(str(_config().get("spotify_client_id", "")).strip())
-        self._aj_status(p, c, c.top() + 2, ok, "Spotify", "Música, volume, capa e letra", "No terminal: jarvis --conectar-spotify")
+        self._aj_status(p, c, c.top() + 2, ok, "Spotify", "Música, volume, capa e letra", tipo="spotify")
 
     def _aj_agenda(self, p, c):
         ok = bool(_config().get("agenda_ics"))
-        self._aj_status(p, c, c.top() + 2, ok, "Google Agenda", "Compromissos de hoje e amanhã (iCal)", "No terminal: jarvis --conectar-agenda")
+        self._aj_status(p, c, c.top() + 2, ok, "Google Agenda", "Compromissos de hoje e amanhã (iCal)", tipo="agenda")
 
     def _aj_trello(self, p, c):
         ok = bool(_config().get("trello_key"))
@@ -5274,7 +5296,7 @@ class Ilha(QWidget):
     def _aj_todoist(self, p, c):
         cfg = _config()
         ok = bool(cfg.get("todoist_token") or cfg.get("todoist_ics"))
-        self._aj_status(p, c, c.top() + 2, ok, "Todoist", "Ver, criar e concluir tarefas (token da API)", "No terminal: jarvis --conectar-todoist")
+        self._aj_status(p, c, c.top() + 2, ok, "Todoist", "Ver, criar e concluir tarefas (token da API)", tipo="todoist")
 
     def _interruptor(self, p, rect, ligado, ocupado=False):
         p.setPen(Qt.NoPen)
