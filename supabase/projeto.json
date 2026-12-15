@@ -1,0 +1,6 @@
+{
+  "url": "https://tsajciqqvpuuejarkiwj.supabase.co",
+  "publishable_key": "sb_publishable_Sg81ZG6eFZL3EyT4RTP4vQ_RTW3gL60",
+  "regiao": "ca-central-1",
+  "obs": "Chave publica (publishable): pode ir no app; a seguranca vem do RLS em schema.sql. Nunca colocar aqui a secret/service_role."
+}
