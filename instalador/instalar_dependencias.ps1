@@ -1,80 +1,234 @@
-# Chamado pelo JarvisSetup.exe depois de copiar os arquivos.
-# Baixa o Python 3.13 e as bibliotecas do Jarvis para DENTRO da pasta do Jarvis (nada fica espalhado pelo PC).
+﻿# Chamado pelo JarvisSetup.exe depois de copiar os arquivos.
+# Mostra a janela "Preparando o Jarvis" e baixa o Python 3.13 e as bibliotecas para DENTRO da pasta do Jarvis.
+# Sai com 0 quando deu tudo certo e 1 quando a pessoa desistiu depois de um erro.
 param([switch]$Ollama)
 
 $ErrorActionPreference = "Continue"
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+[System.Windows.Forms.Application]::EnableVisualStyles()
+
 $app = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Host.UI.RawUI.WindowTitle = "Instalando o Jarvis"
 $uv = Join-Path $app "uv.exe"
 $env:UV_PYTHON_INSTALL_DIR = Join-Path $app "python"
 $env:UV_CACHE_DIR = Join-Path $app "cache"
 $env:UV_PYTHON_PREFERENCE = "only-managed"
 $venv = Join-Path $app ".venv"
 $py = Join-Path $venv "Scripts\python.exe"
+$req = Join-Path $app "requirements.txt"
 $log = Join-Path $app "instalacao_log.txt"
+"[$(Get-Date)] instalacao iniciada" | Out-File $log -Encoding utf8
 
-function Passo($n, $t) { Write-Host ""; Write-Host " [$n/4] $t" -ForegroundColor Green }
-function Falhou($t) {
-    Write-Host ""
-    Write-Host " Algo deu errado: $t" -ForegroundColor Red
-    Write-Host " Detalhes em: $log"
-    Write-Host " Verifique a internet e rode o JarvisSetup.exe de novo."
-    Read-Host " Enter para fechar"
-    exit 1
+$LIMA = [System.Drawing.Color]::FromArgb(197, 248, 50)
+$ESCURO = [System.Drawing.Color]::FromArgb(17, 24, 18)
+$CINZA = [System.Drawing.Color]::FromArgb(110, 116, 106)
+$VERMELHO = [System.Drawing.Color]::FromArgb(190, 40, 40)
+
+# ------------------------------------------------------------------ janela
+$f = New-Object System.Windows.Forms.Form
+$f.Text = "Preparando o Jarvis"
+$f.ClientSize = New-Object System.Drawing.Size(540, 420)
+$f.StartPosition = "CenterScreen"
+$f.FormBorderStyle = "FixedDialog"
+$f.MaximizeBox = $false
+$f.BackColor = [System.Drawing.Color]::FromArgb(250, 250, 248)
+$f.Font = New-Object System.Drawing.Font("Segoe UI", 10)
+$f.TopMost = $true
+$ico = Join-Path $app "jarvis.ico"
+if (Test-Path $ico) { $f.Icon = New-Object System.Drawing.Icon($ico) }
+
+$topo = New-Object System.Windows.Forms.Panel
+$topo.BackColor = $LIMA
+$topo.SetBounds(0, 0, 540, 92)
+$f.Controls.Add($topo)
+$tit = New-Object System.Windows.Forms.Label
+$tit.Text = "Preparando o Jarvis"
+$tit.Font = New-Object System.Drawing.Font("Segoe UI", 16, [System.Drawing.FontStyle]::Bold)
+$tit.ForeColor = $ESCURO
+$tit.BackColor = $LIMA
+$tit.SetBounds(28, 16, 480, 34)
+$topo.Controls.Add($tit)
+$sub = New-Object System.Windows.Forms.Label
+$sub.Text = "Leva de 3 a 10 minutos, conforme a sua internet. Pode usar o PC enquanto isso."
+$sub.ForeColor = $ESCURO
+$sub.BackColor = $LIMA
+$sub.SetBounds(30, 54, 490, 22)
+$topo.Controls.Add($sub)
+
+$nomes = @("Baixar o Python (só para o Jarvis)", "Criar o espaço do Jarvis", "Baixar voz, ilha e reconhecimento de fala")
+if ($Ollama) { $nomes += "Baixar o cérebro local (Ollama + Gemma)" }
+$itens = @()
+for ($i = 0; $i -lt $nomes.Count; $i++) {
+    $l = New-Object System.Windows.Forms.Label
+    $l.Text = [string][char]0x25CB + "   " + $nomes[$i]
+    $l.ForeColor = $CINZA
+    $l.SetBounds(30, (112 + $i * 32), 480, 26)
+    $f.Controls.Add($l)
+    $itens += $l
+}
+$yBarra = 112 + $nomes.Count * 32 + 14
+$barra = New-Object System.Windows.Forms.ProgressBar
+$barra.SetBounds(30, $yBarra, 480, 14)
+$barra.Maximum = 1000
+$f.Controls.Add($barra)
+$det = New-Object System.Windows.Forms.Label
+$det.ForeColor = $CINZA
+$det.Font = New-Object System.Drawing.Font("Segoe UI", 8.5)
+$det.SetBounds(30, ($yBarra + 22), 480, 40)
+$f.Controls.Add($det)
+
+function Novo-Botao($texto, $x, $forte) {
+    $b = New-Object System.Windows.Forms.Button
+    $b.Text = $texto
+    $b.SetBounds($x, 360, 150, 38)
+    $b.FlatStyle = "Flat"
+    if ($forte) { $b.FlatAppearance.BorderSize = 0; $b.BackColor = $LIMA } else { $b.FlatAppearance.BorderSize = 1; $b.BackColor = [System.Drawing.Color]::White }
+    $b.ForeColor = $ESCURO
+    $b.Font = New-Object System.Drawing.Font("Segoe UI", 10, [System.Drawing.FontStyle]::Bold)
+    $b.Visible = $false
+    $f.Controls.Add($b)
+    return $b
+}
+$bDetalhes = Novo-Botao "Ver detalhes" 30 $false
+$bDesistir = Novo-Botao "Fechar" 200 $false
+$bDeNovo = Novo-Botao "Tentar de novo" 360 $true
+$script:acao = ""
+$bDetalhes.Add_Click({ Start-Process notepad.exe $log })
+$bDesistir.Add_Click({ $script:acao = "desistir" })
+$bDeNovo.Add_Click({ $script:acao = "denovo" })
+$f.Add_FormClosing({ if ($script:acao -ne "fim") { $script:acao = "desistir" } })
+
+$f.Show()
+$f.Activate()
+[System.Windows.Forms.Application]::DoEvents()
+$f.TopMost = $false
+
+function Pump { [System.Windows.Forms.Application]::DoEvents() }
+
+function Marcar($i, $estado) {
+    $simb = @{ "fila" = 0x25CB; "fazendo" = 0x25D0; "ok" = 0x2713; "erro" = 0x2715 }[$estado]
+    $itens[$i].Text = [string][char]$simb + "   " + $nomes[$i]
+    if ($estado -eq "ok") { $itens[$i].ForeColor = [System.Drawing.Color]::FromArgb(70, 110, 20) }
+    elseif ($estado -eq "erro") { $itens[$i].ForeColor = $VERMELHO }
+    elseif ($estado -eq "fazendo") { $itens[$i].ForeColor = $ESCURO }
+    else { $itens[$i].ForeColor = $CINZA }
+    $estilo = [System.Drawing.FontStyle]::Regular
+    if ($estado -eq "fazendo") { $estilo = [System.Drawing.FontStyle]::Bold }
+    $itens[$i].Font = New-Object System.Drawing.Font("Segoe UI", 10, $estilo)
+    Pump
 }
 
-Start-Transcript -Path $log -Force | Out-Null
-Write-Host ""
-Write-Host "  Instalando o Jarvis. Isso leva alguns minutos e precisa de internet." -ForegroundColor White
-Write-Host "  Pode deixar esta janela aberta; ela fecha sozinha no fim."
-
-Passo 1 "Baixando o Python 3.13 (so para o Jarvis)..."
-& $uv python install 3.13
-if ($LASTEXITCODE -ne 0) { Falhou "nao consegui baixar o Python." }
-
-Passo 2 "Criando o ambiente do Jarvis..."
-if (-not (Test-Path $py)) {
-    & $uv venv --python 3.13 $venv
-    if ($LASTEXITCODE -ne 0) { Falhou "nao consegui criar o ambiente." }
-}
-
-Passo 3 "Baixando as bibliotecas (voz, ilha, reconhecimento de fala)..."
-& $uv pip install --python $py -r (Join-Path $app "requirements.txt")
-if ($LASTEXITCODE -ne 0) { Falhou "nao consegui instalar as bibliotecas." }
-if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
-    Write-Host "   Placa NVIDIA encontrada: instalando a aceleracao de voz (opcional)..."
-    & $uv pip install --python $py nvidia-cublas-cu12 nvidia-cudnn-cu12
-    if ($LASTEXITCODE -ne 0) { Write-Host "   Nao deu; o Jarvis usa o processador, tudo bem." -ForegroundColor Yellow }
-}
-
-Passo 4 "Cerebro local (Ollama + Gemma)"
-if ($Ollama) {
-    if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) {
-        if (Get-Command winget -ErrorAction SilentlyContinue) {
-            winget install -e --id Ollama.Ollama --accept-package-agreements --accept-source-agreements
-        } else {
-            Write-Host "   Sem o winget aqui. Instale o Ollama em https://ollama.com/download" -ForegroundColor Yellow
+function Rodar($exe, $argumentos, $ini, $fim, $minutos) {
+    # roda escondido; a barra anda de $ini ate $fim pelo tempo esperado (ou pela % que o programa mostrar)
+    $out = Join-Path $env:TEMP "jarvis_inst_out.txt"
+    $err = Join-Path $env:TEMP "jarvis_inst_err.txt"
+    Remove-Item $out, $err -ErrorAction SilentlyContinue
+    "`r`n> $exe $argumentos" | Out-File $log -Append -Encoding utf8
+    try {
+        $p = Start-Process -FilePath $exe -ArgumentList $argumentos -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+    } catch {
+        $det.Text = "Não consegui iniciar: " + $_.Exception.Message
+        ("falha ao iniciar: " + $_.Exception.Message) | Out-File $log -Append -Encoding utf8
+        return 1
+    }
+    $null = $p.Handle
+    $t0 = Get-Date
+    while (-not $p.HasExited) {
+        Start-Sleep -Milliseconds 150
+        $seg = ((Get-Date) - $t0).TotalSeconds
+        $frac = 1 - [Math]::Exp(-$seg / ($minutos * 60 / 2.5))
+        $ultima = $null
+        try { $ultima = Get-Content $err -Tail 1 -ErrorAction SilentlyContinue } catch { }
+        if (-not $ultima) { try { $ultima = Get-Content $out -Tail 1 -ErrorAction SilentlyContinue } catch { } }
+        if ($ultima) {
+            $limpa = ([string]$ultima -replace '\x1b\[[0-9;?]*[A-Za-z]', '').Trim()
+            if ($limpa -match '(\d{1,3})%') { $frac = [Math]::Max($frac, [Math]::Min(1.0, [int]$Matches[1] / 100.0)) }
+            if ($limpa.Length -gt 90) { $limpa = $limpa.Substring(0, 90) + "..." }
+            if ($limpa) { $det.Text = $limpa }
         }
-        $env:Path = [Environment]::GetEnvironmentVariable("Path", "User") + ";" + [Environment]::GetEnvironmentVariable("Path", "Machine")
+        $barra.Value = [int]([Math]::Min($fim - 2, $ini + ($fim - $ini) * $frac))
+        Pump
+        if ($script:acao -eq "desistir") { try { $p.Kill() } catch { }; return 1 }
     }
-    $oll = Get-Command ollama -ErrorAction SilentlyContinue
-    if (-not $oll) {
-        $cand = Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama.exe"
-        if (Test-Path $cand) { $oll = $cand }
-    }
-    if ($oll) {
-        Write-Host "   Baixando o modelo gemma4:e4b (varios GB, uma vez so)..."
-        & $oll pull gemma4:e4b
-    } else {
-        Write-Host "   Ollama nao encontrado; o Jarvis pode usar o Gemini (gratis) ate voce instalar." -ForegroundColor Yellow
-    }
-} else {
-    Write-Host "   Pulado. Na primeira abertura voce escolhe o cerebro (Gemini tem plano gratis)."
+    foreach ($a in @($out, $err)) { if (Test-Path $a) { Get-Content $a | Out-File $log -Append -Encoding utf8 } }
+    $barra.Value = $fim
+    Pump
+    return [int]$p.ExitCode
 }
 
-& $uv cache clean | Out-Null
-Stop-Transcript | Out-Null
-Write-Host ""
-Write-Host "  Pronto! O Jarvis vai abrir com a tela de boas-vindas." -ForegroundColor Green
-Start-Sleep -Seconds 3
-exit 0
+function Passo($i, $ini, $fim, $minutos, $exe, $argumentos) {
+    # tenta 3 vezes sozinho; depois pergunta (Tentar de novo / Fechar)
+    while ($true) {
+        for ($t = 1; $t -le 3; $t++) {
+            Marcar $i "fazendo"
+            $r = Rodar $exe $argumentos $ini $fim $minutos
+            if ($script:acao -eq "desistir") { return $false }
+            if ($r -eq 0) { Marcar $i "ok"; return $true }
+            $det.Text = "A conexão falhou. Tentando de novo ($t de 3)..."
+            for ($k = 0; $k -lt 30; $k++) { Start-Sleep -Milliseconds 100; Pump }
+        }
+        Marcar $i "erro"
+        $det.ForeColor = $VERMELHO
+        $det.Text = "Não deu certo. Confira a internet e clique em Tentar de novo. Se continuar, clique em Ver detalhes."
+        $bDetalhes.Visible = $true; $bDesistir.Visible = $true; $bDeNovo.Visible = $true
+        $script:acao = ""
+        while ($script:acao -eq "") { Start-Sleep -Milliseconds 100; Pump }
+        $bDetalhes.Visible = $false; $bDesistir.Visible = $false; $bDeNovo.Visible = $false
+        $det.ForeColor = $CINZA
+        if ($script:acao -eq "desistir") { return $false }
+        $script:acao = ""
+    }
+}
+
+$q = [string][char]34
+$fatia = [int](1000 / $nomes.Count)
+$ok = Passo 0 0 $fatia 1.5 $uv "python install 3.13"
+if ($ok) {
+    if (Test-Path $py) { Marcar 1 "ok" }
+    else { $ok = Passo 1 $fatia (2 * $fatia) 0.3 $uv ("venv --python 3.13 " + $q + $venv + $q) }
+}
+if ($ok) {
+    $ok = Passo 2 (2 * $fatia) (3 * $fatia) 5 $uv ("pip install --python " + $q + $py + $q + " -r " + $q + $req + $q)
+    if ($ok -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
+        $det.Text = "Placa NVIDIA encontrada: instalando a aceleração de voz..."
+        $r = Rodar $uv ("pip install --python " + $q + $py + $q + " nvidia-cublas-cu12 nvidia-cudnn-cu12") (3 * $fatia - 40) (3 * $fatia) 3
+        if ($r -ne 0) { "aceleracao NVIDIA nao instalada (segue no processador)" | Out-File $log -Append -Encoding utf8 }
+    }
+}
+if ($ok -and $Ollama) {
+    $oll = ""
+    $c = Get-Command ollama -ErrorAction SilentlyContinue
+    if ($c) { $oll = $c.Source }
+    $cand = Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama.exe"
+    $ok3 = $true
+    if (-not $oll -and -not (Test-Path $cand)) {
+        if (Get-Command winget -ErrorAction SilentlyContinue) {
+            $ok3 = Passo 3 (3 * $fatia) (3 * $fatia + 60) 3 "winget" "install -e --id Ollama.Ollama --silent --accept-package-agreements --accept-source-agreements"
+        } else {
+            $ok3 = $false
+            $det.Text = "Sem o winget neste PC: instale o Ollama em ollama.com/download. O Jarvis funciona com o Gemini até lá."
+        }
+    }
+    if (-not $oll -and (Test-Path $cand)) { $oll = $cand }
+    if ($ok3 -and $oll) { $ok3 = Passo 3 (3 * $fatia + 60) 1000 12 $oll "pull gemma4:e4b" }
+    if (-not $ok3) {
+        "cerebro local nao instalado" | Out-File $log -Append -Encoding utf8
+        $script:acao = ""           # o Jarvis funciona sem o cerebro local (Gemini); nao trava a instalacao
+    }
+}
+
+if ($ok) {
+    try { Start-Process -FilePath $uv -ArgumentList "cache clean" -WindowStyle Hidden -Wait } catch { }
+    $barra.Value = 1000
+    $tit.Text = "Tudo pronto!"
+    $sub.Text = "O Jarvis vai abrir com a tela de boas-vindas."
+    $det.Text = ""
+    "[$(Get-Date)] instalacao concluida" | Out-File $log -Append -Encoding utf8
+    for ($k = 0; $k -lt 25; $k++) { Start-Sleep -Milliseconds 100; Pump }
+    $script:acao = "fim"
+    $f.Close()
+    exit 0
+}
+"[$(Get-Date)] instalacao interrompida" | Out-File $log -Append -Encoding utf8
+$script:acao = "fim"
+$f.Close()
+exit 1

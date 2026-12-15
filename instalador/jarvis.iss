@@ -49,6 +49,7 @@ Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\jarvis_config.exemplo.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "instalar_dependencias.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "uv.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "Limpar_instalacao_antiga.ps1"; Flags: dontcopy
 
 [Icons]
 Name: "{userprograms}\Jarvis"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\Jarvis.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\jarvis.ico"
@@ -56,9 +57,7 @@ Name: "{userdesktop}\Jarvis"; Filename: "{sys}\wscript.exe"; Parameters: """{app
 Name: "{userstartup}\Jarvis"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\Jarvis.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\jarvis.ico"; Tasks: iniciar
 
 [Run]
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\instalar_dependencias.ps1"" -Ollama"; StatusMsg: "Baixando o Python, as bibliotecas e o cérebro local (alguns minutos)..."; Flags: waituntilterminated; Tasks: cerebrolocal
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\instalar_dependencias.ps1"""; StatusMsg: "Baixando o Python e as bibliotecas (alguns minutos)..."; Flags: waituntilterminated; Tasks: not cerebrolocal
-Filename: "{sys}\wscript.exe"; Parameters: """{app}\Jarvis.vbs"""; WorkingDir: "{app}"; Description: "Abrir o Jarvis agora"; Flags: postinstall nowait skipifsilent
+Filename: "{sys}\wscript.exe"; Parameters: """{app}\Jarvis.vbs"""; WorkingDir: "{app}"; Description: "Abrir o Jarvis agora"; Flags: postinstall nowait skipifsilent; Check: PreparoOk
 
 [UninstallRun]
 Filename: "{app}\.venv\Scripts\python.exe"; Parameters: """{app}\jarvis_voz.py"" --desligar-claude-code"; WorkingDir: "{app}"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "TirarClaude"
@@ -68,7 +67,33 @@ Filename: "schtasks.exe"; Parameters: "/Delete /TN JarvisReiniciar /F"; Flags: r
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
 
+[Messages]
+pt.FinishedLabel=O Jarvis foi instalado. Na primeira vez ele mostra a tela de boas-vindas: seu nome, sua rotina, a voz e o cérebro.
+
 [Code]
+var
+  PaginaAntiga: TInputOptionWizardPage;
+  Preparado: Boolean;
+
+function PastaAntiga(): String;
+begin
+  Result := '';
+  if DirExists(ExpandConstant('{userdocs}\jarvis-voz')) then
+    Result := ExpandConstant('{userdocs}\jarvis-voz')
+  else if DirExists(ExpandConstant('{%USERPROFILE}\Documents\jarvis-voz')) then
+    Result := ExpandConstant('{%USERPROFILE}\Documents\jarvis-voz');
+end;
+
+function TemAntiga(): Boolean;
+begin
+  Result := (PastaAntiga() <> '') or DirExists(ExpandConstant('{localappdata}\OpenJarvis'));
+end;
+
+function PreparoOk(): Boolean;
+begin
+  Result := Preparado;
+end;
+
 // Fecha um Jarvis aberto antes de copiar os arquivos (reinstalar ou atualizar sem erro de arquivo em uso).
 function InitializeSetup(): Boolean;
 var
@@ -77,5 +102,66 @@ begin
   Exec('powershell.exe', '-NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { ($_.Name -in @(''python.exe'',''pythonw.exe'',''wscript.exe'',''cmd.exe'')) -and $_.CommandLine -like ''*' +
        ExpandConstant('{localappdata}') + '\Programs\Jarvis*'' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"',
        '', SW_HIDE, ewWaitUntilTerminated, R);
+  Preparado := False;
   Result := True;
+end;
+
+procedure InitializeWizard();
+begin
+  PaginaAntiga := CreateInputOptionPage(wpSelectTasks,
+    'Encontrei uma versão antiga do Jarvis',
+    'Ela está em Documentos\jarvis-voz e não pode ficar junto com a nova.',
+    'O que você prefere? A versão antiga vai para a Lixeira (dá para restaurar de lá).',
+    True, False);
+  PaginaAntiga.Add('Trazer minhas configurações (nome, chaves, hábitos, rotinas e voz) e remover a versão antiga  (recomendado)');
+  PaginaAntiga.Add('Começar do zero e remover a versão antiga');
+  PaginaAntiga.Add('Não mexer na versão antiga (os dois Jarvis podem abrir juntos)');
+  PaginaAntiga.SelectedValueIndex := 0;
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = PaginaAntiga.ID) and not TemAntiga();
+end;
+
+procedure TirarAntiga();
+var
+  R: Integer;
+  Params: String;
+begin
+  if (not TemAntiga()) or (PaginaAntiga.SelectedValueIndex = 2) then
+    Exit;
+  WizardForm.StatusLabel.Caption := 'Removendo a versão antiga do Jarvis (vai para a Lixeira)...';
+  ExtractTemporaryFile('Limpar_instalacao_antiga.ps1');
+  Params := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{tmp}\Limpar_instalacao_antiga.ps1') + '" -Automatico -SoJarvis';
+  if PaginaAntiga.SelectedValueIndex = 0 then
+    Params := Params + ' -LevarPara "' + ExpandConstant('{app}') + '"';
+  Exec('powershell.exe', Params, ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, R);
+  Log('limpeza da versao antiga: codigo ' + IntToStr(R));
+end;
+
+procedure Preparar();
+var
+  R: Integer;
+  Params: String;
+begin
+  WizardForm.StatusLabel.Caption := 'Preparando o Jarvis: acompanhe na janela verde (alguns minutos)...';
+  WizardForm.ProgressGauge.Style := npbstMarquee;
+  Params := '-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + ExpandConstant('{app}\instalar_dependencias.ps1') + '"';
+  if WizardIsTaskSelected('cerebrolocal') then
+    Params := Params + ' -Ollama';
+  if Exec('powershell.exe', Params, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, R) and (R = 0) then
+    Preparado := True
+  else
+    MsgBox('A preparação do Jarvis não terminou (internet instável ou instalação cancelada).' + #13#10#13#10 +
+           'Abra o JarvisSetup.exe de novo quando quiser: ele continua de onde parou.', mbError, MB_OK);
+  WizardForm.ProgressGauge.Style := npbstNormal;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+    TirarAntiga()
+  else if CurStep = ssPostInstall then
+    Preparar();
 end;

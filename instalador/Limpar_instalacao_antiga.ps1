@@ -2,6 +2,11 @@
 # para testar o JarvisSetup.exe como um usuario novo. Tudo vai para a LIXEIRA (da para restaurar), nada e apagado direto.
 # Pastas grandes demais para a Lixeira: o proprio Windows pergunta antes. Nao mexe no registro do Windows.
 
+# Uso pelo instalador: -Automatico -SoJarvis [-LevarPara "<pasta nova>"]
+#   -Automatico: sem perguntas.  -SoJarvis: so o Jarvis antigo (mantem Python, Ollama, modelos e caches).
+#   -LevarPara: antes de remover, copia as configuracoes e dados (chaves, habitos, rotinas, voz offline) para a pasta nova.
+param([switch]$Automatico, [switch]$SoJarvis, [string]$LevarPara = "")
+
 $ErrorActionPreference = "Continue"
 Set-Location $env:TEMP
 Add-Type -AssemblyName Microsoft.VisualBasic
@@ -29,6 +34,7 @@ function ParaLixeira($p) {
 }
 
 $docs = [Environment]::GetFolderPath("MyDocuments")
+$antigas = @((Join-Path $docs "jarvis-voz"), (Join-Path $HOME "Documents\jarvis-voz")) | Select-Object -Unique
 $pastas = @(
     (Join-Path $docs "jarvis-voz"),
     (Join-Path $HOME "Documents\jarvis-voz"),
@@ -41,8 +47,12 @@ $pastas = @(
     (Join-Path $env:LOCALAPPDATA "Ollama"),
     (Join-Path $env:APPDATA "Python")
 ) | Select-Object -Unique
+if ($SoJarvis) {
+    $pastas = @($antigas + @((Join-Path $env:LOCALAPPDATA "OpenJarvis"), (Join-Path $HOME ".openjarvis"), (Join-Path $HOME "Downloads\Jarvis-main")))
+}
 $hf = Join-Path $HOME ".cache\huggingface\hub"
-if (Test-Path $hf) { $pastas += @(Get-ChildItem $hf -Directory -Filter "models--Systran--faster-whisper-*" | ForEach-Object FullName) }
+if ($SoJarvis) { $hf = "" }
+if ($hf -and (Test-Path $hf)) { $pastas += @(Get-ChildItem $hf -Directory -Filter "models--Systran--faster-whisper-*" | ForEach-Object FullName) }
 $pastas = @($pastas | Where-Object { Test-Path -LiteralPath $_ })
 
 Write-Host ""
@@ -58,15 +68,18 @@ Write-Host ""
 Write-Host "  ATENCAO: suas chaves (Gemini, Trello, Gmail, Todoist), habitos, rotinas e historico vao junto." -ForegroundColor Yellow
 Write-Host "  ATENCAO: outros programas seus que usam Python vao parar de funcionar ate reinstalar o Python." -ForegroundColor Yellow
 Write-Host ""
-$r = Read-Host "  Digite SIM para continuar (qualquer outra coisa cancela)"
+$r = "SIM"
+if (-not $Automatico) { $r = Read-Host "  Digite SIM para continuar (qualquer outra coisa cancela)" }
 if ($r -ne "SIM") { Write-Host "  Cancelado. Nada foi mudado."; Read-Host "  Enter para fechar"; exit 0 }
 
+$padrao = "jarvis"
+if ($SoJarvis) { $padrao = "jarvis-voz|OpenJarvis|Jarvis-main" }
 Write-Host ""
 Write-Host " [1/6] Fechando o Jarvis e o Ollama..." -ForegroundColor Green
 Get-CimInstance Win32_Process | Where-Object {
-    (($_.Name -in @("python.exe", "pythonw.exe", "wscript.exe", "cmd.exe", "uv.exe")) -and ($_.CommandLine -match "jarvis") -and
+    (($_.Name -in @("python.exe", "pythonw.exe", "wscript.exe", "cmd.exe", "uv.exe")) -and ($_.CommandLine -match $padrao) -and
      ($_.CommandLine -notmatch "Limpar_instalacao_antiga")) -or
-    ($_.Name -like "ollama*")
+    ((-not $SoJarvis) -and ($_.Name -like "ollama*"))
 } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Seconds 2
 
@@ -102,12 +115,14 @@ foreach ($l in $lugares) {
     if (-not (Test-Path $l)) { continue }
     Get-ChildItem $l -Filter "*.lnk" -ErrorAction SilentlyContinue | ForEach-Object {
         $a = $ws.CreateShortcut($_.FullName)
-        if (($a.TargetPath + " " + $a.Arguments) -match "jarvis") { ParaLixeira $_.FullName }
+        if (($a.TargetPath + " " + $a.Arguments + " " + $a.WorkingDirectory) -match $padrao) { ParaLixeira $_.FullName }
     }
 }
 
 Write-Host " [4/6] Desinstalando o Ollama e o Python..." -ForegroundColor Green
-if (Get-Command winget -ErrorAction SilentlyContinue) {
+if ($SoJarvis) {
+    Write-Host "   Pulado (mantidos)."
+} elseif (Get-Command winget -ErrorAction SilentlyContinue) {
     $ids = @("Ollama.Ollama", "Python.Python.3.14", "Python.Python.3.13", "Python.Python.3.12", "Python.Python.3.11", "Python.Python.3.10", "Python.Launcher")
     foreach ($id in $ids) {
         $lista = winget list --id $id -e --accept-source-agreements 2>$null | Out-String
@@ -119,10 +134,22 @@ if (Get-Command winget -ErrorAction SilentlyContinue) {
 } else {
     Write-Host "   Sem o winget: desinstale Ollama e Python em Configuracoes > Aplicativos." -ForegroundColor Yellow
 }
-Get-AppxPackage -Name "*PythonSoftwareFoundation.Python*" -ErrorAction SilentlyContinue | ForEach-Object {
+if (-not $SoJarvis) { Get-AppxPackage -Name "*PythonSoftwareFoundation.Python*" -ErrorAction SilentlyContinue | ForEach-Object {
     Write-Host "   Removendo $($_.Name) (Microsoft Store)..."; Remove-AppxPackage $_.PackageFullName
-}
+} }
 
+if ($LevarPara) {
+    $velha = $antigas | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if ($velha) {
+        Write-Host "   Levando suas configuracoes para $LevarPara ..."
+        New-Item -ItemType Directory -Force -Path $LevarPara | Out-Null
+        Get-ChildItem -LiteralPath $velha -File -Force | Where-Object {
+            ($_.Extension -eq ".json" -and $_.Name -ne "jarvis_config.exemplo.json") -or $_.Name -like ".cache*" -or $_.Name -like "*.token*"
+        } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $LevarPara -Force }
+        $mod = Join-Path $velha "modelos"
+        if (Test-Path $mod) { Copy-Item -LiteralPath $mod -Destination $LevarPara -Recurse -Force }
+    }
+}
 Write-Host " [5/6] Pastas para a Lixeira..." -ForegroundColor Green
 foreach ($p in $pastas) { ParaLixeira $p }
 
@@ -135,4 +162,5 @@ if (Get-Command ollama -ErrorAction SilentlyContinue) { Write-Host "   O Ollama 
 Write-Host ""
 Write-Host "  Pronto. Agora rode o JarvisSetup.exe (Releases do GitHub) como um usuario novo." -ForegroundColor Green
 Write-Host "  Para recuperar algo, abra a Lixeira e use 'Restaurar'."
-Read-Host "  Enter para fechar"
+if (-not $Automatico) { Read-Host "  Enter para fechar" }
+exit 0
