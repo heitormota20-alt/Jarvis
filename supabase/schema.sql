@@ -1,0 +1,66 @@
+-- Banco do Jarvis (Supabase). Rode uma vez em: Supabase > seu projeto > SQL Editor > New query > cole tudo > Run.
+-- Pode rodar de novo sem estragar nada (tudo e "if not exists" / "or replace").
+--
+-- Login, senha e e-mail ficam no Supabase Auth (tabela auth.users, ja pronta e protegida).
+-- Aqui fica so o perfil de cada usuario. Cada pessoa so ve e so muda o PROPRIO perfil (RLS).
+
+create table if not exists public.perfis (
+  id                 uuid primary key references auth.users (id) on delete cascade,
+  nome               text not null check (char_length(trim(nome)) between 1 and 60),
+  email              text not null,
+  data_nascimento    date not null check (data_nascimento > date '1900-01-01' and data_nascimento < current_date),
+  cpf                text not null check (cpf ~ '^[0-9]{11}$'),       -- so os 11 numeros, sem ponto e traco
+  objetivos          text[] not null default '{}',                    -- foco, tarefas, mensagens, rotina
+  aceite_privacidade timestamptz not null,                            -- quando a pessoa aceitou o aviso (LGPD)
+  criado_em          timestamptz not null default now(),
+  atualizado_em      timestamptz not null default now()
+);
+
+-- um CPF por conta
+create unique index if not exists perfis_cpf_unico on public.perfis (cpf);
+
+-- confere os digitos verificadores do CPF (rejeita 000.000.000-00, 111..., e numeros inventados)
+create or replace function public.cpf_valido(c text) returns boolean
+language plpgsql immutable as $$
+declare
+  s int; r int; i int;
+begin
+  if c !~ '^[0-9]{11}$' or c ~ '^(.)\1{10}$' then return false; end if;
+  s := 0; for i in 1..9 loop s := s + substr(c, i, 1)::int * (11 - i); end loop;
+  r := (s * 10) % 11; if r = 10 then r := 0; end if;
+  if r <> substr(c, 10, 1)::int then return false; end if;
+  s := 0; for i in 1..10 loop s := s + substr(c, i, 1)::int * (12 - i); end loop;
+  r := (s * 10) % 11; if r = 10 then r := 0; end if;
+  return r = substr(c, 11, 1)::int;
+end $$;
+
+do $$ begin
+  alter table public.perfis add constraint perfis_cpf_valido check (public.cpf_valido(cpf));
+exception when duplicate_object then null; end $$;
+
+-- atualizado_em sozinho
+create or replace function public.tocar_atualizado() returns trigger language plpgsql as $$
+begin new.atualizado_em := now(); return new; end $$;
+drop trigger if exists perfis_atualizado on public.perfis;
+create trigger perfis_atualizado before update on public.perfis
+  for each row execute function public.tocar_atualizado();
+
+-- Seguranca: liga o RLS e deixa cada pessoa mexer so no proprio perfil
+alter table public.perfis enable row level security;
+
+drop policy if exists "ve o proprio perfil" on public.perfis;
+create policy "ve o proprio perfil" on public.perfis
+  for select to authenticated using ((select auth.uid()) = id);
+
+drop policy if exists "cria o proprio perfil" on public.perfis;
+create policy "cria o proprio perfil" on public.perfis
+  for insert to authenticated with check ((select auth.uid()) = id);
+
+drop policy if exists "muda o proprio perfil" on public.perfis;
+create policy "muda o proprio perfil" on public.perfis
+  for update to authenticated using ((select auth.uid()) = id) with check ((select auth.uid()) = id);
+
+-- sem policy de delete: apagar o perfil = apagar a conta (on delete cascade)
+-- quem nao esta logado (anon) nao ve nada
+revoke all on public.perfis from anon;
+grant select, insert, update on public.perfis to authenticated;
