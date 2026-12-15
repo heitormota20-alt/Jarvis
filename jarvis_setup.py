@@ -71,243 +71,464 @@ def baixar_kokoro(progresso=None) -> bool:
         return False
 
 
+LIMA = "#C5F832"          # verde-limao da identidade (telas de onboarding)
+ESCURO = "#111812"
+VERDE_ESC = "#729224"
+AJUDA_URL = "https://github.com/heitormota20-alt/Jarvis#readme"
+
+OBJETIVOS = [   # chave, texto do cartao, (titulo, subtitulo) da "ilha" do painel verde, dica do final
+    ("foco", "Aumentar o meu foco", ("Modo foco", "Blocos de 25 minutos sem distração"),
+     "Foco: diga “modo foco 25 minutos”."),
+    ("tarefas", "Me lembrar das minhas tarefas", ("Criar lembrete", "Lembre-se das tarefas no momento certo"),
+     "Tarefas: “me lembra de pagar a conta amanhã às 9”."),
+    ("mensagens", "Me auxiliar com mensagens", ("Mensagens", "Leia e responda o WhatsApp pela voz"),
+     "Mensagens: “manda pro João que chego em 10 minutos” (sempre pergunto antes de enviar)."),
+    ("rotina", "Melhorar a minha rotina de trabalho", ("Criação de tarefas", "Transforme seus planos em tarefas"),
+     "Rotina: diga “bom dia” para clima, agenda e notícias; “analisa meu disco” para limpar o PC."),
+]
+
+
 def executar() -> bool:
-    """Mostra a tela e espera ate concluir. Devolve True se o usuario terminou (ou False se fechou a janela)."""
-    from PySide6.QtCore import QObject, Qt, Signal
-    from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPen
-    from PySide6.QtWidgets import (QApplication, QButtonGroup, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QProgressBar,
-                                   QPushButton, QRadioButton, QStackedWidget, QVBoxLayout, QWidget)
+    """Mostra o primeiro uso (nome, rotina, voz, cerebro, notas) e espera concluir. True se terminou."""
+    import math
+    import time
+    import webbrowser
+
+    from PySide6.QtCore import QEventLoop, QObject, QPointF, QRectF, Qt, QTimer, Signal
+    from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPainterPath, QPen
+    from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
+                                   QProgressBar, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
     app = QApplication.instance() or QApplication(sys.argv)
 
+    def fonte(tam, peso=QFont.Normal, tipo="texto"):
+        f = QFont()
+        fam = {"titulo": ["Manrope", "Inter Display", "Segoe UI Variable Display", "Segoe UI", "Arial"],
+               "mono": ["JetBrains Mono", "Cascadia Mono", "Consolas", "Courier New"]}.get(tipo, ["Inter", "Segoe UI", "Arial"])
+        f.setFamilies(fam)
+        f.setPointSizeF(tam)
+        f.setWeight(peso)
+        if tipo == "mono":
+            f.setLetterSpacing(QFont.AbsoluteSpacing, 1.2)
+        return f
+
     class Sinais(QObject):
         prog = Signal(float, str)
-        teste = Signal(str)
 
-    class Robo(QWidget):
-        """Robozinho branco com olhos verde-limao (o mesmo do icone)."""
+    # ------------------------------------------------------------------ pecas
+    class Botao(QPushButton):
+        """Botao largo: texto a esquerda, seta a direita. Verde quando ativo, cinza quando desligado."""
 
-        def __init__(self):
-            super().__init__()
-            self.setFixedSize(96, 96)
+        def __init__(self, texto):
+            super().__init__(texto)
+            self.setFixedHeight(48)
+            self.setCursor(Qt.PointingHandCursor)
 
         def paintEvent(self, _e):
             p = QPainter(self)
             p.setRenderHint(QPainter.Antialiasing)
-            p.scale(96 / 256, 96 / 256)
+            r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+            ativo = self.isEnabled()
             p.setPen(Qt.NoPen)
-            lime = QColor(LIMAO)
-            p.setBrush(QColor(235, 240, 248))
-            p.drawRoundedRect(124, 34, 8, 30, 4, 4)
-            p.setBrush(lime)
-            p.drawEllipse(115, 19, 26, 26)
-            p.setBrush(QColor(200, 208, 222))
-            p.drawRoundedRect(26, 112, 26, 60, 12, 12)
-            p.drawRoundedRect(204, 112, 26, 60, 12, 12)
-            p.setBrush(QColor(246, 248, 252))
-            p.drawRoundedRect(44, 64, 168, 148, 52, 52)
-            p.setBrush(QColor(22, 25, 34))
-            p.drawRoundedRect(62, 90, 132, 76, 34, 34)
-            p.setBrush(lime)
-            for cx in (101, 155):
-                p.drawRoundedRect(cx - 12, 114, 24, 28, 10, 10)
-            p.drawRoundedRect(112, 184, 32, 6, 3, 3)
+            p.setBrush(QColor(LIMA).lighter(104 if self.underMouse() and ativo else 100) if ativo else QColor("#DFE1DC"))
+            p.drawRoundedRect(r, 10, 10)
+            cor = QColor(ESCURO) if ativo else QColor("#7E837A")
+            p.setPen(cor)
+            p.setFont(fonte(10.5, QFont.DemiBold))
+            p.drawText(r.adjusted(18, 0, -40, 0), Qt.AlignVCenter | Qt.AlignLeft, self.text())
+            p.setPen(QPen(cor, 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            cx, cy = r.right() - 24, r.center().y()
+            p.drawLine(QPointF(cx - 7, cy), QPointF(cx + 6, cy))
+            p.drawLine(QPointF(cx + 1, cy - 5), QPointF(cx + 6, cy))
+            p.drawLine(QPointF(cx + 1, cy + 5), QPointF(cx + 6, cy))
 
-    class Janela(QWidget):
+    class Opcao(QAbstractButton):
+        """Linha de escolha (caixinha de marcar ou bolinha), com descricao opcional embaixo."""
+
+        def __init__(self, titulo, desc="", radio=False, chave=""):
+            super().__init__()
+            self.titulo, self.desc, self.radio, self.chave = titulo, desc, radio, chave
+            self.setCheckable(True)
+            self.setCursor(Qt.PointingHandCursor)
+            self.setFixedHeight(52 if desc else 44)
+
+        def paintEvent(self, _e):
+            p = QPainter(self)
+            p.setRenderHint(QPainter.Antialiasing)
+            r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+            ck = self.isChecked()
+            p.setPen(QPen(QColor(VERDE_ESC) if ck else QColor("#DCDDD6"), 1))
+            p.setBrush(QColor("#F7FBEA") if ck else QColor("#FCFCFA"))
+            p.drawRoundedRect(r, 9, 9)
+            cy = 19 if self.desc else r.center().y()
+            caixa = QRectF(16, cy - 8, 16, 16)
+            if self.radio:
+                p.setPen(QPen(QColor(VERDE_ESC) if ck else QColor("#9EA39A"), 1.3))
+                p.setBrush(Qt.NoBrush)
+                p.drawEllipse(caixa)
+                if ck:
+                    p.setPen(Qt.NoPen)
+                    p.setBrush(QColor(VERDE_ESC))
+                    p.drawEllipse(caixa.center(), 4.2, 4.2)
+            else:
+                p.setPen(QPen(QColor(VERDE_ESC) if ck else QColor("#9EA39A"), 1.3))
+                p.setBrush(QColor(LIMA) if ck else Qt.NoBrush)
+                p.drawRoundedRect(caixa, 3, 3)
+                if ck:
+                    p.setPen(QPen(QColor(ESCURO), 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+                    p.drawLine(QPointF(caixa.left() + 3.5, cy), QPointF(caixa.left() + 7, cy + 3.5))
+                    p.drawLine(QPointF(caixa.left() + 7, cy + 3.5), QPointF(caixa.left() + 13.5, cy - 4.5))
+            p.setPen(QColor("#1B201A"))
+            p.setFont(fonte(10, QFont.Medium))
+            p.drawText(QRectF(44, cy - 10, r.width() - 56, 20), Qt.AlignVCenter | Qt.AlignLeft, self.titulo)
+            if self.desc:
+                p.setPen(QColor("#73786F"))
+                p.setFont(fonte(8.8))
+                p.drawText(QRectF(44, cy + 8, r.width() - 56, 18), Qt.AlignVCenter | Qt.AlignLeft,
+                           QFontMetrics(p.font()).elidedText(self.desc, Qt.ElideRight, int(r.width() - 56)))
+
+    class Link(QPushButton):
+        def __init__(self, texto):
+            super().__init__(texto)
+            self.setCursor(Qt.PointingHandCursor)
+            self.setFlat(True)
+            self.setStyleSheet("QPushButton{border:none;background:transparent;color:#4A5046;text-align:left;padding:2px 0;}"
+                               "QPushButton:hover{color:#111812;}")
+            self.setFont(fonte(9.2))
+
+    class Cabeca(QWidget):
+        """Linha do topo do painel branco: "● 01 / SEU NOME" e os tracinhos de progresso."""
+
         def __init__(self):
             super().__init__()
-            self.setWindowTitle("Jarvis - Primeira configuração")
+            self.setFixedHeight(22)
+            self.rotulo, self.passo, self.total = "", 0, 5
+
+        def paintEvent(self, _e):
+            p = QPainter(self)
+            p.setRenderHint(QPainter.Antialiasing)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor("#7FB51F"))
+            p.drawEllipse(QPointF(4, 11), 3, 3)
+            p.setPen(QColor("#4A5046"))
+            p.setFont(fonte(8, QFont.Medium, "mono"))
+            p.drawText(QRectF(14, 0, 300, 22), Qt.AlignVCenter | Qt.AlignLeft, self.rotulo)
+            w = 22
+            x = self.width() - self.total * (w + 6) + 6
+            for k in range(self.total):
+                p.setBrush(QColor(VERDE_ESC) if k == self.passo else QColor("#CBD3C4"))
+                p.drawRoundedRect(QRectF(x + k * (w + 6), 10, w, 3), 1.5, 1.5)
+
+    # ------------------------------------------------------------------ janela
+    class Janela(QWidget):
+        ESQ = 0.49          # fracao da largura do painel verde
+        BARRA = 40          # barra de titulo escura
+
+        def __init__(self):
+            super().__init__()
+            self.setWindowTitle("Jarvis")
             ico = os.path.join(PASTA, "jarvis.ico")
             if os.path.exists(ico):
                 self.setWindowIcon(QIcon(ico))
-            self.setFixedSize(560, 520)
+            self.setWindowFlags(Qt.FramelessWindowHint | Qt.Window)
+            self.setAttribute(Qt.WA_TranslucentBackground)
+            self.setFixedSize(1120, 680)
             self.concluido = False
             self.sinais = Sinais()
             self.sinais.prog.connect(self._prog)
-            self.sinais.teste.connect(self._teste)
-            self.baixando = False
-            self.voz_ok = False
-            self.setStyleSheet(f"""
-                QWidget {{ background:#14161d; color:#e6e9f2; font-family:'Segoe UI'; font-size:10.5pt; }}
-                QLabel#t {{ font-size:19pt; font-weight:700; color:#fff; }}
-                QLabel#s {{ color:#9aa3bd; }}
-                QLabel#ok {{ color:{LIMAO}; }}
-                QLabel#er {{ color:#ff7a8a; }}
-                QLineEdit {{ background:#1f2330; border:1px solid #2c3142; border-radius:10px; padding:9px 12px; color:#fff; }}
-                QLineEdit:focus {{ border:1px solid {LIMAO}; }}
-                QPushButton {{ background:{LIMAO}; color:#10140a; border:none; border-radius:10px; padding:10px 20px; font-weight:700; }}
-                QPushButton:hover {{ background:#a6f23f; }}
-                QPushButton:disabled {{ background:#2a2f3d; color:#6b7389; }}
-                QPushButton#fraco {{ background:#232838; color:#aab1c8; font-weight:400; }}
-                QPushButton#fraco:hover {{ background:#2c3245; }}
-                QRadioButton {{ padding:10px 12px; border:1px solid #2c3142; border-radius:12px; background:#1a1d27; }}
-                QRadioButton:checked {{ border:1px solid {LIMAO}; background:#202a14; }}
-                QRadioButton::indicator {{ width:0; height:0; }}
-                QProgressBar {{ background:#1f2330; border:none; border-radius:5px; height:10px; text-align:center; color:transparent; }}
-                QProgressBar::chunk {{ background:{LIMAO}; border-radius:5px; }}
-            """)
-            raiz = QVBoxLayout(self)
-            raiz.setContentsMargins(34, 28, 34, 24)
-            self.pontos = QLabel("")
-            self.pontos.setObjectName("s")
-            raiz.addWidget(self.pontos)
-            self.pilha = QStackedWidget()
-            raiz.addWidget(self.pilha, 1)
-            self._pag_nome()
-            self._pag_voz()
-            self._pag_cerebro()
-            self._pag_obsidian()
-            self._pag_fim()
-            barra = QHBoxLayout()
-            self.b_voltar = QPushButton("Voltar")
-            self.b_voltar.setObjectName("fraco")
-            self.b_voltar.clicked.connect(lambda: self._ir(self.pilha.currentIndex() - 1))
-            self.b_prox = QPushButton("Continuar")
-            self.b_prox.clicked.connect(self._avancar)
-            barra.addWidget(self.b_voltar)
-            barra.addStretch(1)
-            barra.addWidget(self.b_prox)
-            raiz.addLayout(barra)
+            self.baixando, self.voz_ok = False, False
+            self.arrasto = None
+            self.olhos = "onda"
+            self.ilha_txt = ("Boas-vindas ao Jarvis!", "Como eu posso te chamar?")
+            self.t0 = time.time()
+            self._montar()
+            self.anim = QTimer(self)
+            self.anim.timeout.connect(lambda: self.update(0, 0, int(self.width() * self.ESQ) + 2, self.height()))
+            self.anim.start(40)
             self._ir(0)
 
-        # ---------- paginas ----------
-        def _cab(self, titulo, sub):
+        # --- montagem
+        def _montar(self):
+            for txt, fn, dx in (("—", self.showMinimized, 76), ("✕", self.close, 40)):
+                b = QPushButton(txt, self)
+                b.setFlat(True)
+                b.setCursor(Qt.PointingHandCursor)
+                b.setStyleSheet("QPushButton{border:none;background:transparent;color:#AEB5A8;font-size:11pt;}"
+                                "QPushButton:hover{color:#FFFFFF;}")
+                b.setGeometry(self.width() - dx, 6, 32, 28)
+                b.clicked.connect(fn)
+            x0 = int(self.width() * self.ESQ)
+            direita = QWidget(self)
+            direita.setGeometry(x0 + 96, self.BARRA + 34, self.width() - x0 - 96 * 2, self.height() - self.BARRA - 34 - 22)
+            direita.setStyleSheet(
+                "QLabel{background:transparent;}"
+                "QLineEdit{background:#FCFCFA;border:1px solid #DCDDD6;border-radius:10px;padding:0 14px;min-height:44px;"
+                "color:#151a14;font-size:10.5pt;selection-background-color:#C5F832;selection-color:#111812;}"
+                "QLineEdit:focus{border:1px solid #729224;}"
+                "QProgressBar{background:#E9EBE4;border:none;border-radius:4px;max-height:8px;color:transparent;}"
+                "QProgressBar::chunk{background:#729224;border-radius:4px;}")
+            v = QVBoxLayout(direita)
+            v.setContentsMargins(0, 0, 0, 0)
+            self.cab = Cabeca()
+            v.addWidget(self.cab)
+            v.addStretch(1)
+            self.pilha = QStackedWidget()
+            self.pilha.setStyleSheet("QStackedWidget{background:transparent;}")
+            v.addWidget(self.pilha)
+            self.b_voltar = Link("←  Voltar")
+            self.b_voltar.clicked.connect(lambda: self._ir(self.pilha.currentIndex() - 1))
+            v.addStretch(1)
+            linha = QWidget()
+            linha.setFixedHeight(1)
+            linha.setStyleSheet("background:#DEDED9;")
+            v.addWidget(linha)
+            rod = QHBoxLayout()
+            rod.setContentsMargins(0, 8, 0, 0)
+            ajuda = Link("ⓘ  Precisa de ajuda?")
+            ajuda.clicked.connect(lambda: webbrowser.open(AJUDA_URL))
+            rod.addWidget(ajuda)
+            rod.addStretch(1)
+            rod.addWidget(self.b_voltar)
+            rod.addSpacing(18)
+            marca = QLabel("JARVIS DESKTOP")
+            marca.setFont(fonte(7.2, QFont.Medium, "mono"))
+            marca.setStyleSheet("color:#4A5046;")
+            rod.addWidget(marca)
+            v.addLayout(rod)
+            self._pag_nome()
+            self._pag_rotina()
+            self._pag_voz()
+            self._pag_cerebro()
+            self._pag_notas()
+            self._pag_fim()
+
+        def _pagina(self, titulo, sub):
             w = QWidget()
             v = QVBoxLayout(w)
-            v.setContentsMargins(0, 8, 0, 0)
+            v.setContentsMargins(0, 0, 0, 0)
+            v.setSpacing(0)
             t = QLabel(titulo)
-            t.setObjectName("t")
+            t.setFont(fonte(23, QFont.Bold, "titulo"))
+            t.setStyleSheet("color:#121712;")
             t.setWordWrap(True)
-            s = QLabel(sub)
-            s.setObjectName("s")
-            s.setWordWrap(True)
             v.addWidget(t)
+            v.addSpacing(6)
+            s = QLabel(sub)
+            s.setFont(fonte(10))
+            s.setStyleSheet("color:#5E635A;")
+            s.setWordWrap(True)
             v.addWidget(s)
-            v.addSpacing(10)
+            v.addSpacing(18)
             self.pilha.addWidget(w)
+            w.titulo, w.sub = t, s
             return v
 
+        def _rotulo(self, v, txt):
+            r = QLabel(txt)
+            r.setFont(fonte(9.5, QFont.DemiBold))
+            r.setStyleSheet("color:#151a14;")
+            v.addWidget(r)
+            v.addSpacing(6)
+
         def _pag_nome(self):
-            v = self._cab("Olá! Eu sou o Jarvis", "Seu assistente de voz para o computador. Vamos deixar tudo do seu jeito, leva menos de um minuto.")
-            h = QHBoxLayout()
-            h.addStretch(1)
-            h.addWidget(Robo())
-            h.addStretch(1)
-            v.addLayout(h)
-            v.addSpacing(8)
-            v.addWidget(QLabel("Como devo te chamar?"))
+            v = self._pagina("Olá, como eu posso\nte chamar?", "Vou usar esse nome para conversar com você.")
+            self._rotulo(v, "Seu nome *")
             self.nome = QLineEdit()
-            self.nome.setPlaceholderText("Seu nome")
+            self.nome.setPlaceholderText("Digite seu nome")
+            self.nome.setMaxLength(30)
             self.nome.setText(_ler().get("usuario_nome", ""))
             self.nome.textChanged.connect(self._validar)
+            self.nome.returnPressed.connect(lambda: self.b1.isEnabled() and self._avancar())
             v.addWidget(self.nome)
+            pv = QLabel("Fica só neste computador. O Jarvis não tem conta nem servidor.")
+            pv.setFont(fonte(8.6))
+            pv.setStyleSheet("color:#7A7F75;")
+            v.addSpacing(8)
+            v.addWidget(pv)
+            v.addSpacing(18)
+            self.b1 = Botao("Continuar")
+            self.b1.clicked.connect(self._avancar)
+            v.addWidget(self.b1)
             v.addStretch(1)
 
-        def _opcao(self, grupo, v, chave, titulo, desc, marcado=False):
-            r = QRadioButton(f"{titulo}\n{desc}")
-            r.setProperty("chave", chave)
-            r.setChecked(marcado)
-            grupo.addButton(r)
-            v.addWidget(r)
-            return r
+        def _pag_rotina(self):
+            v = self._pagina("Como eu posso te auxiliar\nna sua rotina?", "Escolha quantas opções fizerem sentido para você.")
+            self.pag_rotina = self.pilha.widget(self.pilha.count() - 1)
+            ja = set(_ler().get("objetivos") or [])
+            self.ops_rotina = []
+            for chave, txt, _ilha, _dica in OBJETIVOS:
+                o = Opcao(txt, chave=chave)
+                o.setChecked(chave in ja)
+                o.toggled.connect(lambda ck, c=chave: self._rotina_mudou(c, ck))
+                self.ops_rotina.append(o)
+                v.addWidget(o)
+                v.addSpacing(8)
+            v.addSpacing(10)
+            b = Botao("Continuar")
+            b.clicked.connect(self._avancar)
+            v.addWidget(b)
+            v.addStretch(1)
+
+        def _grupo(self, v, itens):
+            g = QButtonGroup(self)
+            g.setExclusive(True)
+            for k, (chave, tit, desc) in enumerate(itens):
+                o = Opcao(tit, desc, radio=True, chave=chave)
+                o.setChecked(k == 0)
+                g.addButton(o)
+                v.addWidget(o)
+                v.addSpacing(6)
+            return g
 
         def _pag_voz(self):
-            v = self._cab("Como o Jarvis vai falar?", "Você pode trocar a voz depois, em Robô › Voz.")
-            self.g_voz = QButtonGroup(self)
-            self._opcao(self.g_voz, v, "edge", "Voz online (rápida de configurar)", "Voz natural da Microsoft. Precisa de internet para falar.", True)
-            self._opcao(self.g_voz, v, "kokoro", "Voz offline (funciona sem internet)", "Baixa uns 350 MB agora, uma única vez. Voz local, mais robótica.")
+            v = self._pagina("Como eu vou falar?", "Dá para trocar depois, em Robô › Voz.")
+            self.g_voz = self._grupo(v, [("edge", "Voz online", "Natural, da Microsoft. Precisa de internet."),
+                                         ("kokoro", "Voz offline", "Sem internet. Baixa uns 350 MB, uma vez só.")])
             self.barra_voz = QProgressBar()
             self.barra_voz.setRange(0, 1000)
             self.barra_voz.hide()
             self.txt_voz = QLabel("")
-            self.txt_voz.setObjectName("s")
+            self.txt_voz.setFont(fonte(8.8))
+            self.txt_voz.setStyleSheet("color:#5E635A;")
             self.txt_voz.setWordWrap(True)
-            v.addSpacing(6)
             v.addWidget(self.barra_voz)
             v.addWidget(self.txt_voz)
+            v.addSpacing(10)
+            self.b_voz = Botao("Continuar")
+            self.b_voz.clicked.connect(self._avancar)
+            v.addWidget(self.b_voz)
             v.addStretch(1)
 
         def _pag_cerebro(self):
-            v = self._cab("Qual cérebro usar?", "É quem entende e responde. Dá para mudar quando quiser, em Ajustes › Cérebro (IA).")
-            self.g_cer = QButtonGroup(self)
-            self._opcao(self.g_cer, v, "local", "Local (grátis e privado)", "Gemma no seu PC, via Ollama (ollama.com).", True)
-            self._opcao(self.g_cer, v, "gemini", "Gemini (tem plano grátis)", "Mais leve para o PC. Você cola uma chave do Google AI Studio.")
-            self._opcao(self.g_cer, v, "openai", "ChatGPT", "Você cola uma chave da OpenAI.")
-            self._opcao(self.g_cer, v, "claude", "Claude", "Você cola uma chave da Anthropic.")
+            v = self._pagina("Qual cérebro eu uso?", "É quem entende e responde. Muda depois em Ajustes.")
+            tem_ollama = bool(shutil.which("ollama"))
+            self.g_cer = self._grupo(v, [("local", "Local, grátis e privado",
+                                          "Gemma no seu PC; Ollama já instalado." if tem_ollama else
+                                          "Gemma no seu PC (precisa do Ollama)."),
+                                         ("gemini", "Gemini", "Tem plano grátis e pesa menos no PC."),
+                                         ("openai", "ChatGPT", "Precisa de uma chave da OpenAI."),
+                                         ("claude", "Claude", "Precisa de uma chave da Anthropic.")])
             self.chave = QLineEdit()
-            self.chave.setPlaceholderText("Cole a chave aqui (ou deixe em branco e faça depois)")
+            self.chave.setPlaceholderText("Cole a chave (pode deixar para depois)")
             self.chave.setEchoMode(QLineEdit.Password)
             self.chave.hide()
             v.addWidget(self.chave)
             self.txt_cer = QLabel("")
-            self.txt_cer.setObjectName("s")
+            self.txt_cer.setFont(fonte(8.8))
+            self.txt_cer.setStyleSheet("color:#5E635A;")
             self.txt_cer.setWordWrap(True)
-            v.addWidget(self.txt_cer)
+            self.txt_cer.hide()
+            v.addSpacing(10)
+            self.b_cer = Botao("Continuar")
+            self.b_cer.clicked.connect(self._avancar)
+            v.addWidget(self.b_cer)
             v.addStretch(1)
             self.g_cer.buttonClicked.connect(self._cerebro_mudou)
 
-        def _pag_obsidian(self):
-            v = self._cab("Tem um cofre do Obsidian? (opcional)", "O Jarvis pode ler suas notas para responder com o que você já anotou e guardar fatos novos lá.")
+        def _pag_notas(self):
+            v = self._pagina("Usa o Obsidian?", "Opcional. Eu leio suas notas para responder com o que você já anotou.")
+            self._rotulo(v, "Pasta do cofre")
             h = QHBoxLayout()
             self.vault = QLineEdit()
-            self.vault.setPlaceholderText("Pasta do cofre (deixe em branco para pular)")
-            b = QPushButton("Escolher…")
-            b.setObjectName("fraco")
-            b.clicked.connect(self._escolher_vault)
+            self.vault.setPlaceholderText("Deixe em branco para pular")
+            self.vault.setText(_ler().get("obsidian_vault", ""))
+            esc = QPushButton("Escolher…")
+            esc.setCursor(Qt.PointingHandCursor)
+            esc.setFixedHeight(46)
+            esc.setStyleSheet("QPushButton{background:#FCFCFA;border:1px solid #DCDDD6;border-radius:10px;padding:0 16px;color:#151a14;}"
+                              "QPushButton:hover{border:1px solid #729224;}")
+            esc.clicked.connect(self._escolher_vault)
             h.addWidget(self.vault, 1)
-            h.addWidget(b)
+            h.addSpacing(8)
+            h.addWidget(esc)
             v.addLayout(h)
+            v.addSpacing(18)
+            self.b_notas = Botao("Concluir")
+            self.b_notas.clicked.connect(self._avancar)
+            v.addWidget(self.b_notas)
             v.addStretch(1)
 
         def _pag_fim(self):
-            v = self._cab("Tudo pronto!", "")
+            v = self._pagina("Tudo pronto!", "")
+            self.pag_fim = self.pilha.widget(self.pilha.count() - 1)
             self.txt_fim = QLabel("")
+            self.txt_fim.setFont(fonte(10))
+            self.txt_fim.setStyleSheet("color:#2A2F27;")
             self.txt_fim.setWordWrap(True)
             v.addWidget(self.txt_fim)
-            self.txt_fim2 = QLabel("")
-            self.txt_fim2.setObjectName("s")
-            self.txt_fim2.setWordWrap(True)
-            v.addWidget(self.txt_fim2)
+            v.addSpacing(18)
+            b = Botao("Começar a usar")
+            b.clicked.connect(self._avancar)
+            v.addWidget(b)
             v.addStretch(1)
 
-        # ---------- logica ----------
+        # --- logica
+        _ROTULOS = ["01 / SEU NOME", "02 / SUA ROTINA", "03 / VOZ", "04 / CÉREBRO", "05 / NOTAS", "PRONTO"]
+
+        def _ir(self, i):
+            i = max(0, min(self.pilha.count() - 1, i))
+            self.pilha.setCurrentIndex(i)
+            self.cab.rotulo, self.cab.passo = self._ROTULOS[i], min(i, 4)
+            self.cab.update()
+            self.b_voltar.setVisible(0 < i < self.pilha.count() - 1 and not self.baixando)
+            nome = self.nome.text().strip() or "você"
+            if i == 0:
+                self._validar()
+            elif i == 1:
+                self.pag_rotina.titulo.setText(f"Olá, {nome}, como eu posso\nte auxiliar na sua rotina?")
+                marcados = [o.chave for o in self.ops_rotina if o.isChecked()]
+                self._rotina_mudou(marcados[-1] if marcados else "", bool(marcados))
+            elif i == 2:
+                self.olhos, self.ilha_txt = "onda", ("Minha voz", "Escolha como eu falo com você")
+            elif i == 3:
+                self.olhos, self.ilha_txt = "olhos", ("Meu cérebro", "Quem entende e responde")
+                self._cerebro_mudou(self.g_cer.checkedButton())
+            elif i == 4:
+                self.olhos, self.ilha_txt = "linhas", ("Suas notas", "Respostas com o que você já anotou")
+            else:
+                self.olhos, self.ilha_txt = "feliz", (f"Prazer, {nome}!", "Me chame de “Jarvis”")
+            if i == 0:
+                self.ilha_txt = ("Boas-vindas ao Jarvis!", "Como eu posso te chamar?")
+            self.update()
+
+        def _validar(self):
+            ok = bool(self.nome.text().strip())
+            self.b1.setEnabled(ok)
+            self.olhos = "olhos" if ok else "onda"
+
+        def _rotina_mudou(self, chave, marcado):
+            self.olhos = "linhas"
+            info = {c: ilha for c, _t, ilha, _d in OBJETIVOS}
+            marcados = [o.chave for o in self.ops_rotina if o.isChecked()]
+            if marcado and chave in info:
+                self.ilha_txt = info[chave]
+            elif marcados:
+                self.ilha_txt = info[marcados[-1]]
+            else:
+                self.ilha_txt = ("Sua rotina", "Me conte no que posso ajudar")
+            self.update()
+
+        def _cerebro_mudou(self, b):
+            c = b.chave if b else "local"
+            self.chave.setVisible(c != "local")
+
+        def _escolha(self, grupo):
+            b = grupo.checkedButton()
+            return b.chave if b else ""
+
         def _escolher_vault(self):
             d = QFileDialog.getExistingDirectory(self, "Pasta do cofre do Obsidian")
             if d:
                 self.vault.setText(d.replace("/", os.sep))
 
-        def _cerebro_mudou(self, b):
-            c = b.property("chave")
-            self.chave.setVisible(c != "local")
-            self.txt_cer.setText("" if c != "local" else ("Ollama encontrado neste PC. O modelo é baixado na primeira vez que usar." if shutil.which("ollama")
-                                                          else "Ollama não encontrado. Instale em ollama.com/download; o Jarvis liga sozinho depois."))
-
-        def _escolha(self, grupo):
-            b = grupo.checkedButton()
-            return b.property("chave") if b else ""
-
-        def _validar(self):
-            if self.pilha.currentIndex() == 0:
-                self.b_prox.setEnabled(bool(self.nome.text().strip()))
-
-        def _ir(self, i):
-            i = max(0, min(self.pilha.count() - 1, i))
-            self.pilha.setCurrentIndex(i)
-            self.pontos.setText("●  " * (i + 1) + "○  " * (self.pilha.count() - 1 - i))
-            self.b_voltar.setVisible(0 < i < self.pilha.count() - 1)
-            self.b_prox.setText("Começar a usar" if i == self.pilha.count() - 1 else "Continuar")
-            self.b_prox.setEnabled(not self.baixando)
-            if i == 0:
-                self._validar()
-            if i == 2:
-                self._cerebro_mudou(self.g_cer.checkedButton())
-
         def _avancar(self):
             i = self.pilha.currentIndex()
-            if i == 1 and self._escolha(self.g_voz) == "kokoro" and not self.voz_ok:
+            if i == 0 and not self.nome.text().strip():
+                return
+            if i == 2 and self._escolha(self.g_voz) == "kokoro" and not self.voz_ok:
                 self._baixar_voz()
                 return
-            if i == 3:
+            if i == 4:
                 self._concluir()
                 return
             if i == self.pilha.count() - 1:
@@ -318,38 +539,39 @@ def executar() -> bool:
 
         def _baixar_voz(self):
             self.baixando = True
-            self.b_prox.setEnabled(False)
-            self.b_voltar.setEnabled(False)
+            self.b_voz.setEnabled(False)
+            self.b_voltar.hide()
             self.barra_voz.show()
 
             def run():
                 ok = baixar_kokoro(lambda f, t: self.sinais.prog.emit(f, t))
                 self.sinais.prog.emit(1.0 if ok else -1.0, "Voz offline pronta." if ok else self.txt_voz.text())
-
             threading.Thread(target=run, daemon=True).start()
 
         def _prog(self, f, texto):
             self.txt_voz.setText(texto)
             if f >= 1.0:
-                self.voz_ok = True
-                self.baixando = False
-                self.b_voltar.setEnabled(True)
-                self._ir(2)
+                self.voz_ok, self.baixando = True, False
+                self.b_voz.setEnabled(True)
+                self._ir(3)
             elif f < 0:
                 self.baixando = False
-                self.b_prox.setEnabled(True)
-                self.b_voltar.setEnabled(True)
-                self.b_prox.setText("Tentar de novo")
+                self.b_voz.setEnabled(True)
+                self.b_voz.setText("Tentar de novo")
+                self.b_voltar.show()
             else:
                 self.barra_voz.setValue(int(f * 1000))
 
         def _concluir(self):
+            nome = self.nome.text().strip()[:30]
+            objetivos = [o.chave for o in self.ops_rotina if o.isChecked()]
             cfg = _ler()
-            cfg["usuario_nome"] = self.nome.text().strip()[:30]
+            cfg["usuario_nome"] = nome
+            cfg["objetivos"] = objetivos
             cfg["acento"] = cfg.get("acento") or LIMAO
-            v = self.vault.text().strip()
-            if v:
-                cfg["obsidian_vault"] = v
+            vault = self.vault.text().strip()
+            if vault:
+                cfg["obsidian_vault"] = vault
             kokoro = self._escolha(self.g_voz) == "kokoro" and self.voz_ok
             cfg["voz"] = "dora-jarvis" if kokoro else "thalita"
             cfg["efeito"] = "jarvis" if kokoro else "nenhum"
@@ -366,47 +588,183 @@ def executar() -> bool:
                 mod = sys.modules.get("jarvis_voz")
                 if chave and mod is not None and hasattr(mod, "cerebro_conectar"):
                     _gravar(cfg)
-                    self.b_prox.setEnabled(False)
-                    self.b_prox.setText("Testando a chave…")
+                    self.b_notas.setEnabled(False)
+                    self.b_notas.setText("Testando a chave…")
                     QApplication.processEvents()
                     try:
                         msg = mod.cerebro_conectar(cer, chave) or ""
                     except Exception as e:  # noqa: BLE001
                         msg = str(e)
-                    cfg = _ler()
-                    cfg["usuario_nome"] = self.nome.text().strip()[:30]
+                    cfg = {**_ler(), "usuario_nome": nome, "objetivos": objetivos}
                     if (getattr(mod, "CEREBRO_ESTADO", ["", ""]) or ["", ""])[0] == "erro":
                         cfg["cerebro"] = "local"
-                        msg = "A chave não funcionou, então ficou o cérebro local. Tente de novo em Ajustes › Cérebro (IA)."
+                        msg = "A chave não funcionou, então fiquei com o cérebro local. Tente de novo em Ajustes › Cérebro (IA)."
+                    self.b_notas.setEnabled(True)
+                    self.b_notas.setText("Concluir")
                 else:
                     cfg["cerebro"] = "local"
-                    msg = "Sem chave por enquanto: usarei o cérebro local. Para usar a nuvem, vá em Ajustes › Cérebro (IA)."
+                    msg = "Sem chave por enquanto: uso o cérebro local. Para a nuvem, vá em Ajustes › Cérebro (IA)."
             cfg["setup_ok"] = True
             _gravar(cfg)
-            nome = cfg["usuario_nome"]
-            self.txt_fim.setText(f"Prazer, {nome}! Chame por “Jarvis” e fale o que precisa.")
+            self.pag_fim.titulo.setText(f"Tudo pronto, {nome}!")
+            self.pag_fim.sub.setText("Me chame de “Jarvis” e fale o que precisa.")
+            dicas = [d for c, _t, _i, d in OBJETIVOS if c in objetivos] or [OBJETIVOS[3][3]]
             extra = [msg] if msg else []
             if cfg.get("cerebro") == "local" and not shutil.which("ollama"):
                 extra.append("Para o cérebro local, instale o Ollama em ollama.com/download.")
-            extra.append("Tudo isso pode ser mudado em Ajustes, no menu da ilha.")
-            self.txt_fim2.setText("\n\n".join(extra))
-            self.b_prox.setEnabled(True)
+            extra.append("Tudo isso muda depois em Ajustes, no menu da ilha.")
+            self.txt_fim.setText("\n\n".join(["• " + d for d in dicas] + extra))
             self._ir(self.pilha.count() - 1)
 
-        def _teste(self, _t):
-            pass
+        # --- arrastar pela barra de titulo
+        def mousePressEvent(self, e):
+            if e.button() == Qt.LeftButton and e.position().y() < self.BARRA:
+                self.arrasto = e.globalPosition().toPoint() - self.frameGeometry().topLeft()
+
+        def mouseMoveEvent(self, e):
+            if self.arrasto is not None:
+                self.move(e.globalPosition().toPoint() - self.arrasto)
+
+        def mouseReleaseEvent(self, _e):
+            self.arrasto = None
+
+        # --- desenho
+        def paintEvent(self, _e):
+            p = QPainter(self)
+            p.setRenderHint(QPainter.Antialiasing)
+            W, H = self.width(), self.height()
+            forma = QPainterPath()
+            forma.addRoundedRect(QRectF(0, 0, W, H), 16, 16)
+            p.setClipPath(forma)
+            x0 = int(W * self.ESQ)
+            p.fillRect(QRectF(0, 0, W, H), QColor("#FAFAF8"))
+            p.fillRect(QRectF(0, self.BARRA, x0, H - self.BARRA), QColor(LIMA))
+            p.fillRect(QRectF(0, 0, W, self.BARRA), QColor(ESCURO))
+            # barra de titulo
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(LIMA))
+            p.drawEllipse(QPointF(22, self.BARRA / 2), 3.2, 3.2)
+            p.setPen(QColor("#E6EAE2"))
+            p.setFont(fonte(9.5, QFont.Medium))
+            p.drawText(QRectF(34, 0, 200, self.BARRA), Qt.AlignVCenter | Qt.AlignLeft, "Jarvis")
+            p.setPen(QColor("#7D8579"))
+            f = fonte(7.2, QFont.Medium, "mono")
+            f.setLetterSpacing(QFont.AbsoluteSpacing, 4.5)
+            p.setFont(f)
+            p.drawText(QRectF(0, 0, W, self.BARRA), Qt.AlignCenter, "APLICATIVO DESKTOP")
+            self._painel_verde(p, QRectF(0, self.BARRA, x0, H - self.BARRA), time.time() - self.t0)
+
+        def _painel_verde(self, p, r, t):
+            cx, cy = r.center().x(), r.top() + r.height() * 0.47
+            # meio-tom: pontinhos que diminuem para a borda
+            raio = min(r.width(), r.height()) * 0.47
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(132, 178, 8, 175))
+            passo = 12.5
+            ny = int(raio / passo) + 1
+            for iy in range(-ny, ny + 1):
+                for ix in range(-ny, ny + 1):
+                    x, y = cx + ix * passo + (passo / 2 if iy % 2 else 0), cy + iy * passo * 0.88
+                    d = math.hypot(x - cx, (y - cy) * 1.05) / raio
+                    if d < 1.0:
+                        p.drawEllipse(QPointF(x, y), 0.6 + 3.0 * (1 - d) ** 0.8, 0.6 + 3.0 * (1 - d) ** 0.8)
+            # robo
+            self._robo(p, cx, cy + 10, 1.0, t)
+            # selo "assistente pessoal"
+            sel = QRectF(cx - 86, cy + 128, 172, 26)
+            p.setBrush(QColor(ESCURO))
+            p.drawRoundedRect(sel, 13, 13)
+            p.setBrush(QColor(LIMA))
+            p.drawEllipse(QPointF(sel.left() + 18, sel.center().y()), 2.6, 2.6)
+            p.setPen(QColor("#D9F58A"))
+            f = fonte(7, QFont.Medium, "mono")
+            p.setFont(f)
+            p.drawText(sel.adjusted(26, 0, -10, 0), Qt.AlignCenter, "ASSISTENTE PESSOAL")
+            # logo
+            ly = r.bottom() - 52
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(ESCURO))
+            lf = fonte(19, QFont.Bold, "titulo")
+            larg = QFontMetrics(lf).horizontalAdvance("Jarvis")
+            lx = cx - (larg + 40) / 2
+            p.drawRoundedRect(QRectF(lx, ly - 9, 30, 20), 7, 7)
+            p.drawRect(QRectF(lx + 14, ly - 16, 2.5, 8))
+            p.drawEllipse(QPointF(lx + 15.2, ly - 16), 3, 3)
+            p.setBrush(QColor(LIMA))
+            p.drawEllipse(QPointF(lx + 9.5, ly + 1), 3, 3)
+            p.drawEllipse(QPointF(lx + 20.5, ly + 1), 3, 3)
+            p.setPen(QColor(ESCURO))
+            p.setFont(lf)
+            p.drawText(QRectF(lx + 38, ly - 20, larg + 10, 40), Qt.AlignVCenter | Qt.AlignLeft, "Jarvis")
+            # "ilha" no topo
+            tit, sub = self.ilha_txt
+            fm1, fm2 = QFontMetrics(fonte(9.5, QFont.Medium)), QFontMetrics(fonte(8.6))
+            w = max(250, fm1.horizontalAdvance(tit) + 50, fm2.horizontalAdvance(sub) + 40)
+            il = QRectF(cx - w / 2, r.top() - 14, w, 76)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(ESCURO))
+            p.drawRoundedRect(il, 16, 16)
+            p.setBrush(QColor(LIMA))
+            tx = cx - (fm1.horizontalAdvance(tit) + 14) / 2
+            p.drawEllipse(QPointF(tx + 3, r.top() + 22), 3, 3)
+            p.setPen(QColor("#F2F5EE"))
+            p.setFont(fonte(9.5, QFont.Medium))
+            p.drawText(QRectF(tx + 14, r.top() + 12, w, 20), Qt.AlignVCenter | Qt.AlignLeft, tit)
+            p.setPen(QColor("#AEB5A8"))
+            p.setFont(fonte(8.6))
+            p.drawText(QRectF(il.left(), r.top() + 34, w, 20), Qt.AlignCenter, sub)
+
+        def _robo(self, p, cx, cy, k, t):
+            preto, lima = QColor(ESCURO), QColor(LIMA)
+            p.save()
+            p.translate(cx, cy + math.sin(t * 1.8) * 3)
+            p.setPen(Qt.NoPen)
+            p.setBrush(preto)
+            p.drawRect(QRectF(-5, -128, 10, 50))
+            p.drawEllipse(QPointF(0, -128), 19, 19)
+            p.drawRoundedRect(QRectF(-158, -38, 46, 86), 14, 14)
+            p.drawRoundedRect(QRectF(112, -38, 46, 86), 14, 14)
+            p.drawRoundedRect(QRectF(-128, -84, 256, 176), 62, 62)
+            vis = QRectF(-96, -56, 192, 120)
+            p.setBrush(lima)
+            p.drawRoundedRect(vis, 34, 34)
+            p.setBrush(preto)
+            o = self.olhos
+            if o == "onda":                               # ouvindo: barrinhas que mexem
+                for lado in (-1, 1):
+                    for j, base in enumerate((0.45, 0.9, 0.6, 0.25)):
+                        a = base * (0.55 + 0.45 * abs(math.sin(t * 5 + j * 1.3 + lado)))
+                        hh = 10 + 34 * a
+                        x = lado * 44 + (j - 1.5) * 12 * lado
+                        p.drawRoundedRect(QRectF(x - 3, -hh / 2 + 4, 6, hh), 3, 3)
+            elif o == "linhas":                           # lista de tarefas
+                for j, wl in enumerate((78, 66, 72)):
+                    y = -22 + j * 22
+                    p.drawEllipse(QPointF(-52, y), 4, 4)
+                    p.drawRoundedRect(QRectF(-38, y - 3, wl, 6), 3, 3)
+            elif o == "feliz":
+                p.setBrush(Qt.NoBrush)
+                p.setPen(QPen(preto, 9, Qt.SolidLine, Qt.RoundCap))
+                for lado in (-1, 1):
+                    p.drawArc(QRectF(lado * 42 - 20, -14, 40, 34), 20 * 16, 140 * 16)
+            else:                                         # olhos normais (piscam de vez em quando)
+                fech = 0.15 if (t % 4.2) < 0.13 else 1.0
+                for lado in (-1, 1):
+                    p.drawRoundedRect(QRectF(lado * 42 - 17, 4 - 21 * fech, 34, 42 * fech), 15, 15)
+            p.restore()
 
         def closeEvent(self, e):
+            self.anim.stop()
             e.accept()
 
     janela = Janela()
+    tela = app.primaryScreen().availableGeometry() if app.primaryScreen() else None
+    if tela is not None:
+        janela.move(tela.center().x() - janela.width() // 2, tela.center().y() - janela.height() // 2)
     janela.show()
     janela.raise_()
-    laco = app.processEvents
-    from PySide6.QtCore import QEventLoop
-
+    janela.activateWindow()
     el = QEventLoop()
-    janela.destroyed.connect(el.quit)
     orig = janela.closeEvent
 
     def fechar(ev):
@@ -415,7 +773,7 @@ def executar() -> bool:
 
     janela.closeEvent = fechar
     el.exec()
-    laco()
+    app.processEvents()
     return bool(janela.concluido and _ler().get("setup_ok"))
 
 

@@ -73,3 +73,7 @@ MIT. Veja `LICENSE`.
 - **Ilha em repouso**: hora, data e copos de água (ex.: 3/8). Desliga com `"ilha_data": false` / `"ilha_agua": false`. Com música, aparece a mini capa.
 - **Lembrete de água**: cartão silencioso entre 8h e 22h quando o dia está atrasado em relação à meta. Intervalo em `"agua_lembrete_min"` (padrão 90; 0 desliga).
 - **Expressões do robô (13)**: feliz, apaixonado, piscadinha, bocejo, tonto, comemorando, surpreso, irritado, dormindo, triste, desconfiado, envergonhado, pensativo.
+
+## Primeiro uso
+
+Na primeira vez, o Jarvis abre a tela de boas-vindas: nome → sua rotina (foco, tarefas, mensagens, rotina de trabalho) → voz → cérebro → Obsidian (opcional). Sem conta, sem servidor: tudo fica no `jarvis_config.json` deste PC. Para ver de novo: `jarvis --setup`.
