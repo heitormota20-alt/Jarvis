@@ -9,3 +9,5 @@ PySide6-Essentials
 icalendar
 recurring-ical-events
 pypdf
+pycaw; sys_platform == "win32"
+comtypes; sys_platform == "win32"

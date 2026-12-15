@@ -3190,7 +3190,10 @@ def conectar_claude_code(remover: bool = False) -> None:
     """Liga (ou desliga) os hooks do Claude Code que mostram o trabalho e os pedidos de permissao na ilha."""
     arq = os.path.join(os.path.expanduser("~"), ".claude", "settings.json")
     hook = os.path.join(PASTA, "jarvis_hook.py").replace("\\", "/")
-    comando = f'py -3.13 "{hook}"'
+    py = sys.executable or ""
+    if py.lower().endswith("pythonw.exe"):
+        py = py[:-len("pythonw.exe")] + "python.exe"
+    comando = f'"{py.replace(chr(92), "/")}" "{hook}"' if py and os.path.exists(py) else f'py -3.13 "{hook}"'
     # evento: (matcher, assincrono, timeout)
     eventos = {"UserPromptSubmit": (None, True, 10), "PreToolUse": ("*", True, 10), "PostToolUse": ("*", True, 10),
                "Stop": (None, True, 10), "SessionEnd": (None, True, 10), "PermissionRequest": ("*", False, 40)}

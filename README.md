@@ -77,3 +77,11 @@ MIT. Veja `LICENSE`.
 ## Primeiro uso
 
 Na primeira vez, o Jarvis abre a tela de boas-vindas: nome → sua rotina (foco, tarefas, mensagens, rotina de trabalho) → voz → cérebro → Obsidian (opcional). Sem conta, sem servidor: tudo fica no `jarvis_config.json` deste PC. Para ver de novo: `jarvis --setup`.
+
+## Instalar (usuário final)
+
+Baixe o **JarvisSetup.exe** em [Releases](https://github.com/heitormota20-alt/Jarvis/releases/latest) e abra. Ele instala sem administrador, baixa o próprio Python e as bibliotecas, cria os atalhos e abre a tela de boas-vindas. Desinstalar: Configurações › Aplicativos › Jarvis.
+
+Quem tinha a versão antiga (pasta `Documentos\jarvis-voz`): rode `Limpar_instalacao_antiga.cmd` (também no Release) antes. Ele manda tudo para a Lixeira.
+
+Gerar um release novo: `git tag v1.0.1 && git push origin v1.0.1` (o GitHub Actions monta e publica o instalador).

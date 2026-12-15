@@ -1,0 +1,73 @@
+name: Instalador
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  instalador:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Baixar o uv (instala o Python no PC do usuario)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip -OutFile uv.zip
+          Expand-Archive uv.zip -DestinationPath uvtmp
+          Copy-Item (Get-ChildItem uvtmp -Recurse -Filter uv.exe | Select-Object -First 1).FullName instalador\uv.exe
+          & instalador\uv.exe --version
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Conferir o codigo
+        shell: pwsh
+        run: |
+          python -m py_compile (Get-ChildItem jarvis_*.py).FullName
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Conferir os scripts PowerShell
+        shell: powershell
+        run: |
+          $ruim = 0
+          foreach ($f in Get-ChildItem instalador -Filter *.ps1) {
+            $erros = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$erros) | Out-Null
+            foreach ($e in $erros) { Write-Host "$($f.Name): $($e.Extent.StartLineNumber): $($e.Message)"; $ruim++ }
+          }
+          if ($ruim) { exit 1 }
+
+      - name: Gerar JarvisSetup.exe
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $v = "${{ github.ref_name }}".TrimStart("v")
+          if ($v -notmatch '^\d') { $v = "0.0.${{ github.run_number }}" }
+          & $iscc "/DVersao=$v" instalador\jarvis.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-Item instalador\saida\JarvisSetup.exe
+
+      - name: Publicar o release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Jarvis ${{ github.ref_name }}
+          body_path: instalador/NOTAS.md
+          files: |
+            instalador/saida/JarvisSetup.exe
+            instalador/Limpar_instalacao_antiga.cmd
+            instalador/Limpar_instalacao_antiga.ps1
+
+      - name: Guardar o instalador (execucao manual)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: JarvisSetup
+          path: instalador/saida/JarvisSetup.exe
