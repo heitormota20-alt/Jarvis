@@ -153,8 +153,8 @@ begin
   if Exec('powershell.exe', Params, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, R) and (R = 0) then
     Preparado := True
   else
-    MsgBox('A preparação do Jarvis não terminou (internet instável ou instalação cancelada).' + #13#10#13#10 +
-           'Abra o JarvisSetup.exe de novo quando quiser: ele continua de onde parou.', mbError, MB_OK);
+    SuppressibleMsgBox('A preparação do Jarvis não terminou (internet instável ou instalação cancelada).' + #13#10#13#10 +
+           'Abra o JarvisSetup.exe de novo quando quiser: ele continua de onde parou.', mbError, MB_OK, IDOK);
   WizardForm.ProgressGauge.Style := npbstNormal;
 end;
 

@@ -201,15 +201,15 @@ if ($ok -and $Ollama) {
     $cand = Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama.exe"
     $ok3 = $true
     if (-not $oll -and -not (Test-Path $cand)) {
-        if (Get-Command winget -ErrorAction SilentlyContinue) {
-            $ok3 = Passo 3 (3 * $fatia) (3 * $fatia + 60) 3 "winget" "install -e --id Ollama.Ollama --silent --accept-package-agreements --accept-source-agreements"
-        } else {
-            $ok3 = $false
-            $det.Text = "Sem o winget neste PC: instale o Ollama em ollama.com/download. O Jarvis funciona com o Gemini até lá."
-        }
+        # baixa o instalador oficial do Ollama e instala sem perguntas (nao depende do winget)
+        $setup = Join-Path $env:TEMP "OllamaSetup.exe"
+        $ok3 = Passo 3 (3 * $fatia) (3 * $fatia + 40) 3 "curl.exe" ("-L --fail --retry 3 -o " + $q + $setup + $q + " https://ollama.com/download/OllamaSetup.exe")
+        if ($ok3) { $ok3 = Passo 3 (3 * $fatia + 40) (3 * $fatia + 60) 3 $setup "/VERYSILENT /NORESTART /SUPPRESSMSGBOXES" }
+        Remove-Item $setup -ErrorAction SilentlyContinue
     }
     if (-not $oll -and (Test-Path $cand)) { $oll = $cand }
-    if ($ok3 -and $oll) { $ok3 = Passo 3 (3 * $fatia + 60) 1000 12 $oll "pull gemma4:e4b" }
+    if ($ok3 -and $oll -and $env:JARVIS_TESTE_SEM_MODELO) { $ok3 = Passo 3 (3 * $fatia + 60) 1000 0.2 $oll "--version" }
+    elseif ($ok3 -and $oll) { $ok3 = Passo 3 (3 * $fatia + 60) 1000 12 $oll "pull gemma4:e4b" }
     if (-not $ok3) {
         "cerebro local nao instalado" | Out-File $log -Append -Encoding utf8
         $script:acao = ""           # o Jarvis funciona sem o cerebro local (Gemini); nao trava a instalacao
