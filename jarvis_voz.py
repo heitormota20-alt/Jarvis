@@ -3941,7 +3941,8 @@ def atalho_direto(fala: str):
         if m and not re.match(r"^(hoje|amanha|agora|la fora)\b", m.group(1).strip()):
             cidade = m.group(1).strip()
         return f"{ok} Um instante.", {"tipo": "clima", "cidade": cidade, "quando": quando}
-    if re.search(r"\b(noticia|noticias|manchete|manchetes)\b", t):
+    if re.search(r"\b(noticia|noticias|manchete|manchetes)\b", t) or (len(t) < 60 and re.search(
+            r"\b(novidades (de hoje|do dia)|o que (ta|esta) acontecendo (no mundo|no brasil|hoje)|o que rolou hoje)\b", t)):
         assunto = "geral"
         for chave, palavras in (("jogos", r"jogo|jogos|game|games|videogame"), ("tecnologia", r"tecnologia|tech"), ("economia", r"economia|mercado|financ"),
                                 ("esportes", r"esporte|futebol"), ("mundo", r"mundo|internacional")):
@@ -4564,9 +4565,32 @@ def transcrever(modelo: WhisperModel, audio: np.ndarray) -> str:
         return ""
     segmentos, _ = modelo.transcribe(
         audio, language="pt", beam_size=1, vad_filter=False,
-        initial_prompt="Jarvis, reproduzir minha playlist de favoritos no Spotify. Abra o Chrome e o YouTube.",
+        initial_prompt="Jarvis, quais são as notícias de hoje? Toca minha playlist no Spotify. Abre o Chrome.",
     )
-    return " ".join(s.text.strip() for s in segmentos).strip()
+    partes = []
+    for s in segmentos:
+        # o Whisper "inventa" frase quando ouve silencio ou ruido: descarta o trecho com cara de nao-fala
+        if getattr(s, "no_speech_prob", 0) > 0.6 and getattr(s, "avg_logprob", 0) < -0.8:
+            continue
+        partes.append(s.text.strip())
+    texto = " ".join(partes).strip()
+    if _eh_fantasma(texto):
+        print(f"   (ignorei uma frase que o reconhecimento inventou: {texto!r})")
+        return ""
+    return texto
+
+
+# frases que o Whisper costuma inventar em silencio/ruido (vem das legendas de video em que ele foi treinado)
+_FANTASMAS = re.compile(
+    r"(se inscrev|inscreva-se|ative o sininho|deixe (o )?seu like|obrigad[oa] por assistir|legendas? (pela|por)|"
+    r"amara\.org|tchau,? tchau|ate o proximo video|e isso ai,? pessoal|valeu,? galera)")
+
+
+def _eh_fantasma(texto: str) -> bool:
+    t = _sem_acento(texto.lower())
+    if not t:
+        return False
+    return bool(_FANTASMAS.search(t)) and "jarvis" not in t
 
 
 # -------------------------------------------------------------------- Claude
