@@ -168,6 +168,32 @@ function Python-Baixado {
     return ""
 }
 
+function Tirar-Atalhos-De-Versao {
+    # o uv cria um atalho de pasta (cpython-3.13-...) que alguns Windows bloqueiam (erro 448); o Jarvis nao precisa dele
+    $pasta = Join-Path $app "python"
+    Get-ChildItem $pasta -Force -ErrorAction SilentlyContinue | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint } | ForEach-Object {
+        cmd.exe /c rmdir "$($_.FullName)" 2>&1 | Out-Null       # rmdir sem /s tira so o atalho, nunca o conteudo
+        "atalho de versao removido: $($_.Name)" | Out-File $log -Append -Encoding utf8
+    }
+}
+
+function Corrigir-Venv($base) {
+    # aponta o .venv direto para a pasta real do Python (e nao para o atalho de versao)
+    $cfg = Join-Path $venv "pyvenv.cfg"
+    if (-not (Test-Path $cfg)) { return }
+    $real = Split-Path -Parent $base
+    $linhas = @(Get-Content $cfg -Encoding UTF8 | ForEach-Object { if ($_ -match '^\s*home\s*=') { "home = $real" } else { $_ } })
+    [IO.File]::WriteAllLines($cfg, [string[]]$linhas, (New-Object Text.UTF8Encoding $false))
+    "pyvenv.cfg: home = $real" | Out-File $log -Append -Encoding utf8
+}
+
+function Python-Responde {
+    if (-not (Test-Path $py)) { return $false }
+    $r = & $py -c "import sys; print(sys.version)" 2>&1
+    ("teste do python do Jarvis: " + ($r | Out-String).Trim()) | Out-File $log -Append -Encoding utf8
+    return ($LASTEXITCODE -eq 0)
+}
+
 function Passo($i, $ini, $fim, $minutos, $exe, $argumentos, $verifica = $null) {
     # tenta 3 vezes sozinho; depois pergunta (Tentar de novo / Fechar)
     while ($true) {
@@ -204,8 +230,21 @@ $ok = Passo 0 0 $fatia 1.5 $uv "python install 3.13 --no-bin --no-registry" { [b
 if ($ok) {
     $base = Python-Baixado
     "python do Jarvis: $base" | Out-File $log -Append -Encoding utf8
-    if (Test-Path $py) { Marcar 1 "ok" }
-    else { $ok = Passo 1 $fatia (2 * $fatia) 0.3 $uv ("venv --python " + $q + $base + $q + " " + $q + $venv + $q) { Test-Path $py } }
+    Tirar-Atalhos-De-Versao
+    if (-not (Test-Path $py)) {
+        $ok = Passo 1 $fatia (2 * $fatia) 0.3 $uv ("venv --python " + $q + $base + $q + " " + $q + $venv + $q) { Test-Path $py }
+    }
+    if ($ok) {
+        Corrigir-Venv $base
+        if (-not (Python-Responde)) {
+            # .venv quebrado: recria do zero e confere de novo
+            Remove-Item $venv -Recurse -Force -ErrorAction SilentlyContinue
+            $ok = Passo 1 $fatia (2 * $fatia) 0.3 $uv ("venv --python " + $q + $base + $q + " " + $q + $venv + $q) { Test-Path $py }
+            if ($ok) { Corrigir-Venv $base; $ok = Python-Responde }
+            if (-not $ok) { Marcar 1 "erro"; $det.ForeColor = $VERMELHO; $det.Text = "Não consegui preparar o Python do Jarvis. Clique em Ver detalhes." }
+        }
+        if ($ok) { Marcar 1 "ok" }
+    }
 }
 if ($ok) {
     $ok = Passo 2 (2 * $fatia) (3 * $fatia) 5 $uv ("pip install --python " + $q + $py + $q + " -r " + $q + $req + $q)
@@ -250,6 +289,12 @@ if ($ok) {
     exit 0
 }
 "[$(Get-Date)] instalacao interrompida" | Out-File $log -Append -Encoding utf8
+if (-not $Silencioso -and $script:acao -ne "desistir") {
+    # deixa a pessoa ver o erro e abrir os detalhes antes de fechar
+    $bDetalhes.Visible = $true; $bDesistir.Visible = $true
+    $script:acao = ""
+    while ($script:acao -eq "") { Start-Sleep -Milliseconds 100; Pump }
+}
 $script:acao = "fim"
 $f.Close()
 exit 1
