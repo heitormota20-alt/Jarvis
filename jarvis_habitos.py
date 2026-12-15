@@ -4,6 +4,7 @@ import datetime as dt
 import json
 import os
 import re
+import sys
 import threading
 import time
 import unicodedata
@@ -18,6 +19,7 @@ FOCO = {"fase": None, "inicio": 0.0, "dur": 0}      # fase: None | "foco" | "pau
 _ALERTAS: dict = {}                                  # id do lembrete de remedio -> {"quando", "renag"}
 _TD: dict = {}                                       # ponte com o Todoist (preenchida pelo jarvis_voz): ativo, criar, pendentes, apagar, concluir
 _TD_ESTADO = {"ult": 0.0, "rodando": False}
+_AGUA_LEMB = {"ult": time.time(), "adiado": 0.0}     # ultimo lembrete de agua (ou ultimo copo) e "depois" ate quando
 _DIAS_EN = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
 
@@ -131,6 +133,8 @@ def agua_add(ml: int):
         if ml == 0:
             ml = D["agua"]["copo_ml"]
         antes = agua_hoje()
+        if ml > 0:
+            _AGUA_LEMB["ult"] = time.time()
         novo = max(0, antes + ml)
         D["agua"]["dias"][_hoje()] = novo
         for k in sorted(D["agua"]["dias"])[:-60]:
@@ -567,8 +571,63 @@ def _vigia() -> None:
             _tick_foco()
             _tick_lembretes()
             _tick_todoist()
+            _tick_agua()
         except Exception:  # noqa: BLE001
             pass
+
+
+def _cfg() -> dict:
+    try:
+        return sys.modules["jarvis_voz"]._config()
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def precisa_lembrar_agua(agora: float, ml: int, meta: int, cfg: dict) -> bool:
+    """Lembra de beber agua so se: ligado, entre 8h e 22h, passou o intervalo desde o ultimo copo/lembrete
+    e o dia esta atrasado em relacao ao ritmo da meta. Sem som e sem falar: so um cartao na ilha."""
+    try:
+        intervalo = float(cfg.get("agua_lembrete_min", 90) or 0) * 60
+    except (TypeError, ValueError):
+        intervalo = 90 * 60
+    if intervalo <= 0 or ml >= meta:
+        return False
+    hora = time.localtime(agora)
+    h = hora.tm_hour + hora.tm_min / 60
+    if not (8 <= h < 22):
+        return False
+    if agora - _AGUA_LEMB["ult"] < intervalo or agora < _AGUA_LEMB["adiado"]:
+        return False
+    esperado = meta * (h - 8) / 14
+    return ml < esperado
+
+
+def _tick_agua() -> None:
+    agora = time.time()
+    with _L:
+        ml, meta, copo = agua_hoje(), int(D["agua"]["meta_ml"]), int(D["agua"]["copo_ml"])
+    if not precisa_lembrar_agua(agora, ml, meta, _cfg()):
+        return
+    _AGUA_LEMB["ult"] = agora
+    copos = f"{ml // max(1, copo)}/{max(1, round(meta / max(1, copo)))} copos hoje"
+    il = None
+    m = sys.modules.get("jarvis_ilha")
+    if m is not None:
+        il = getattr(m, "_ILHA", [None])[0]
+    if il is None or not hasattr(il, "empurrar_aviso"):
+        _CB["ui"]("resposta", f"Hora de beber água|||{copos}. Diga: bebi um copo.|||Água")
+        return
+
+    def bebi():
+        il.aviso = None
+        _ok, _txt = agua_add(0)
+        _CB["ui"]("ok", f"+{copo} ml")
+
+    def depois():
+        il.aviso = None
+        _AGUA_LEMB["adiado"] = time.time() + 30 * 60
+    il.empurrar_aviso({"app": "Água", "titulo": "Hora de beber água", "texto": copos, "tipo": "saude", "dur": 20.0,
+                       "botoes": [("Daqui a pouco", False, depois), ("Bebi um copo", True, bebi)]})
 
 
 def _tick_todoist() -> None:

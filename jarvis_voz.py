@@ -402,7 +402,10 @@ def _montar_sistema(nome: str) -> str:
         nivel = str(_config().get("sarcasmo", "leve")).lower()
     except Exception:  # noqa: BLE001
         nivel = "leve"
-    sarc = str(_config().get("tom", "amigo")).lower() == "sarcastico"
+    try:
+        sarc = str(_config().get("tom", "amigo")).lower() == "sarcastico"
+    except Exception:  # noqa: BLE001  (_config ainda nao existe na primeira montagem, ao importar)
+        sarc = False
     amigo = _tom() == "amigo"
     estilo = (_ESTILOS_AMIGO if amigo else _ESTILOS_HUMOR).get(nivel, (_ESTILOS_AMIGO if amigo else _ESTILOS_HUMOR)["leve"])
     if sarc:
@@ -442,6 +445,7 @@ Quando o usuario pedir algo que uma acao resolve, preencha "acao". As acoes poss
 11b. {"tipo":"todoist","op":"ver","quando":"hoje" ou "amanha" ou "semana" ou "atrasadas"} / {"tipo":"todoist","op":"criar","titulo":"...","prazo":"amanha","urgente":false} / {"tipo":"todoist","op":"concluir","nome":"..."} - quando ele disser a palavra Todoist OU 'minha lista' (ex.: 'adiciona na minha lista comprar leite para amanha'); 'urgente' vira urgente:true.
 17. {"tipo":"whatsapp","contato":"nome de quem recebe (vazio = quem mandou a ultima mensagem)","texto":"a mensagem a enviar"} - manda/responde mensagem no WhatsApp: o Jarvis mostra o rascunho na ilha e so envia depois do "sim". Use para "manda mensagem pro Fulano dizendo ...", "responde dizendo ...", "avisa o Fulano que ...". Em "fala" diga so "Beleza.".
 18. {"tipo":"volume_app","app":"chrome" ou "spotify" ou "discord" ou "youtube"...,"nivel":0 a 100 ou "delta":-15/+15 ou "mudo":true/false} - volume so de UM programa (nao o volume geral). Use para "abaixa o Chrome", "Spotify em 40", "muta o Discord". Para o volume geral do PC continue usando a acao 4.
+Fechar programas e apertar atalhos de teclado sao feitos fora de voce (com confirmacao); se chegar um pedido de fechar programa ou de atalho aqui, diga que nao reconheceu esse programa ou atalho, nunca diga que fechou ou apertou.
 11. {"tipo":"trello","op":"resumo","quando":"hoje" ou "amanha" ou "semana" ou "atrasados"} - cartoes do Trello com prazo. Tambem: {"tipo":"trello","op":"criar","titulo":"...","lista":"...","prazo":"sexta"}, {"tipo":"trello","op":"mover","cartao":"...","lista":"..."}, {"tipo":"trello","op":"concluir","cartao":"..."}. So use op "criar" quando ele pedir EXPLICITAMENTE para criar/adicionar/anotar; quando ele pedir para ver/mostrar/listar/saber, use op "resumo" (ou "lista"), nunca crie. "Tarefa" do @NOME@ SEMPRE significa cartao do Trello: nunca pergunte em qual ferramenta, crie direto (se faltar o titulo use {"tipo":"trello","op":"perguntar_titulo"}), {"tipo":"trello","op":"lista","nome":"..."}.
 
 Exemplos:
@@ -3166,7 +3170,7 @@ def aplicar_resultado(acao, ok, detalhe, texto_fala):
     """Decide o que o Jarvis fala depois de executar a acao."""
     tipo = acao.get("tipo") if isinstance(acao, dict) else ""
     if not ok:
-        _ui("humor", "tonto")
+        _ui("humor", "triste")
         return detalhe  # nunca dizer que fez quando nao conseguiu
     palavra = _PALAVRA_OK.get(tipo)
     if isinstance(palavra, dict):
@@ -3574,6 +3578,38 @@ def _zap():
     return z
 
 
+def _ilha_obj():
+    m = sys.modules.get("jarvis_ilha")
+    return getattr(m, "_ILHA", [None])[0] if m else None
+
+
+def _card_confirmacao(titulo: str, texto: str, rotulo_sim: str, ao_sim, ao_nao) -> None:
+    """Cartao na ilha com Nao / <rotulo_sim>. Sem ilha, vale so a resposta por voz."""
+    il = _ilha_obj()
+    if il is None or not hasattr(il, "empurrar_aviso"):
+        return
+
+    def sim():
+        il.aviso = None
+        threading.Thread(target=ao_sim, daemon=True).start()
+
+    def nao():
+        il.aviso = None
+        ao_nao()
+    il.avisos = [a for a in getattr(il, "avisos", []) if not a.get("_confirma")]
+    il.empurrar_aviso({"app": "Jarvis", "titulo": titulo, "texto": texto, "tipo": "saude", "dur": 30.0, "_confirma": True,
+                       "botoes": [("Não", False, nao), (rotulo_sim, True, sim)]})
+
+
+def _fechar_card_confirmacao() -> None:
+    il = _ilha_obj()
+    if il is None:
+        return
+    il.avisos = [a for a in getattr(il, "avisos", []) if not a.get("_confirma")]
+    if getattr(il, "aviso", None) and il.aviso.get("_confirma"):
+        il.aviso = None
+
+
 def atalho_direto(fala: str):
     """Pedidos comuns resolvidos sem o modelo (rapido e sem erro). Devolve (fala, acao) ou None."""
     t = _sem_acento(fala).strip(" .!?,;")
@@ -3584,6 +3620,35 @@ def atalho_direto(fala: str):
         if _tom() == "amigo":
             return random.choice(["Tamo junto!", "Que isso, de boa.", "Tamo junto, cara.", "Imagina, sem stress.", "Tranquilo!"]), {"tipo": "nada"}
         return f"Por nada, {NOME}.", {"tipo": "nada"}
+
+    # fechar programa: so com o "sim" (voz ou botao na ilha); fecha normal, nunca a forca
+    try:
+        import jarvis_teclas as _TK
+    except Exception:  # noqa: BLE001
+        _TK = None
+    if _TK is not None:
+        if _TK.pendente():
+            if _TK.eh_sim(t):
+                _fechar_card_confirmacao()
+                return _TK.confirmar()[1], {"tipo": "nada"}
+            if _TK.eh_nao(t):
+                _fechar_card_confirmacao()
+                return _TK.cancelar(), {"tipo": "nada"}
+        _fx = _TK.interpretar_fechar(t)
+        if _fx:
+            _pode, _frase = _TK.preparar_fechar(*_fx)
+            if _pode:
+                _card_confirmacao(f"Fechar o {_fx[0]}?", "Fecho do jeito normal; se tiver algo sem salvar, ele pergunta.",
+                                  "Fechar", lambda: falar(_TK.confirmar()[1]), lambda: _TK.cancelar())
+            return _frase, {"tipo": "nada"}
+        # atalhos de teclado por voz ("copia", "nova aba", "aperta control shift n", e os seus em atalhos_voz no config)
+        _combo = _TK.interpretar_atalho(t, _config().get("atalhos_voz") or {})
+        if _combo:
+            if _TK.apertar(_combo):
+                _ui("ok", _combo.upper().replace("+", " + "))
+                _ui("ocioso")
+                return "", {"tipo": "nada"}
+            return "Não consegui apertar essas teclas.", {"tipo": "nada"}
 
     # volume so de um programa ("abaixa o Chrome", "Spotify em 40", "muta o Discord")
     try:
@@ -3601,6 +3666,15 @@ def atalho_direto(fala: str):
         definir_tom(_novo)
         return {"sarcastico": "Modo sarcástico ligado. Tente não se arrepender, mano.", "amigo": "Beleza, voltei pro modo amigo.",
                 "formal": f"Modo formal ativado, {NOME}."}[_novo], {"tipo": "nada"}
+
+    # ponto de restauracao do Windows: so com o Sim (o Windows ainda pede administrador)
+    if len(t) < 70 and re.search(r"\bponto de restauracao\b", t) and re.search(r"\b(cria|criar|crie|faz|fazer|faca|gera)\b", t):
+        import jarvis_disco
+
+        def _criar():
+            falar(jarvis_disco.criar_ponto_restauracao()[1])
+        _card_confirmacao("Criar ponto de restauração?", "O Windows vai pedir permissão de administrador.", "Criar", _criar, lambda: None)
+        return "Crio um ponto de restauração? Confirma no cartão da ilha.", {"tipo": "nada"}
 
     # analise de disco: so le; apagar so com o Aprovar do cartao e vai para a Lixeira
     if len(t) < 60 and re.search(r"\b(analisa|analise|varre|varrer|verifica|confere|limpa|limpar)\b.*\b(disco|armazenamento|espaco)\b|\bespaco (no|do) (disco|pc)\b", t):
@@ -5675,8 +5749,14 @@ except Exception:  # noqa: BLE001
 def _reagir(fala: str) -> None:
     """O robozinho reage ao que voce diz (obrigado -> apaixonado, oi -> piscadinha, boa noite -> bocejo)."""
     t = _sem_acento(fala or "").lower()
-    if re.search(r"\b(obrigad[oa]|brigad[oa]|valeu|te amo|gosto de voce|voce e (demais|o melhor|incrivel)|parabens)\b", t):
+    if re.search(r"\b(voce e (demais|o melhor|incrivel|lindo|fofo)|parabens|mandou bem|arrasou|que orgulho)\b", t):
+        _ui("humor", "envergonhado")
+    elif re.search(r"\b(obrigad[oa]|brigad[oa]|valeu|te amo|gosto de voce)\b", t):
         _ui("humor", "apaixonado")
+    elif re.search(r"\b(sera que|o que voce acha|me ajuda a decidir|qual e melhor|estou pensando)\b", t):
+        _ui("humor", "pensativo")
+    elif str(_config().get("tom", "")).lower() == "sarcastico" and random.random() < 0.3:
+        _ui("humor", "desconfiado")
     elif re.search(r"\b(boa noite|tchau|ate (logo|amanha)|vou dormir|ate mais)\b", t):
         _ui("humor", "bocejo")
     elif re.search(r"^(oi|ola|e ai|opa|bom dia|boa tarde)\b", t.strip()) or re.search(r"\b(bom dia|boa tarde)\b", t):

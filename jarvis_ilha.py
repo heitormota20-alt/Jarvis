@@ -451,6 +451,25 @@ def desenhar_robo(p: QPainter, cx: float, cy: float, tam: float, estado: str, t:
             p.drawLine(QPointF(lado * ex - ow * 0.55, ey + oh * 0.1), QPointF(lado * ex + ow * 0.55, ey + oh * 0.1))
             p.setPen(Qt.NoPen)
             continue
+        if humor == "triste":                        # olhos caidos (sobrancelha inclinada para fora) + lagrima
+            p.setPen(QPen(cor.lighter(120), tam * 0.05, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(QPointF(lado * ex - lado * ow * 0.6, ey - oh * 0.62), QPointF(lado * ex + lado * ow * 0.6, ey - oh * 0.30))
+            p.setPen(Qt.NoPen)
+            r = QRectF(r.left(), r.top() + oh * 0.25, r.width(), oh * 0.62)
+            if lado == 1:
+                gy = ey + oh * 0.45 + (t * tam * 0.25) % (tam * 0.18)
+                p.setBrush(QColor(110, 190, 255, 200))
+                p.drawEllipse(QPointF(lado * ex + ow * 0.35, gy), tam * 0.025, tam * 0.035)
+        elif humor == "desconfiado":                 # olhar de lado, um olho meio fechado (a cara do modo sarcastico)
+            desl = w * 0.05
+            r = QRectF(r.left() + desl, r.top() + (oh * 0.45 if lado == -1 else oh * 0.25), r.width(), oh * (0.42 if lado == -1 else 0.6))
+            p.setPen(QPen(cor.lighter(120), tam * 0.05, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(QPointF(lado * ex - ow * 0.6 + desl, r.top() - oh * 0.12), QPointF(lado * ex + ow * 0.6 + desl, r.top() - oh * 0.12 - (oh * 0.18 if lado == 1 else 0)))
+            p.setPen(Qt.NoPen)
+        elif humor == "envergonhado":                # olha para baixo
+            r = r.translated(0, oh * 0.22).adjusted(ow * 0.08, oh * 0.15, -ow * 0.08, -oh * 0.05)
+        elif humor == "pensativo":                   # olha para cima e para o lado
+            r = r.translated(w * 0.06, -oh * 0.22).adjusted(ow * 0.05, oh * 0.08, -ow * 0.05, -oh * 0.08)
         if humor == "surpreso":
             r = r.adjusted(-ow * 0.12, -oh * 0.18, ow * 0.12, oh * 0.18)
         p.setBrush(com_alfa(cor, 0.22))
@@ -492,6 +511,28 @@ def desenhar_robo(p: QPainter, cx: float, cy: float, tam: float, estado: str, t:
         p.setPen(QPen(cor, tam * 0.045, Qt.SolidLine, Qt.RoundCap))
         p.drawArc(QRectF(-w * 0.12, by - tam * 0.02, w * 0.24, tam * 0.12), 20 * 16, 140 * 16)
         p.setPen(Qt.NoPen)
+    elif humor == "triste":
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(cor, tam * 0.045, Qt.SolidLine, Qt.RoundCap))
+        p.drawArc(QRectF(-w * 0.12, by + tam * 0.01, w * 0.24, tam * 0.12), 30 * 16, 120 * 16)
+        p.setPen(Qt.NoPen)
+    elif humor == "desconfiado":
+        p.setPen(QPen(cor, tam * 0.045, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(-w * 0.08, by + tam * 0.01), QPointF(w * 0.13, by - tam * 0.03))
+        p.setPen(Qt.NoPen)
+    elif humor == "envergonhado":
+        p.drawRoundedRect(QRectF(-w * 0.05, by - tam * 0.012, w * 0.10, tam * 0.024), 1.5, 1.5)
+        p.setBrush(QColor(255, 120, 160, 130))
+        for lado in (-1, 1):
+            p.drawEllipse(QPointF(lado * w * 0.30, by - tam * 0.03), tam * 0.08, tam * 0.045)
+    elif humor == "pensativo":
+        p.setPen(QPen(cor, tam * 0.045, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(w * 0.0, by), QPointF(w * 0.14, by))
+        p.setPen(Qt.NoPen)
+        p.setBrush(com_alfa(cor, 0.75))
+        for k in range(3):                       # "..." subindo
+            fase = (t * 1.5 + k * 0.33) % 1.0
+            p.drawEllipse(QPointF(w * 0.62 + k * w * 0.09, -h * 0.55 - k * h * 0.12), tam * 0.018 * (0.6 + fase), tam * 0.018 * (0.6 + fase))
     elif humor == "surpreso":
         p.drawEllipse(QPointF(0, by), tam * 0.07, tam * 0.08)
     elif humor == "dormindo":
@@ -1400,7 +1441,33 @@ class Ilha(QWidget):
         if chips:
             fm2 = QFontMetrics(fonte(8.5, QFont.DemiBold))
             return float(max(124, 58 + sum(28 + fm2.horizontalAdvance(d.get("bat_txt") or f"{d['bateria']}%") for d in chips)))
-        return 124.0
+        return float(max(124, 72 + self._repouso_larg()))
+
+    _DIAS_PT = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
+    _MESES_PT = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
+
+    def _repouso_itens(self):
+        """O que vai ao lado da hora na ilha em repouso: data (ter, 15 dez) e copos de agua (3/8). Configuravel."""
+        cfg = _config()
+        agora = time.localtime()
+        data = f"{self._DIAS_PT[agora.tm_wday]}, {agora.tm_mday} {self._MESES_PT[agora.tm_mon - 1]}" if cfg.get("ilha_data", True) else ""
+        agua = ""
+        if cfg.get("ilha_agua", True):
+            d = self._hab()
+            a = (d or {}).get("agua")
+            if a and a.get("copo"):
+                agua = f"{int(a['ml'] // a['copo'])}/{max(1, int(round(a['meta'] / a['copo'])))}"
+        return time.strftime("%H:%M"), data, agua
+
+    def _repouso_larg(self) -> float:
+        hora, data, agua = self._repouso_itens()
+        w = QFontMetrics(fonte(9.5, QFont.DemiBold)).horizontalAdvance(hora)
+        fm = QFontMetrics(fonte(8.5))
+        if data:
+            w += 8 + fm.horizontalAdvance(data)
+        if agua:
+            w += 12 + 10 + fm.horizontalAdvance(agua)
+        return float(w)
 
     def _alvo(self):
         self._modo_sutil = False
@@ -2232,10 +2299,19 @@ class Ilha(QWidget):
         if mus and mus.get("tocando") and mus.get("titulo"):
             verde = QColor(61, 220, 151)
             p.setPen(Qt.NoPen)
-            p.setBrush(com_alfa(verde, 0.20))
-            p.drawEllipse(QPointF(r.left() + 52, cy), 5.2, 5.2)
-            p.setBrush(verde)
-            p.drawEllipse(QPointF(r.left() + 52, cy), 2.6, 2.6)
+            if self.capa is not None and not self.capa.isNull():      # mini capa do album
+                caminho = QPainterPath()
+                caminho.addRoundedRect(QRectF(r.left() + 44, cy - 8, 16, 16), 4, 4)
+                p.save()
+                p.setClipPath(caminho)
+                p.drawPixmap(QRectF(r.left() + 44, cy - 8, 16, 16), self.capa, QRectF(self.capa.rect()))
+                p.restore()
+                p.setBrush(verde)
+            else:
+                p.setBrush(com_alfa(verde, 0.20))
+                p.drawEllipse(QPointF(r.left() + 52, cy), 5.2, 5.2)
+                p.setBrush(verde)
+                p.drawEllipse(QPointF(r.left() + 52, cy), 2.6, 2.6)
             for i, base in enumerate((0.5, 1.0, 0.7)):   # barrinhas de equalizador
                 a = base * (0.55 + 0.45 * abs(math.sin(t * 5.5 + i * 1.6)))
                 hh = 3 + 11 * a
@@ -2255,9 +2331,32 @@ class Ilha(QWidget):
         p.drawEllipse(QPointF(r.left() + 52, cy), 5.2, 5.2)
         p.setBrush(verde)
         p.drawEllipse(QPointF(r.left() + 52, cy), 2.6, 2.6)
+        hora, data, agua = self._repouso_itens()
         p.setPen(QColor(222, 226, 238, 215))
         p.setFont(fonte(9.5, QFont.DemiBold))
-        p.drawText(QRectF(r.left() + 64, r.top(), 56, r.height()), Qt.AlignVCenter | Qt.AlignLeft, time.strftime("%H:%M"))
+        x = r.left() + 64
+        p.drawText(QRectF(x, r.top(), 60, r.height()), Qt.AlignVCenter | Qt.AlignLeft, hora)
+        x += QFontMetrics(p.font()).horizontalAdvance(hora)
+        p.setFont(fonte(8.5))
+        fm = QFontMetrics(p.font())
+        if data:
+            x += 8
+            p.setPen(QColor(150, 158, 182, 220))
+            p.drawText(QRectF(x, r.top(), fm.horizontalAdvance(data) + 4, r.height()), Qt.AlignVCenter | Qt.AlignLeft, data)
+            x += fm.horizontalAdvance(data)
+        if agua:
+            x += 12
+            azul = QColor(88, 190, 255)
+            gota = QPainterPath()                       # gotinha d'agua
+            gota.moveTo(x + 4, cy - 6)
+            gota.cubicTo(x + 9, cy - 1, x + 8.5, cy + 5, x + 4, cy + 5)
+            gota.cubicTo(x - 0.5, cy + 5, x - 1, cy - 1, x + 4, cy - 6)
+            p.setPen(Qt.NoPen)
+            p.setBrush(azul)
+            p.drawPath(gota)
+            x += 10
+            p.setPen(QColor(190, 222, 255, 230))
+            p.drawText(QRectF(x, r.top(), fm.horizontalAdvance(agua) + 4, r.height()), Qt.AlignVCenter | Qt.AlignLeft, agua)
 
     def _forma(self, r, raio):
         c = QPainterPath()
@@ -3929,7 +4028,10 @@ class Ilha(QWidget):
         p.setFont(fonte(8.5, QFont.DemiBold))
         p.drawText(QRectF(x0, y, 200, 16), Qt.AlignVCenter | Qt.AlignLeft, "REAÇÕES")
         y = self._chips_robo(p, x0, y + 22, [("Feliz", "feliz"), ("Apaixonado", "apaixonado"), ("Piscadinha", "piscadinha"),
-                                              ("Bocejo", "bocejo"), ("Tonto", "tonto"), ("Comemorando", "comemorando")],
+                                              ("Bocejo", "bocejo"), ("Tonto", "tonto"), ("Comemorando", "comemorando"),
+                                              ("Surpreso", "surpreso"), ("Irritado", "irritado"), ("Dormindo", "dormindo"),
+                                              ("Triste", "triste"), ("Desconfiado", "desconfiado"), ("Envergonhado", "envergonhado"),
+                                              ("Pensativo", "pensativo")],
                              lambda v: False, self._reacao, larg) + 6
         p.setPen(QColor(200, 206, 224))
         p.setFont(fonte(8.5, QFont.DemiBold))

@@ -253,6 +253,29 @@ def analisar_e_perguntar(il=None, avisar=None) -> None:
     threading.Thread(target=trabalho, daemon=True).start()
 
 
+def criar_ponto_restauracao(rodar=None) -> tuple:
+    """Cria um ponto de restauracao do Windows (so chame depois do Sim). O Windows mostra o pedido de administrador;
+    se a pessoa negar, nada acontece. O Windows so aceita 1 ponto a cada 24 h e precisa da Protecao do Sistema ligada."""
+    cmd = ("try { $p = Start-Process powershell -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop -ArgumentList "
+           "'-NoProfile -Command Checkpoint-Computer -Description Jarvis -RestorePointType MODIFY_SETTINGS' } catch { exit 2 }; "
+           "if (-not $p) { exit 2 }; exit $p.ExitCode")
+    if rodar is None:
+        if sys.platform != "win32":
+            return False, "Ponto de restauração só no Windows."
+        import subprocess
+
+        def rodar(c):
+            return subprocess.run(["powershell", "-NoProfile", "-Command", c], capture_output=True, text=True,
+                                  timeout=600, creationflags=0x08000000).returncode
+    try:
+        cod = rodar(cmd)
+    except Exception as e:  # noqa: BLE001
+        return False, f"Não criei o ponto de restauração: {str(e)[:80]}"
+    if cod == 0:
+        return True, "Ponto de restauração criado. Se o Windows já tinha criado um nas últimas 24 horas, ele mantém o anterior."
+    return False, "Não criei o ponto de restauração (pedido de administrador negado ou Proteção do Sistema desligada)."
+
+
 def _autoteste() -> None:
     with tempfile.TemporaryDirectory(prefix="jarvis-disco-") as tmp:
         base = Path(tmp)
@@ -286,6 +309,7 @@ def _autoteste() -> None:
         assert (n, b) == (1, 200) and [Path(c).name for c in movidos] == ["velho.iso"], (n, b, movidos)
         # fora das pastas varridas: recusa
         assert mandar_para_lixeira(rel.grandes, [str(base / "outra")], mover=lixeira_falsa) == (0, 0)
+    assert criar_ponto_restauracao(lambda c: 0)[0] and not criar_ponto_restauracao(lambda c: 1)[0]
     print("autoteste OK: instaladores antigos, duplicados (fica o mais antigo), grandes so informativo, "
           "nada apagado na varredura, lixeira so do que nao mudou")
 

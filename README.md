@@ -64,3 +64,12 @@ MIT. Veja `LICENSE`.
 - Demo/teste offline: `python jarvis_disco.py --autoteste` (teste) · `python jarvis_disco.py "C:\Users\voce\Downloads"` (só relatório).
 
 **Personalidade**: "modo sarcástico", "modo amigo" ou "modo formal" por voz. O sarcástico (voz de mordomo, papo de mano) fica sério em erro/assunto sério e nunca inventa resultado.
+
+## Atalhos por voz, fechar programas, água e expressões
+
+- **Atalhos de teclado**: "copia", "cola", "desfaz", "salva", "nova aba", "fecha a aba", "reabre a aba", "tira um print", "mostra a área de trabalho", "troca de janela", "gerenciador de tarefas"… ou "aperta control shift N". Os seus no config: `"atalhos_voz": {"modo escuro": "ctrl+shift+d"}`. Teste: `python jarvis_teclas.py --autoteste`.
+- **Fechar programa**: "fecha o Chrome" só pergunta; fecha com "sim" ou no botão da ilha. Fecha do jeito normal (o app pode pedir para salvar), nunca à força, e não mexe em processos do sistema.
+- **Ponto de restauração**: "cria um ponto de restauração" → confirmar na ilha → o Windows pede administrador.
+- **Ilha em repouso**: hora, data e copos de água (ex.: 3/8). Desliga com `"ilha_data": false` / `"ilha_agua": false`. Com música, aparece a mini capa.
+- **Lembrete de água**: cartão silencioso entre 8h e 22h quando o dia está atrasado em relação à meta. Intervalo em `"agua_lembrete_min"` (padrão 90; 0 desliga).
+- **Expressões do robô (13)**: feliz, apaixonado, piscadinha, bocejo, tonto, comemorando, surpreso, irritado, dormindo, triste, desconfiado, envergonhado, pensativo.
