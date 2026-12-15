@@ -1,4 +1,4 @@
-"""Conectar ferramentas sem terminal: Todoist, Google Agenda, Gmail e Spotify.
+"""Conectar ferramentas sem terminal: Todoist, Google Agenda, Gmail, Spotify e Trello.
 
 Cada uma abre uma janela com o passo a passo, um botao que abre a pagina certa, o campo para colar e um teste na hora.
 So salva no jarvis_config.json depois que o teste passar. Usado no primeiro uso (jarvis_setup) e nos Ajustes da ilha.
@@ -45,6 +45,8 @@ def conectado(tipo: str, cfg: dict | None = None) -> bool:
         return bool(str(c.get("agenda_ics", "")).strip())
     if tipo == "gmail":
         return bool(c.get("gmail_user") and c.get("gmail_senha"))
+    if tipo == "trello":
+        return bool(c.get("trello_key") and c.get("trello_token"))
     if tipo == "spotify":
         return bool(str(c.get("spotify_client_id", "")).strip()) and os.path.exists(os.path.join(PASTA, ".spotify_cache"))
     return False
@@ -158,6 +160,32 @@ def testar_spotify(cid: str, autorizar=None):
     return True, f"Conectado ao Spotify como {nome}!", {"spotify_client_id": cid}
 
 
+def trello_link_token(chave: str) -> str:
+    return "https://trello.com/1/authorize?" + urllib.parse.urlencode({
+        "expiration": "never", "name": "Jarvis", "scope": "read,write", "response_type": "token", "key": chave.strip()})
+
+
+def testar_trello(chave: str, token: str, baixar=_baixar):
+    chave, token = chave.strip().strip("\"'"), token.strip().strip("\"'")
+    if len(chave) < 20:
+        return False, "Cole a API key (passo 1).", {}
+    if len(token) < 30:
+        return False, "Clique em Gerar o token, autorize e cole o token que aparecer.", {}
+    q = urllib.parse.urlencode({"key": chave, "token": token})
+    try:
+        eu = json.loads(baixar(f"https://api.trello.com/1/members/me?fields=fullName&{q}").decode("utf-8"))
+        quadros = json.loads(baixar(f"https://api.trello.com/1/members/me/boards?filter=open&fields=name&{q}").decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        return False, f"O Trello recusou (erro {e.code}). Confira a API key e o token.", {}
+    except Exception as e:  # noqa: BLE001
+        return False, f"Não consegui falar com o Trello ({str(e)[:60]}).", {}
+    if not quadros:
+        return False, "Conectou, mas você não tem nenhum quadro aberto no Trello.", {}
+    nomes = ", ".join(b["name"] for b in quadros[:4]) + ("…" if len(quadros) > 4 else "")
+    return (True, f"Conectado como {eu.get('fullName', 'você')}. Quadros: {nomes}. Cartões novos vão para: {quadros[0]['name']}.",
+            {"trello_key": chave, "trello_token": token, "trello_quadros": [b["id"] for b in quadros], "trello_padrao": quadros[0]["id"]})
+
+
 FERRAMENTAS = {
     "todoist": {
         "nome": "Todoist", "desc": "Ver, criar e concluir tarefas",
@@ -190,6 +218,15 @@ FERRAMENTAS = {
         "url": "https://developer.spotify.com/dashboard",
         "copiar": ("Copiar o endereço de retorno", SPOTIFY_REDIRECT),
         "campos": [("Client ID", False)], "teste": lambda v: testar_spotify(v[0]),
+    },
+    "trello": {
+        "nome": "Trello", "desc": "Cartões com prazo, nos seus quadros",
+        "passos": ["Clique em Abrir o Trello, crie uma Power-Up chamada Jarvis (qualquer área de trabalho) e abra 'Chave de API'.",
+                   "Gere a chave, copie a API key e cole no primeiro campo.",
+                   "Clique em Gerar o token, clique em Permitir e cole o token no segundo campo."],
+        "url": "https://trello.com/power-ups/admin",
+        "link_campo": ("Gerar o token", trello_link_token),
+        "campos": [("API key", False), ("Token", True)], "teste": lambda v: testar_trello(v[0], v[1]),
     },
 }
 
@@ -267,6 +304,24 @@ def dialogo(tipo: str, pai=None, escuro: bool = False) -> bool:
         entradas.append(e)
     st = QLabel("")
     st.setWordWrap(True)
+    if f.get("link_campo"):
+        rot_l, fazer = f["link_campo"]
+        gl = QPushButton(rot_l + "  \u2197")
+        gl.setObjectName("sec")
+        gl.setCursor(Qt.PointingHandCursor)
+
+        def gerar():
+            if len(entradas[0].text().strip()) < 20:
+                st.setObjectName("erro")
+                st.setStyleSheet("")
+                st.setText("Cole a API key primeiro.")
+                return
+            webbrowser.open(fazer(entradas[0].text()))
+        gl.clicked.connect(gerar)
+        hl = QHBoxLayout()
+        hl.addWidget(gl)
+        hl.addStretch(1)
+        v.insertLayout(v.count() - 2, hl)       # entre a API key e o token
     v.addWidget(st)
     h = QHBoxLayout()
     h.addStretch(1)
@@ -345,12 +400,17 @@ def _autoteste() -> None:
     ok, msg, dados = testar_gmail("eu@gmail.com", "abcd efgh ijkl mnop", entrar=lambda u, s: 3)
     assert ok and dados["gmail_senha"] == "abcdefghijklmnop" and "3 e-mail" in msg
     assert testar_gmail("eu@gmail.com", "curta")[0] is False
+    def trello_falso(url, cab=None, tempo=15):
+        return b'{"fullName":"Heitor"}' if "/members/me?" in url else b'[{"id":"q1","name":"Jarvis"},{"id":"q2","name":"Casa"}]'
+    ok, msg, dados = testar_trello("k" * 32, "t" * 64, baixar=trello_falso)
+    assert ok and dados["trello_quadros"] == ["q1", "q2"] and dados["trello_padrao"] == "q1" and "Heitor" in msg, msg
+    assert testar_trello("k" * 32, "")[0] is False and "key=" + "k" * 32 in trello_link_token("k" * 32)
     ok, msg, dados = testar_spotify("a" * 32, autorizar=lambda c: "Heitor")
     assert ok and dados == {"spotify_client_id": "a" * 32} and "Heitor" in msg
     assert testar_spotify("123")[0] is False
     _gravar({"todoist_token": "z" * 40}, ("todoist_ics",))
     assert conectado("todoist") and not conectado("agenda") and _ler()["usuario_nome"] == "Teste"
-    print("autoteste OK: Todoist (token e iCal), Google Agenda, Gmail, Spotify; so salva o que passou no teste e preserva o resto")
+    print("autoteste OK: Todoist (token e iCal), Google Agenda, Gmail, Spotify, Trello; so salva o que passou no teste e preserva o resto")
 
 
 if __name__ == "__main__":

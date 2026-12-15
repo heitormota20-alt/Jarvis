@@ -373,7 +373,7 @@ def executar() -> bool:
             v.addWidget(b)
             v.addStretch(1)
 
-        _FERR = [("todoist", "tarefas"), ("agenda", "rotina"), ("gmail", "mensagens"), ("spotify", "foco")]
+        _FERR = [("todoist", "tarefas"), ("agenda", "rotina"), ("gmail", "mensagens"), ("spotify", "foco"), ("trello", "")]
 
         def _pag_ferramentas(self):
             v = self._pagina("Quais ferramentas você\nquer conectar?",
@@ -419,7 +419,7 @@ def executar() -> bool:
             for tipo, obj in self._FERR:
                 fr, t, b = self.linhas_ferr[tipo]
                 ok = jarvis_conexoes.conectado(tipo)
-                rec = (obj in objetivos) and not ok
+                rec = bool(obj) and (obj in objetivos) and not ok
                 t.setText(jarvis_conexoes.FERRAMENTAS[tipo]["nome"] + ("   \u2022 recomendado" if rec else ""))
                 fr.setStyleSheet("QFrame#ferr{background:%s;border:1px solid %s;border-radius:9px;}"
                                  % (("#F7FBEA", "#729224") if (rec or ok) else ("#FCFCFA", "#DCDDD6")))

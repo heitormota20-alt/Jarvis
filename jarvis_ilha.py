@@ -5290,8 +5290,8 @@ class Ilha(QWidget):
         self._aj_status(p, c, c.top() + 2, ok, "Google Agenda", "Compromissos de hoje e amanhã (iCal)", tipo="agenda")
 
     def _aj_trello(self, p, c):
-        ok = bool(_config().get("trello_key"))
-        self._aj_status(p, c, c.top() + 2, ok, "Trello", "Tarefas = cartões, com prazo e anexos", "No terminal: jarvis --conectar-trello")
+        ok = bool(_config().get("trello_key") and _config().get("trello_token"))
+        self._aj_status(p, c, c.top() + 2, ok, "Trello", "Tarefas = cartões, com prazo e anexos", tipo="trello")
 
     def _aj_todoist(self, p, c):
         cfg = _config()
