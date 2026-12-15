@@ -16,7 +16,7 @@ concurrency:
 jobs:
   instalador:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
 
@@ -64,6 +64,18 @@ jobs:
       - name: Testar a instalacao num Windows limpo (instala, confere, desinstala)
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File instalador\testar_instalacao.ps1
+
+      - name: Publicar os logs do teste (diagnostico)
+        if: always()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: diagnostico
+          name: Diagnostico do ultimo teste do instalador
+          prerelease: true
+          make_latest: false
+          body: Logs do ultimo teste automatico do instalador (nao e uma versao para instalar).
+          files: instalador/diag/*
+          fail_on_unmatched_files: false
 
       - name: Publicar o release
         uses: softprops/action-gh-release@v2

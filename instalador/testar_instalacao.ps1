@@ -3,7 +3,17 @@
 param([string]$Setup = "instalador\saida\JarvisSetup.exe")
 
 $ErrorActionPreference = "Continue"
+$diag = Join-Path $env:GITHUB_WORKSPACE "instalador\diag"
+New-Item -ItemType Directory -Force -Path $diag | Out-Null
+Start-Transcript -Path (Join-Path $diag "teste.txt") -Force | Out-Null
 $falhas = @()
+function Guardar-Logs {
+    foreach ($a in @((Join-Path $env:RUNNER_TEMP "setup.log"), (Join-Path $env:LOCALAPPDATA "Programs\Jarvis\instalacao_log.txt"))) {
+        if (Test-Path $a) { Copy-Item $a $diag -Force }
+    }
+    Get-CimInstance Win32_Process | Select-Object ProcessId, Name, CommandLine | Format-Table -AutoSize | Out-String -Width 400 |
+        Out-File (Join-Path $diag "processos.txt") -Encoding utf8
+}
 function Conferir($nome, $ok) {
     if ($ok) { Write-Host "  OK    $nome" -ForegroundColor Green }
     else { Write-Host "  FALHA $nome" -ForegroundColor Red; $script:falhas += $nome }
@@ -22,9 +32,26 @@ Write-Host "== 2) Instalando (silencioso, com atalho e cerebro local)"
 $env:JARVIS_TESTE_SEM_MODELO = "1"
 $log = Join-Path $env:RUNNER_TEMP "setup.log"
 $t0 = Get-Date
-$p = Start-Process -FilePath $Setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=""atalho,cerebrolocal"" /LOG=""$log""" -Wait -PassThru
+$p = Start-Process -FilePath $Setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=""atalho,cerebrolocal"" /LOG=""$log""" -PassThru
+$null = $p.Handle
+$ultimo = ""
+while (-not $p.WaitForExit(20000)) {
+    $min = ((Get-Date) - $t0).TotalMinutes
+    $il = Join-Path $env:LOCALAPPDATA "Programs\Jarvis\instalacao_log.txt"
+    if (Test-Path $il) { $l = (Get-Content $il -Tail 1); if ($l -ne $ultimo) { Write-Host ("   [{0:n1} min] {1}" -f $min, $l); $ultimo = $l } }
+    if ($min -gt 25) {
+        Write-Host "   passou de 25 minutos: parando" -ForegroundColor Red
+        Guardar-Logs
+        Get-CimInstance Win32_Process | Where-Object { $_.Name -in @("powershell.exe", "uv.exe", "curl.exe", "OllamaSetup.exe", "OllamaSetup.tmp") -and $_.ProcessId -ne $PID } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        try { $p.Kill() } catch { }
+        Conferir "instalador terminou em menos de 25 min" $false
+        break
+    }
+}
 Write-Host ("   instalador terminou com codigo {0} em {1:n0} s" -f $p.ExitCode, ((Get-Date) - $t0).TotalSeconds)
 Conferir "instalador terminou sem erro" ($p.ExitCode -eq 0)
+Guardar-Logs
 
 $py = Join-Path $app ".venv\Scripts\python.exe"
 $ilog = Join-Path $app "instalacao_log.txt"
@@ -72,7 +99,8 @@ Get-Process -Name "ollama*" -ErrorAction SilentlyContinue | Stop-Process -Force 
 $unins = Join-Path $app "unins000.exe"
 Conferir "desinstalador registrado" (Test-Path $unins)
 if (Test-Path $unins) {
-    Start-Process -FilePath $unins -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
+    $u = Start-Process -FilePath $unins -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru
+    if (-not $u.WaitForExit(300000)) { try { $u.Kill() } catch { }; Conferir "desinstalador terminou em 5 min" $false }
     for ($k = 0; $k -lt 30 -and (Test-Path $app); $k++) { Start-Sleep -Seconds 2 }
     Conferir "pasta do Jarvis removida" (-not (Test-Path $app))
     Conferir "atalho do Menu Iniciar removido" (-not (Test-Path (Join-Path ([Environment]::GetFolderPath("Programs")) "Jarvis.lnk")))
@@ -84,8 +112,10 @@ if ($falhas.Count) {
     Write-Host "== Log da preparacao" ; if (Test-Path $ilog) { Get-Content $ilog -Tail 120 }
     Write-Host ""
     Write-Host ("{0} falha(s): {1}" -f $falhas.Count, ($falhas -join "; ")) -ForegroundColor Red
+    Stop-Transcript | Out-Null
     exit 1
 }
 Write-Host ""
 Write-Host "Tudo certo: o JarvisSetup.exe instalou, abriu o codigo, migrou e desinstalou." -ForegroundColor Green
+Stop-Transcript | Out-Null
 exit 0
