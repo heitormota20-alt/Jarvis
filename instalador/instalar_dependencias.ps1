@@ -1,7 +1,7 @@
 ﻿# Chamado pelo JarvisSetup.exe depois de copiar os arquivos.
 # Mostra a janela "Preparando o Jarvis" e baixa o Python 3.13 e as bibliotecas para DENTRO da pasta do Jarvis.
 # Sai com 0 quando deu tudo certo e 1 quando a pessoa desistiu depois de um erro.
-param([switch]$Ollama)
+param([switch]$Ollama, [switch]$Silencioso)
 
 $ErrorActionPreference = "Continue"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -155,18 +155,36 @@ function Rodar($exe, $argumentos, $ini, $fim, $minutos) {
     return [int]$p.ExitCode
 }
 
-function Passo($i, $ini, $fim, $minutos, $exe, $argumentos) {
+function Python-Baixado {
+    # o python.exe que o uv baixou para dentro da pasta do Jarvis (sem depender do atalho de versao que o uv cria)
+    $pasta = Join-Path $app "python"
+    if (-not (Test-Path $pasta)) { return "" }
+    $achado = Get-ChildItem $pasta -Directory -Filter "cpython-3.13*" -ErrorAction SilentlyContinue |
+        Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
+        Sort-Object Name -Descending |
+        ForEach-Object { Join-Path $_.FullName "python.exe" } |
+        Where-Object { Test-Path $_ } | Select-Object -First 1
+    if ($achado) { return $achado }
+    return ""
+}
+
+function Passo($i, $ini, $fim, $minutos, $exe, $argumentos, $verifica = $null) {
     # tenta 3 vezes sozinho; depois pergunta (Tentar de novo / Fechar)
     while ($true) {
         for ($t = 1; $t -le 3; $t++) {
             Marcar $i "fazendo"
             $r = Rodar $exe $argumentos $ini $fim $minutos
             if ($script:acao -eq "desistir") { return $false }
+            if (($r -ne 0) -and $verifica -and (& $verifica)) {
+                "codigo $r, mas o resultado esta no lugar: segue" | Out-File $log -Append -Encoding utf8
+                $r = 0
+            }
             if ($r -eq 0) { Marcar $i "ok"; return $true }
             $det.Text = "A conexão falhou. Tentando de novo ($t de 3)..."
             for ($k = 0; $k -lt 30; $k++) { Start-Sleep -Milliseconds 100; Pump }
         }
         Marcar $i "erro"
+        if ($Silencioso) { "falhou sem ninguem para clicar (instalacao silenciosa)" | Out-File $log -Append -Encoding utf8; return $false }
         $det.ForeColor = $VERMELHO
         $det.Text = "Não deu certo. Confira a internet e clique em Tentar de novo. Se continuar, clique em Ver detalhes."
         $bDetalhes.Visible = $true; $bDesistir.Visible = $true; $bDeNovo.Visible = $true
@@ -181,10 +199,13 @@ function Passo($i, $ini, $fim, $minutos, $exe, $argumentos) {
 
 $q = [string][char]34
 $fatia = [int](1000 / $nomes.Count)
-$ok = Passo 0 0 $fatia 1.5 $uv "python install 3.13"
+# --no-bin: sem copiar python.exe para outra pasta do PC (tudo fica dentro da pasta do Jarvis)
+$ok = Passo 0 0 $fatia 1.5 $uv "python install 3.13 --no-bin --no-registry" { [bool](Python-Baixado) }
 if ($ok) {
+    $base = Python-Baixado
+    "python do Jarvis: $base" | Out-File $log -Append -Encoding utf8
     if (Test-Path $py) { Marcar 1 "ok" }
-    else { $ok = Passo 1 $fatia (2 * $fatia) 0.3 $uv ("venv --python 3.13 " + $q + $venv + $q) }
+    else { $ok = Passo 1 $fatia (2 * $fatia) 0.3 $uv ("venv --python " + $q + $base + $q + " " + $q + $venv + $q) { Test-Path $py } }
 }
 if ($ok) {
     $ok = Passo 2 (2 * $fatia) (3 * $fatia) 5 $uv ("pip install --python " + $q + $py + $q + " -r " + $q + $req + $q)

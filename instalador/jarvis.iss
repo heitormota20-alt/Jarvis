@@ -150,6 +150,8 @@ begin
   Params := '-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + ExpandConstant('{app}\instalar_dependencias.ps1') + '"';
   if WizardIsTaskSelected('cerebrolocal') then
     Params := Params + ' -Ollama';
+  if WizardSilent() then
+    Params := Params + ' -Silencioso';
   if Exec('powershell.exe', Params, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, R) and (R = 0) then
     Preparado := True
   else
