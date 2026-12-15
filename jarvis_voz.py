@@ -5276,11 +5276,22 @@ def gerar_voz(texto: str):
         if chave in _CACHE_VOZ:
             return _CACHE_VOZ[chave]
     r = _gerar_voz_real(texto)
-    if chave is not None and r is not None and not _eleven_ativo():
+    if chave is not None and r is not None and r is not _SO_TEXTO and not _eleven_ativo():
         if len(_CACHE_VOZ) > 24:
             _CACHE_VOZ.clear()
         _CACHE_VOZ[chave] = r
     return r
+
+
+_SO_TEXTO = object()          # resposta so em texto (VoiceStudio fechado)
+
+
+def _vs_ativo() -> bool:
+    return str(_config().get("voz_motor", "")).lower() == "voicestudio"
+
+
+def _avisar_voz_fora(msg: str) -> None:
+    _ui("resposta", f"Voz|||{msg}|||Jarvis")
 
 
 def _gerar_voz_real(texto: str):
@@ -5289,6 +5300,14 @@ def _gerar_voz_real(texto: str):
     cfg = _config()
     if "--voz-windows" in sys.argv:
         return None
+    if _vs_ativo():
+        # VoiceStudio e o unico motor: fora do ar = so texto (sem cair para outra voz)
+        try:
+            import jarvis_vozstudio
+            return jarvis_vozstudio.gerar(texto, cfg, avisar=_avisar_voz_fora)
+        except Exception as e:  # noqa: BLE001
+            print(f"(VoiceStudio indisponivel, respondendo so em texto: {str(e)[:90]})")
+            return _SO_TEXTO
     if _eleven_ativo():
         try:
             return _gerar_elevenlabs(texto)
@@ -5527,9 +5546,12 @@ def _dividir_fala(texto: str) -> list:
 
 
 def _tocar_gerada(gerada, texto: str) -> None:
+    if gerada is _SO_TEXTO:
+        time.sleep(min(5.0, 0.8 + len(texto) * 0.035))      # sem voz: deixa o texto aparecer na ilha
+        return
     if gerada is not None:
         audio, taxa = gerada
-        if not (_eleven_ativo() and taxa == 24000 and ARQ_CACHE_VOZ):   # a voz da ElevenLabs ja e natural: sem efeito
+        if not (_vs_ativo() or (_eleven_ativo() and taxa == 24000 and ARQ_CACHE_VOZ)):   # voz do VoiceStudio/ElevenLabs ja e natural: sem efeito
             audio = aplicar_efeito(audio, taxa, _config().get("efeito", "nenhum"))
         sd.play(audio, taxa)
         sd.wait()
