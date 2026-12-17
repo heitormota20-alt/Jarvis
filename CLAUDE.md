@@ -32,9 +32,46 @@ Esses documentos guardam o cronograma oficial. Quando um item for concluído e v
 5. **Desempenho importa:** o Jarvis roda o tempo todo, então evite varreduras pesadas e animações que gastem CPU sem necessidade.
 6. Para mudanças de visual, siga os protótipos do usuário (vídeo e telas) e mostre antes de considerar pronto.
 
+## Onde paramos (17/12/2026, fim do dia no PC do trabalho)
+
+O usuário desinstalou o Jarvis para fazer uma **instalação do zero** e pediu que o **próximo instalador (1.0.14) já tenha o "Conectar com Google"**. Só depois disso ele instala de novo e retoma o teste do WhatsApp.
+
+**1. Conectar com Google (fazer primeiro).** Decisões do usuário:
+- Um botão só, "Conectar com Google", puxa **Agenda e Gmail** juntos. Ele substitui o endereço iCal no cartão "Google Agenda" da etapa "Suas ferramentas" e nos Ajustes. A senha de app do Gmail fica como reserva.
+- A credencial é do tipo **"App para computador"** (Desktop app), no mesmo projeto do Google Cloud do "Entrar com Google" (conta pessoal do usuário, não a do trabalho). O Claude cria essa credencial pelo Chrome do usuário (extensão Claude in Chrome); o usuário só acompanha e faz o login.
+- Parou aqui: no PC do trabalho o Chrome abriu o Google Cloud com a conta do trabalho e pediu senha. **Em casa:** abrir `console.cloud.google.com/apis/credentials` já logado na conta dona do projeto e seguir.
+
+No Google Cloud:
+- Criar o cliente OAuth "App para computador".
+- Na tela de consentimento, liberar os escopos `https://www.googleapis.com/auth/calendar.readonly` (ou `calendar.events.readonly`) e `https://mail.google.com/`. O Gmail é lido por IMAP e enviado por SMTP com XOAUTH2, que só aceitam esse escopo completo.
+- Adicionar o e-mail do usuário como usuário de teste.
+- Antes, confira a classificação atual dos escopos no próprio console.
+
+Limites até a verificação do Google:
+- A Agenda é escopo "sensível" e o Gmail completo é "restrito"; o restrito exige uma auditoria CASA anual paga para abrir ao público.
+- Em modo de teste: no máximo 100 usuários de teste, tela "app não verificado", e o acesso vence a cada 7 dias.
+
+No código:
+- `jarvis_voz.gmail_conectar_navegador()` já faz loopback + PKCE (`gmail_client()` lê `gmail_client_id`/`gmail_client_secret` do config ou um `client_secret*.json` na pasta). Generalizar para um conectar Google único: pedir os dois escopos, guardar um refresh token só e usar `login_hint` com o e-mail do "Entrar com Google".
+- A agenda hoje lê o iCal (`jarvis_voz.py`, perto de `conectar_agenda` e `falar_agenda`, com `icalendar` + `recurring_ical_events`). Com o login, ler pela Calendar API (`events.list` com `singleEvents=true`) e manter o iCal como alternativa.
+- O ID e o segredo do cliente "App para computador" vão embutidos no app. O Google diz que esse segredo não é confidencial, como a chave pública do Supabase em `jarvis_conta.py`. Se o GitHub bloquear o push por "segredo", não force: avise o usuário.
+- Trabalhe num branch, teste a partir do repositório no PC, junte na `main` e só então suba `instalador/VERSAO` para 1.0.14.
+
+**2. WhatsApp pelo WAHA (retomar depois da instalação 1.0.14).**
+- No PC do trabalho, depois de reiniciar, o WSL e o Docker Desktop ficaram instalados e funcionando, e `waha_pendente` ficou ligado no config de teste do repositório.
+- O teste pela janela foi interrompido antes de o Docker ligar, para não brigar com a instalação nova.
+- Falta: o Docker ligar, a imagem `devlikeapro/waha:gows`, o QR lido pelo celular e um envio real, que só acontece com o OK do usuário e para quem ele escolher. Depois, o fluxo por voz na ilha instalada.
+
+**3. Build 1.0.13.** O build 50143364474 ainda rodava no fim do dia (teste num Windows limpo). Confira em `api.github.com/repos/heitormota20-alt/Jarvis/actions/runs`. Ele publica o release v1.0.13; a instalação do zero deve usar o 1.0.14.
+
+**Envio ao GitHub** (as anotações locais do Claude não vão junto para outro PC):
+- O git fica em `Jarvis\Jarvis`, não na pasta de cima.
+- No PC do trabalho, o push só passa pelo Git Credential Manager: `git -c credential.https://github.com.helper= -c credential.https://github.com.helper=manager push origin main`.
+- Autor dos commits: `Heitor Mota <heitormota20-alt@users.noreply.github.com>`.
+
 ## Pendências atuais (atualizado na 1.0.13, 17/12/2026)
 
-**Próximo:** Google Agenda por "Conectar com Google" (OAuth, só leitura) no lugar do endereço iCal, em modo de teste até a verificação do Google. Gmail continua com senha de app (ler e-mails é escopo restrito, exige auditoria anual paga).
+**Próximo:** "Conectar com Google" (Agenda + Gmail) no instalador 1.0.14. Veja "Onde paramos" acima.
 
 **Primeiro uso (instalador)**
 - [ ] Cérebro obrigatório (1.0.12): a chave é testada de verdade antes de seguir, o cérebro local só conclui com o Ollama e o Gemma prontos, e sem cérebro a ilha não abre (o Jarvis abre direto na tela do cérebro). Feito no código e testado com cliques simulados; falta validar no PC com uma chave real e com a instalação do Ollama
