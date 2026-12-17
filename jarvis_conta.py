@@ -1,0 +1,243 @@
+"""Conta do Jarvis (Supabase): cadastro, codigo por e-mail, login, esqueci a senha e perfil.
+
+So usa a biblioteca padrao (urllib). A URL e a chave publica abaixo podem ir no app: a seguranca vem
+das regras (RLS) em supabase/schema.sql. Nunca colocar aqui a secret / service_role.
+A sessao (refresh token) fica so neste PC, em jarvis_conta.json (no .gitignore).
+
+Autoteste offline: python jarvis_conta.py --autoteste
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import date, datetime, timezone
+
+URL = "https://tsajciqqvpuuejarkiwj.supabase.co"
+CHAVE_PUBLICA = "sb_publishable_Sg81ZG6eFZL3EyT4RTP4vQ_RTW3gL60"
+
+PASTA = os.path.dirname(os.path.abspath(__file__))
+ARQ_SESSAO = os.path.join(PASTA, "jarvis_conta.json")
+
+
+class ErroConta(Exception):
+    """Erro com mensagem pronta para mostrar na tela. codigo: 'nao_confirmado', 'cpf_repetido', 'rede'..."""
+
+    def __init__(self, msg, codigo=""):
+        super().__init__(msg)
+        self.codigo = codigo
+
+
+# ------------------------------------------------------------------ validacoes (offline)
+def so_digitos(s: str) -> str:
+    return re.sub(r"\D", "", s or "")
+
+
+def cpf_valido(cpf: str) -> bool:
+    c = so_digitos(cpf)
+    if len(c) != 11 or c == c[0] * 11:
+        return False
+    for n in (9, 10):
+        s = sum(int(c[i]) * (n + 1 - i) for i in range(n))
+        r = (s * 10) % 11 % 10
+        if r != int(c[n]):
+            return False
+    return True
+
+
+def email_valido(email: str) -> bool:
+    return bool(re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", (email or "").strip()))
+
+
+def data_nascimento(txt: str):
+    """'31/12/1990' -> date, ou None se invalida / no futuro / antes de 1900."""
+    try:
+        d = datetime.strptime((txt or "").strip(), "%d/%m/%Y").date()
+    except ValueError:
+        return None
+    return d if date(1900, 1, 2) <= d < date.today() else None
+
+
+def problema_senha(senha: str) -> str:
+    if len(senha or "") < 8:
+        return "A senha precisa ter pelo menos 8 caracteres."
+    return ""
+
+
+# ------------------------------------------------------------------ rede
+_TRADUZ = [
+    ("email not confirmed", "Seu e-mail ainda não foi confirmado. Digite o código que enviei.", "nao_confirmado"),
+    ("invalid login credentials", "E-mail ou senha incorretos.", "credenciais"),
+    ("user already registered", "Esse e-mail já tem conta. Use Entrar.", "ja_existe"),
+    ("already been registered", "Esse e-mail já tem conta. Use Entrar.", "ja_existe"),
+    ("token has expired or is invalid", "Código errado ou vencido. Confira ou peça outro.", "codigo"),
+    ("otp_expired", "Código errado ou vencido. Confira ou peça outro.", "codigo"),
+    ("rate limit", "Muitas tentativas seguidas. Espere alguns minutos e tente de novo.", "limite"),
+    ("security purposes", "Espere um minuto antes de pedir outro código.", "limite"),
+    ("perfis_cpf_unico", "Esse CPF já tem uma conta.", "cpf_repetido"),
+    ("perfis_cpf_valido", "Esse CPF não é válido.", "cpf"),
+    ("password should be", "A senha é fraca demais. Use pelo menos 8 caracteres, com letras e números.", "senha"),
+    ("weak password", "A senha é fraca demais. Use pelo menos 8 caracteres, com letras e números.", "senha"),
+    ("same_password", "A senha nova precisa ser diferente da antiga.", "senha"),
+]
+
+
+def _req(metodo, caminho, corpo=None, token="", extra=None, timeout=20):
+    cab = {"apikey": CHAVE_PUBLICA, "Content-Type": "application/json"}
+    cab["Authorization"] = "Bearer " + (token or CHAVE_PUBLICA)
+    cab.update(extra or {})
+    dados = json.dumps(corpo).encode("utf-8") if corpo is not None else None
+    r = urllib.request.Request(URL + caminho, data=dados, headers=cab, method=metodo)
+    try:
+        with urllib.request.urlopen(r, timeout=timeout) as resp:
+            txt = resp.read().decode("utf-8", "replace")
+            return json.loads(txt) if txt.strip() else {}
+    except urllib.error.HTTPError as e:
+        txt = e.read().decode("utf-8", "replace")
+        baixo = txt.lower()
+        for trecho, msg, cod in _TRADUZ:
+            if trecho in baixo:
+                raise ErroConta(msg, cod) from None
+        try:
+            j = json.loads(txt)
+            det = j.get("msg") or j.get("message") or j.get("error_description") or j.get("error") or txt
+        except ValueError:
+            det = txt
+        raise ErroConta(f"Não deu certo ({e.code}): {str(det)[:120]}", "http") from None
+    except (urllib.error.URLError, TimeoutError, OSError):
+        raise ErroConta("Sem conexão com a internet. Confira e tente de novo.", "rede") from None
+
+
+# ------------------------------------------------------------------ sessao local
+def _salvar_sessao(s: dict) -> dict:
+    """Guarda so o necessario para continuar logado. Devolve a sessao."""
+    user = s.get("user") or {}
+    dados = {"email": user.get("email", ""), "id": user.get("id", ""),
+             "refresh_token": s.get("refresh_token", ""), "access_token": s.get("access_token", ""),
+             "expira": time.time() + int(s.get("expires_in") or 3600) - 60}
+    with open(ARQ_SESSAO, "w", encoding="utf-8") as f:
+        json.dump(dados, f, indent=2)
+    return dados
+
+
+def sessao() -> dict:
+    try:
+        with open(ARQ_SESSAO, encoding="utf-8-sig") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def logado() -> bool:
+    s = sessao()
+    return bool(s.get("refresh_token") and s.get("id"))
+
+
+def sair() -> None:
+    try:
+        os.remove(ARQ_SESSAO)
+    except OSError:
+        pass
+
+
+def token() -> str:
+    """Access token valido (renova com o refresh token quando vence)."""
+    s = sessao()
+    if not s.get("refresh_token"):
+        raise ErroConta("Você não está conectado à sua conta.", "sem_sessao")
+    if s.get("access_token") and time.time() < float(s.get("expira") or 0):
+        return s["access_token"]
+    novo = _req("POST", "/auth/v1/token?grant_type=refresh_token", {"refresh_token": s["refresh_token"]})
+    return _salvar_sessao(novo)["access_token"]
+
+
+# ------------------------------------------------------------------ acoes
+def cadastrar(email: str, senha: str, nome: str) -> None:
+    """Cria a conta e manda o codigo de 6 digitos por e-mail. Os dados do perfil vao depois da confirmacao."""
+    r = _req("POST", "/auth/v1/signup", {"email": email.strip().lower(), "password": senha, "data": {"nome": nome.strip()}})
+    # e-mail ja cadastrado e confirmado: o Supabase devolve um usuario sem identidades (para nao vazar quem existe)
+    user = r.get("user", r)
+    if isinstance(user, dict) and user.get("identities") == []:
+        raise ErroConta("Esse e-mail já tem conta. Use Entrar.", "ja_existe")
+    if r.get("access_token"):          # projeto sem confirmacao de e-mail: ja entra
+        _salvar_sessao(r)
+
+
+def reenviar_codigo(email: str) -> None:
+    _req("POST", "/auth/v1/resend", {"type": "signup", "email": email.strip().lower()})
+
+
+def confirmar_codigo(email: str, codigo: str) -> dict:
+    s = _req("POST", "/auth/v1/verify", {"type": "signup", "email": email.strip().lower(), "token": so_digitos(codigo)})
+    return _salvar_sessao(s)
+
+
+def entrar(email: str, senha: str) -> dict:
+    s = _req("POST", "/auth/v1/token?grant_type=password", {"email": email.strip().lower(), "password": senha})
+    return _salvar_sessao(s)
+
+
+def pedir_recuperacao(email: str) -> None:
+    _req("POST", "/auth/v1/recover", {"email": email.strip().lower()})
+
+
+def redefinir_senha(email: str, codigo: str, nova: str) -> dict:
+    s = _req("POST", "/auth/v1/verify", {"type": "recovery", "email": email.strip().lower(), "token": so_digitos(codigo)})
+    _salvar_sessao(s)
+    _req("PUT", "/auth/v1/user", {"password": nova}, token=s["access_token"])
+    return sessao()
+
+
+def perfil() -> dict:
+    """Perfil da pessoa logada ({} se ainda nao criou)."""
+    s = sessao()
+    r = _req("GET", f"/rest/v1/perfis?select=nome,email,data_nascimento,objetivos&id=eq.{s.get('id', '')}", token=token())
+    return r[0] if isinstance(r, list) and r else {}
+
+
+def salvar_perfil(nome: str, nascimento: date, cpf: str, objetivos=None) -> None:
+    s = sessao()
+    corpo = {"id": s.get("id"), "nome": nome.strip()[:60], "email": s.get("email", ""),
+             "data_nascimento": nascimento.isoformat(), "cpf": so_digitos(cpf), "objetivos": list(objetivos or []),
+             "aceite_privacidade": datetime.now(timezone.utc).isoformat()}
+    _req("POST", "/rest/v1/perfis", corpo, token=token(), extra={"Prefer": "return=minimal"})
+
+
+def salvar_objetivos(objetivos) -> None:
+    s = sessao()
+    _req("PATCH", f"/rest/v1/perfis?id=eq.{s.get('id', '')}", {"objetivos": list(objetivos or [])},
+         token=token(), extra={"Prefer": "return=minimal"})
+
+
+# ------------------------------------------------------------------ autoteste
+def _autoteste() -> int:
+    erros = 0
+
+    def ok(cond, txt):
+        nonlocal erros
+        print(("ok   " if cond else "FALHA ") + txt)
+        erros += 0 if cond else 1
+
+    ok(cpf_valido("529.982.247-25"), "CPF valido com pontos")
+    ok(cpf_valido("52998224725"), "CPF valido sem pontos")
+    ok(not cpf_valido("529.982.247-24"), "CPF com digito errado")
+    ok(not cpf_valido("111.111.111-11"), "CPF repetido")
+    ok(not cpf_valido("123"), "CPF curto")
+    ok(email_valido("ana@exemplo.com.br"), "e-mail valido")
+    ok(not email_valido("ana@exemplo"), "e-mail sem dominio")
+    ok(data_nascimento("31/12/1990") == date(1990, 12, 31), "data valida")
+    ok(data_nascimento("31/02/1990") is None, "data impossivel")
+    ok(data_nascimento("01/01/2999") is None, "data no futuro")
+    ok(problema_senha("1234567") != "", "senha curta")
+    ok(problema_senha("12345678") == "", "senha de 8")
+    print("tudo certo" if not erros else f"{erros} falha(s)")
+    return 1 if erros else 0
+
+
+if __name__ == "__main__":
+    if "--autoteste" in sys.argv:
+        sys.exit(_autoteste())

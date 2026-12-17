@@ -6431,6 +6431,14 @@ def iniciar(funcao_jarvis) -> None:
     ilha = Ilha(ponte)
     ilha.show()
     _ILHA[0] = ilha
+
+    def _avisar_aberta():   # a tela de boas-vindas so fecha quando ve este arquivo (nao deixa a pessoa perdida)
+        try:
+            with open(os.path.join(PASTA, ".ilha_aberta"), "w", encoding="utf-8") as f:
+                f.write(str(time.time()))
+        except OSError:
+            pass
+    QTimer.singleShot(400, _avisar_aberta)
     try:     # rede neural de presenca (humor + aprendizado); Ajustes: "presenca": false desliga
         import jarvis_presenca
         ilha.presenca = jarvis_presenca.iniciar(_config())

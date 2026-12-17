@@ -1,5 +1,6 @@
 # dados pessoais e segredos: nunca vao para o GitHub
 jarvis_config.json
+jarvis_conta.json
 jarvis_log.txt
 jarvis_chat.json
 jarvis_xp.json
@@ -11,3 +12,6 @@ modelos/
 __pycache__/
 *.pyc
 *.parte
+.ilha_aberta
+instalador/uv.exe
+instalador/saida/

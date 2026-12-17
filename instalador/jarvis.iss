@@ -1,4 +1,4 @@
-﻿; Instalador do Jarvis (Inno Setup 6). Gerado no GitHub Actions: .github/workflows/instalador.yml
+; Instalador do Jarvis (Inno Setup 6). Gerado no GitHub Actions: .github/workflows/instalador.yml
 ; Instala so para o usuario (sem administrador) em %LOCALAPPDATA%\Programs\Jarvis.
 ; Python, bibliotecas e cache ficam dentro dessa pasta; desinstalar remove tudo.
 
@@ -48,6 +48,10 @@ Source: "..\requirements.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\jarvis_config.exemplo.json"; DestDir: "{app}"; Flags: ignoreversion
+#ifdef ConfigTeste
+; build de teste (antes de publicar): nao baixa o codigo da main por cima do que esta sendo testado
+Source: "{#ConfigTeste}"; DestDir: "{app}"; DestName: "jarvis_config.json"; Flags: onlyifdoesntexist
+#endif
 Source: "instalar_dependencias.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "fechar_jarvis.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "uv.exe"; DestDir: "{app}"; Flags: ignoreversion

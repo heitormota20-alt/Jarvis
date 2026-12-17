@@ -1,8 +1,9 @@
 """Tela de primeira configuracao do Jarvis (roda uma vez por computador).
 
-Pergunta: seu nome, a voz (online ou offline), o cerebro (local ou nuvem) e, se quiser, a pasta do Obsidian.
-Grava tudo em jarvis_config.json (chave setup_ok = true ao concluir). Tudo pode ser mudado depois em Ajustes.
-Nao ha conta nem servidor: os dados ficam so neste computador.
+Comeca pela conta (obrigatoria): cadastro com nome, e-mail, nascimento, CPF, senha e aceite de privacidade,
+codigo por e-mail, login e "Esqueci a senha" (Supabase, ver jarvis_conta.py). Depois pergunta a rotina,
+a voz (online ou offline), o cerebro (local ou nuvem) e, se quiser, a pasta do Obsidian.
+Grava as escolhas em jarvis_config.json (chave setup_ok = true ao concluir). Tudo pode ser mudado depois em Ajustes.
 """
 from __future__ import annotations
 
@@ -90,6 +91,23 @@ def abrir_jarvis() -> None:
         pass
 
 
+ARQ_ILHA_ABERTA = os.path.join(PASTA, ".ilha_aberta")    # a ilha grava este arquivo quando aparece na tela
+JA_ABRIU = [False]
+
+
+def ilha_ja_aberta() -> bool:
+    """Ja tem um Jarvis rodando? (a ilha segura a porta 47831 enquanto esta aberta)"""
+    import socket
+    sk = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sk.bind(("127.0.0.1", 47831))
+        return False
+    except OSError:
+        return True
+    finally:
+        sk.close()
+
+
 def precisa() -> bool:
     """True quando este computador ainda nao passou pela primeira configuracao."""
     return not _ler().get("setup_ok") or "--setup" in sys.argv
@@ -149,6 +167,8 @@ def executar() -> bool:
 
     sys.path.insert(0, PASTA)
     import jarvis_conexoes
+    import jarvis_conta
+    from jarvis_conta import ErroConta
 
     from PySide6.QtCore import QEventLoop, QObject, QPointF, QRectF, Qt, QTimer, Signal
     from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPainterPath, QPen
@@ -170,6 +190,27 @@ def executar() -> bool:
 
     class Sinais(QObject):
         prog = Signal(float, str)
+        rede = Signal(object)          # (botao, texto_antigo, depois, resultado) de uma chamada a conta
+
+    AVISO_PRIVACIDADE = (
+        "Para criar sua conta, o Jarvis guarda nome, e-mail, data de nascimento, CPF e os objetivos que você "
+        "escolher. Eles ficam num banco protegido (Supabase), onde só você vê e muda os seus dados.\n\n"
+        "Para que servem: identificar sua conta, recuperar o acesso e evitar contas repetidas (o CPF).\n\n"
+        "O resto (conversas, notas, tarefas, configurações) continua só neste computador. "
+        "Não vendemos nem compartilhamos seus dados.\n\n"
+        "Pela LGPD, você pode pedir para ver, corrigir ou apagar seus dados a qualquer momento.")
+
+    def _formatar(txt, mascara):
+        """Encaixa os digitos digitados na mascara ('##/##/####', '###.###.###-##')."""
+        dig, out = jarvis_conta.so_digitos(txt), ""
+        for ch in mascara:
+            if not dig:
+                break
+            if ch == "#":
+                out, dig = out + dig[0], dig[1:]
+            else:
+                out += ch
+        return out
 
     # ------------------------------------------------------------------ pecas
     class Botao(QPushButton):
@@ -292,6 +333,9 @@ def executar() -> bool:
             self.concluido = False
             self.sinais = Sinais()
             self.sinais.prog.connect(self._prog)
+            self.sinais.rede.connect(self._rede_fim)
+            self.pendente = None          # dados do perfil esperando o codigo do e-mail
+            self.completar = False        # logado, mas o perfil ainda nao existe
             self.baixando, self.voz_ok = False, False
             self.arrasto = None
             self.olhos = "onda"
@@ -305,7 +349,9 @@ def executar() -> bool:
                 self.nome.setText(str(_ler().get("usuario_nome", ""))[:30])
                 self._ir(self.PREP)
             else:
-                self._ir(0)
+                self._ir(self.CADASTRO)
+                if jarvis_conta.logado():
+                    self._pos_login(self.b1)
 
         # --- montagem
         def _montar(self):
@@ -336,7 +382,7 @@ def executar() -> bool:
             self.pilha.setStyleSheet("QStackedWidget{background:transparent;}")
             v.addWidget(self.pilha)
             self.b_voltar = Link("←  Voltar")
-            self.b_voltar.clicked.connect(lambda: self._ir(self.pilha.currentIndex() - 1))
+            self.b_voltar.clicked.connect(self._voltar)
             v.addStretch(1)
             linha = QWidget()
             linha.setFixedHeight(1)
@@ -355,7 +401,10 @@ def executar() -> bool:
             marca.setStyleSheet("color:#4A5046;")
             rod.addWidget(marca)
             v.addLayout(rod)
-            self._pag_nome()
+            self._pag_cadastro()
+            self._pag_codigo()
+            self._pag_entrar()
+            self._pag_recuperar()
             self._pag_rotina()
             self._pag_ferramentas()
             self._pag_voz()
@@ -392,26 +441,121 @@ def executar() -> bool:
             v.addWidget(r)
             v.addSpacing(6)
 
-        def _pag_nome(self):
-            v = self._pagina("Olá, como eu posso\nte chamar?", "Vou usar esse nome para conversar com você.")
-            self._rotulo(v, "Seu nome *")
-            self.nome = QLineEdit()
-            self.nome.setPlaceholderText("Digite seu nome")
-            self.nome.setMaxLength(30)
+        # --- conta
+        def _campo(self, v, dica, senha=False, maximo=80):
+            c = QLineEdit()
+            c.setPlaceholderText(dica)
+            c.setMaxLength(maximo)
+            if senha:
+                c.setEchoMode(QLineEdit.Password)
+            if v is not None:
+                v.addWidget(c)
+                v.addSpacing(8)
+            return c
+
+        def _erro_lbl(self, v):
+            e = QLabel("")
+            e.setFont(fonte(8.8))
+            e.setStyleSheet("color:#B42318;")
+            e.setWordWrap(True)
+            v.addWidget(e)
+            return e
+
+        def _pag_cadastro(self):
+            v = self._pagina("Crie sua conta", "Todos os campos são obrigatórios.")
+            self.pag_cad = self.pilha.widget(self.pilha.count() - 1)
+            self.nome = self._campo(v, "Como eu posso te chamar? (seu nome)", maximo=30)
             self.nome.setText(_ler().get("usuario_nome", ""))
-            self.nome.textChanged.connect(self._validar)
-            self.nome.returnPressed.connect(lambda: self.b1.isEnabled() and self._avancar())
-            v.addWidget(self.nome)
-            pv = QLabel("Fica só neste computador. O Jarvis não tem conta nem servidor.")
-            pv.setFont(fonte(8.6))
-            pv.setStyleSheet("color:#7A7F75;")
+            self.cad_email = self._campo(v, "Seu e-mail")
+            h = QHBoxLayout()
+            h.setSpacing(8)
+            self.cad_nasc = self._campo(None, "Nascimento (dd/mm/aaaa)", maximo=10)
+            self.cad_nasc.textEdited.connect(lambda t: self.cad_nasc.setText(_formatar(t, "##/##/####")))
+            self.cad_cpf = self._campo(None, "CPF", maximo=14)
+            self.cad_cpf.textEdited.connect(lambda t: self.cad_cpf.setText(_formatar(t, "###.###.###-##")))
+            h.addWidget(self.cad_nasc)
+            h.addWidget(self.cad_cpf)
+            v.addLayout(h)
             v.addSpacing(8)
-            v.addWidget(pv)
-            v.addSpacing(18)
-            self.b1 = Botao("Continuar")
-            self.b1.clicked.connect(self._avancar)
+            self.cad_senha = self._campo(v, "Crie uma senha (mínimo 8 caracteres)", senha=True)
+            self.cad_aceite = Opcao("Li e aceito o aviso de privacidade (LGPD)")
+            v.addWidget(self.cad_aceite)
+            ler = Link("Ler o aviso de privacidade")
+            ler.clicked.connect(self._mostrar_aviso)
+            v.addWidget(ler)
+            self.cad_erro = self._erro_lbl(v)
+            v.addSpacing(6)
+            self.b1 = Botao("Criar conta")
+            self.b1.clicked.connect(self._criar_conta)
             v.addWidget(self.b1)
+            v.addSpacing(6)
+            self.cad_entrar = Link("Já tenho conta  ·  Entrar")
+            self.cad_entrar.clicked.connect(lambda: self._ir(self.ENTRAR))
+            v.addWidget(self.cad_entrar)
+            for c in (self.nome, self.cad_email, self.cad_nasc, self.cad_cpf, self.cad_senha):
+                c.textChanged.connect(self._validar)
+                c.returnPressed.connect(lambda: self.b1.isEnabled() and self._criar_conta())
+            self.cad_aceite.toggled.connect(self._validar)
             v.addStretch(1)
+
+        def _pag_codigo(self):
+            v = self._pagina("Confirme seu e-mail", "")
+            self.pag_cod = self.pilha.widget(self.pilha.count() - 1)
+            self.cod = self._campo(v, "Código de 6 dígitos", maximo=6)
+            self.cod.returnPressed.connect(self._confirmar_codigo)
+            self.cod_erro = self._erro_lbl(v)
+            v.addSpacing(6)
+            self.b_cod = Botao("Confirmar")
+            self.b_cod.clicked.connect(self._confirmar_codigo)
+            v.addWidget(self.b_cod)
+            v.addSpacing(6)
+            self.cod_reenviar = Link("Não chegou? Reenviar código")
+            self.cod_reenviar.clicked.connect(self._reenviar)
+            v.addWidget(self.cod_reenviar)
+            v.addStretch(1)
+
+        def _pag_entrar(self):
+            v = self._pagina("Entrar na sua conta", "Use o e-mail e a senha do seu cadastro.")
+            self.ent_email = self._campo(v, "Seu e-mail")
+            self.ent_senha = self._campo(v, "Sua senha", senha=True)
+            for c in (self.ent_email, self.ent_senha):
+                c.returnPressed.connect(self._entrar)
+            self.ent_erro = self._erro_lbl(v)
+            v.addSpacing(6)
+            self.b_ent = Botao("Entrar")
+            self.b_ent.clicked.connect(self._entrar)
+            v.addWidget(self.b_ent)
+            v.addSpacing(6)
+            h = QHBoxLayout()
+            esq = Link("Esqueci a senha")
+            esq.clicked.connect(self._abrir_recuperar)
+            criar = Link("Criar conta")
+            criar.clicked.connect(lambda: self._ir(self.CADASTRO))
+            h.addWidget(esq)
+            h.addStretch(1)
+            h.addWidget(criar)
+            v.addLayout(h)
+            v.addStretch(1)
+
+        def _pag_recuperar(self):
+            v = self._pagina("Esqueci a senha", "Digite seu e-mail. Vou mandar um código para você criar uma senha nova.")
+            self.pag_rec = self.pilha.widget(self.pilha.count() - 1)
+            self.rec_email = self._campo(v, "Seu e-mail")
+            self.rec_cod = self._campo(v, "Código de 6 dígitos", maximo=6)
+            self.rec_senha = self._campo(v, "Senha nova (mínimo 8 caracteres)", senha=True)
+            for c in (self.rec_email, self.rec_cod, self.rec_senha):
+                c.returnPressed.connect(self._recuperar)
+            self.rec_erro = self._erro_lbl(v)
+            v.addSpacing(6)
+            self.b_rec = Botao("Enviar código")
+            self.b_rec.clicked.connect(self._recuperar)
+            v.addWidget(self.b_rec)
+            v.addStretch(1)
+
+        def _mostrar_aviso(self):
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.information(self, "Aviso de privacidade", AVISO_PRIVACIDADE)
+            self.cad_aceite.setFocus()
 
         def _pag_rotina(self):
             v = self._pagina("Como eu posso te auxiliar\nna sua rotina?", "Escolha quantas opções fizerem sentido para você.")
@@ -669,6 +813,10 @@ def executar() -> bool:
                 self.prep_passo.setText("Tudo pronto!")
                 self.prep_det.setText("")
                 QTimer.singleShot(700, lambda: self._ir(self.pilha.count() - 1))
+                if self.isMinimized():        # minimizaram durante o download: volta para a frente no "Tudo pronto"
+                    self.showNormal()
+                    self.raise_()
+                    self.activateWindow()
             elif fim:
                 self.prep_timer.stop()
                 self._prep_erro(str(d.get("erro") or "A preparação parou.") + " Confira a internet e clique em Tentar de novo.")
@@ -689,26 +837,104 @@ def executar() -> bool:
             self.txt_fim.setWordWrap(True)
             v.addWidget(self.txt_fim)
             v.addSpacing(18)
-            b = Botao("Começar a usar")
-            b.clicked.connect(self._avancar)
-            v.addWidget(b)
+            self.b_fim = Botao("Começar a usar")
+            self.b_fim.clicked.connect(self._avancar)
+            v.addWidget(self.b_fim)
+            v.addSpacing(8)
+            self.fim_erro = QLabel("")
+            self.fim_erro.setFont(fonte(8.8))
+            self.fim_erro.setStyleSheet("color:#B42318;")
+            self.fim_erro.setWordWrap(True)
+            v.addWidget(self.fim_erro)
+            self.fim_log = Link("Ver detalhes")
+            self.fim_log.clicked.connect(lambda: os.startfile(os.path.join(PASTA, "jarvis_log.txt")) if hasattr(os, "startfile") else None)
+            self.fim_log.hide()
+            v.addWidget(self.fim_log)
             v.addStretch(1)
+            self.esperando_ilha = False
+            self.t_espera = 0.0
+            self.espera_timer = QTimer(self)
+            self.espera_timer.timeout.connect(self._conferir_ilha)
+
+        ESPERA_ILHA_S = 120      # primeira abertura carrega o reconhecimento de voz: pode demorar
+
+        def _abrir_e_esperar(self):
+            """Abre o Jarvis e so fecha esta janela quando a ilha aparecer no topo da tela."""
+            if self.esperando_ilha:
+                return
+            self.fim_erro.setText("")
+            self.fim_log.hide()
+            self.b_fim.setEnabled(False)
+            self.b_fim.setText("Abrindo o Jarvis…")
+            self.olhos, self.ilha_txt = "onda", ("Abrindo a ilha…", "Ela aparece no topo da tela")
+            self.update()
+            if ilha_ja_aberta():
+                self._ilha_apareceu()
+                return
+            try:
+                os.remove(ARQ_ILHA_ABERTA)
+            except OSError:
+                pass
+            self.esperando_ilha, self.t_espera = True, time.time()
+            abrir_jarvis()
+            JA_ABRIU[0] = True
+            self.espera_timer.start(500)
+
+        def _conferir_ilha(self):
+            if os.path.exists(ARQ_ILHA_ABERTA):
+                self._ilha_apareceu()
+            elif time.time() - self.t_espera > self.ESPERA_ILHA_S:
+                self.espera_timer.stop()
+                self.esperando_ilha = False
+                self.b_fim.setEnabled(True)
+                self.b_fim.setText("Tentar de novo")
+                self.fim_erro.setText("A ilha não apareceu. Confira o ícone do Jarvis perto do relógio; "
+                                      "se não estiver lá, clique em Tentar de novo ou veja os detalhes.")
+                self.fim_log.show()
+                JA_ABRIU[0] = False
+
+        def _ilha_apareceu(self):
+            self.espera_timer.stop()
+            self.esperando_ilha = False
+            self.concluido = True
+            self.b_fim.setText("Pronto!")
+            QTimer.singleShot(600, self.close)
 
         # --- logica
-        _ROTULOS = ["01 / SEU NOME", "02 / SUA ROTINA", "03 / FERRAMENTAS", "04 / VOZ", "05 / CÉREBRO", "06 / NOTAS",
-                    "PREPARANDO", "PRONTO"]
-        NOME, ROTINA, FERR, VOZ, CEREBRO, NOTAS, PREP = range(7)
+        _ROTULOS = ["01 / SUA CONTA", "01 / SEU E-MAIL", "01 / ENTRAR", "01 / NOVA SENHA", "02 / SUA ROTINA",
+                    "03 / FERRAMENTAS", "04 / VOZ", "05 / CÉREBRO", "06 / NOTAS", "PREPARANDO", "PRONTO"]
+        CADASTRO, CODIGO, ENTRAR, RECUPERAR, ROTINA, FERR, VOZ, CEREBRO, NOTAS, PREP = range(10)
+
+        def _voltar(self):
+            i = self.pilha.currentIndex()
+            if i == self.RECUPERAR:
+                self._ir(self.ENTRAR)
+            elif i in (self.CODIGO, self.ENTRAR):
+                self._ir(self.CADASTRO)
+            else:
+                self._ir(i - 1)
 
         def _ir(self, i):
             i = max(0, min(self.pilha.count() - 1, i))
             self.pilha.setCurrentIndex(i)
-            self.cab.rotulo, self.cab.passo = self._ROTULOS[i], min(i, 5)
+            self.cab.rotulo, self.cab.passo = self._ROTULOS[i], 0 if i < self.ROTINA else min(i - 3, 5)
             self.cab.update()
-            self.b_voltar.setVisible(0 < i < self.pilha.count() - 1 and not self.baixando)
+            fim = self.pilha.count() - 1
+            self.b_voltar.setVisible(i in (self.CODIGO, self.ENTRAR, self.RECUPERAR)
+                                     or (self.ROTINA < i < fim and not self.baixando))
             nome = self.nome.text().strip() or "você"
-            if i == 0:
+            if i == self.CADASTRO:
                 self._validar()
-            elif i == 1:
+            elif i == self.CODIGO:
+                self.olhos, self.ilha_txt = "linhas", ("Confira seu e-mail", "O código chega em instantes")
+                self.cod.setFocus()
+            elif i == self.ENTRAR:
+                self.olhos, self.ilha_txt = "olhos", ("Que bom te ver!", "Entre na sua conta")
+                if not self.ent_email.text():
+                    self.ent_email.setText(self.cad_email.text())
+            elif i == self.RECUPERAR:
+                self.olhos, self.ilha_txt = "linhas", ("Nova senha", "Eu te ajudo a voltar")
+            elif i == self.ROTINA:
                 self.pag_rotina.titulo.setText(f"Olá, {nome}, como eu posso\nte auxiliar na sua rotina?")
                 marcados = [o.chave for o in self.ops_rotina if o.isChecked()]
                 self._rotina_mudou(marcados[-1] if marcados else "", bool(marcados))
@@ -730,14 +956,209 @@ def executar() -> bool:
                         self._preparar()
             else:
                 self.olhos, self.ilha_txt = "feliz", (f"Prazer, {nome}!", "Me chame de “Jarvis”")
-            if i == 0:
-                self.ilha_txt = ("Boas-vindas ao Jarvis!", "Como eu posso te chamar?")
+            if i == self.CADASTRO:
+                self.ilha_txt = ("Boas-vindas ao Jarvis!", "Vamos criar sua conta")
             self.update()
 
         def _validar(self):
-            ok = bool(self.nome.text().strip())
+            ok = bool(self.nome.text().strip()) and self.cad_aceite.isChecked() and bool(self.cad_nasc.text()) \
+                and bool(self.cad_cpf.text()) and (self.completar or (bool(self.cad_email.text()) and bool(self.cad_senha.text())))
             self.b1.setEnabled(ok)
             self.olhos = "olhos" if ok else "onda"
+
+        # --- conta: chamadas em segundo plano (a janela nao trava)
+        def _rede(self, botao, fn, depois):
+            antigo = botao.text()
+            botao.setEnabled(False)
+            botao.setText("Aguarde…")
+
+            def run():
+                try:
+                    res = fn()
+                except ErroConta as e:
+                    res = e
+                except Exception as e:  # noqa: BLE001
+                    res = ErroConta(f"Algo deu errado: {e}")
+                self.sinais.rede.emit((botao, antigo, depois, res))
+            threading.Thread(target=run, daemon=True).start()
+
+        def _rede_fim(self, pacote):
+            botao, antigo, depois, res = pacote
+            botao.setText(antigo)
+            botao.setEnabled(True)
+            depois(res)
+
+        def _dados_cadastro(self):
+            """Confere os campos. Devolve (nome, nascimento, cpf) ou None, mostrando o erro."""
+            nome = self.nome.text().strip()
+            nasc = jarvis_conta.data_nascimento(self.cad_nasc.text())
+            cpf = self.cad_cpf.text()
+            erro = ("Digite seu nome." if not nome else
+                    "" if self.completar or jarvis_conta.email_valido(self.cad_email.text()) else "Esse e-mail não parece certo.")
+            erro = erro or ("Data de nascimento inválida (use dd/mm/aaaa)." if nasc is None else
+                            "Esse CPF não é válido. Confira os números." if not jarvis_conta.cpf_valido(cpf) else
+                            "" if self.completar else jarvis_conta.problema_senha(self.cad_senha.text()))
+            erro = erro or ("" if self.cad_aceite.isChecked() else "Para continuar, aceite o aviso de privacidade.")
+            self.cad_erro.setText(erro)
+            return None if erro else (nome, nasc, cpf)
+
+        def _criar_conta(self):
+            dados = self._dados_cadastro()
+            if not dados:
+                return
+            self.pendente = dados
+            if self.completar:
+                self._pos_login(self.b1)
+                return
+            email, senha = self.cad_email.text().strip(), self.cad_senha.text()
+
+            def depois(r):
+                if isinstance(r, ErroConta):
+                    if r.codigo == "ja_existe":
+                        self.ent_email.setText(email)
+                    self.cad_erro.setText(str(r))
+                    return
+                if jarvis_conta.logado():          # projeto sem confirmacao por e-mail
+                    self._pos_login(self.b1)
+                else:
+                    self._abrir_codigo(email)
+            self._rede(self.b1, lambda: jarvis_conta.cadastrar(email, senha, dados[0]), depois)
+
+        def _abrir_codigo(self, email):
+            self.cod_email = email
+            self.cod.clear()
+            self.cod_erro.setText("")
+            self.pag_cod.sub.setText(f"Enviei um código de 6 dígitos para {email}. Ele vale por 1 hora. "
+                                     "Olhe também a caixa de spam.")
+            self._ir(self.CODIGO)
+
+        def _confirmar_codigo(self):
+            cod = jarvis_conta.so_digitos(self.cod.text())
+            if len(cod) != 6:
+                self.cod_erro.setText("O código tem 6 dígitos.")
+                return
+
+            def depois(r):
+                if isinstance(r, ErroConta):
+                    self.cod_erro.setText(str(r))
+                else:
+                    self._pos_login(self.b_cod)
+            self._rede(self.b_cod, lambda: jarvis_conta.confirmar_codigo(self.cod_email, cod), depois)
+
+        def _reenviar(self):
+            def depois(r):
+                self.cod_erro.setStyleSheet("color:#B42318;" if isinstance(r, ErroConta) else "color:#4E7A12;")
+                self.cod_erro.setText(str(r) if isinstance(r, ErroConta) else "Pronto, mandei um código novo.")
+            self._rede(self.cod_reenviar, lambda: jarvis_conta.reenviar_codigo(self.cod_email), depois)
+
+        def _entrar(self):
+            email, senha = self.ent_email.text().strip(), self.ent_senha.text()
+            if not jarvis_conta.email_valido(email) or not senha:
+                self.ent_erro.setText("Digite seu e-mail e sua senha.")
+                return
+            self.ent_erro.setText("")
+
+            def depois(r):
+                if isinstance(r, ErroConta):
+                    if r.codigo == "nao_confirmado":
+                        self._rede(self.b_ent, lambda: jarvis_conta.reenviar_codigo(email), lambda _r: self._abrir_codigo(email))
+                    else:
+                        self.ent_erro.setText(str(r))
+                    return
+                self.pendente = None
+                self._pos_login(self.b_ent)
+            self._rede(self.b_ent, lambda: jarvis_conta.entrar(email, senha), depois)
+
+        def _abrir_recuperar(self):
+            self.rec_email.setText(self.ent_email.text())
+            self.rec_cod.hide()
+            self.rec_senha.hide()
+            self.rec_erro.setText("")
+            self.b_rec.setText("Enviar código")
+            self._ir(self.RECUPERAR)
+
+        def _recuperar(self):
+            email = self.rec_email.text().strip()
+            if not jarvis_conta.email_valido(email):
+                self.rec_erro.setText("Esse e-mail não parece certo.")
+                return
+            if self.rec_cod.isHidden():
+                def depois(r):
+                    if isinstance(r, ErroConta):
+                        self.rec_erro.setText(str(r))
+                        return
+                    self.pag_rec.sub.setText(f"Se {email} tiver conta, o código chega em instantes. "
+                                             "Digite o código e a senha nova.")
+                    self.rec_cod.show()
+                    self.rec_senha.show()
+                    self.rec_cod.setFocus()
+                    self.b_rec.setText("Salvar senha nova")
+                self._rede(self.b_rec, lambda: jarvis_conta.pedir_recuperacao(email), depois)
+                return
+            cod, nova = jarvis_conta.so_digitos(self.rec_cod.text()), self.rec_senha.text()
+            erro = "O código tem 6 dígitos." if len(cod) != 6 else jarvis_conta.problema_senha(nova)
+            self.rec_erro.setText(erro)
+            if erro:
+                return
+
+            def depois2(r):
+                if isinstance(r, ErroConta):
+                    self.rec_erro.setText(str(r))
+                else:
+                    self.pendente = None
+                    self._pos_login(self.b_rec)
+            self._rede(self.b_rec, lambda: jarvis_conta.redefinir_senha(email, cod, nova), depois2)
+
+        def _pos_login(self, botao):
+            """Ja tem sessao: grava o perfil pendente ou busca o existente, e segue para a rotina."""
+            pend = self.pendente
+
+            def fn():
+                if pend:
+                    jarvis_conta.salvar_perfil(*pend)
+                    return {"nome": pend[0]}
+                return jarvis_conta.perfil()
+
+            def depois(r):
+                erro_lbl = self.cad_erro if self.pilha.currentIndex() == self.CADASTRO else (
+                    self.cod_erro if self.pilha.currentIndex() == self.CODIGO else
+                    self.rec_erro if self.pilha.currentIndex() == self.RECUPERAR else self.ent_erro)
+                if isinstance(r, ErroConta):
+                    if r.codigo == "rede" and _ler().get("usuario_nome") and not pend:
+                        self._ir(self.ROTINA)      # sem internet, mas ja tinha conta neste PC: deixa seguir
+                        return
+                    if pend:                        # ex.: CPF repetido; volta ao cadastro para corrigir
+                        self._modo_completar()
+                        self.cad_erro.setText(str(r))
+                    else:
+                        erro_lbl.setText(str(r))
+                    return
+                if not r:                            # logou, mas o perfil ainda nao existe
+                    self._modo_completar()
+                    self.cad_erro.setText("Falta completar seu cadastro.")
+                    return
+                self.pendente, self.completar = None, False
+                self.nome.setText(str(r.get("nome", ""))[:30])
+                cfg = _ler()
+                cfg["usuario_nome"] = self.nome.text().strip()
+                cfg["conta_email"] = jarvis_conta.sessao().get("email", "")
+                _gravar(cfg)
+                if r.get("objetivos"):
+                    for o in self.ops_rotina:
+                        o.setChecked(o.chave in r["objetivos"])
+                self._ir(self.ROTINA)
+            self._rede(botao, fn, depois)
+
+        def _modo_completar(self):
+            """Logado sem perfil: o cadastro pede so nome, nascimento, CPF e o aceite."""
+            self.completar = True
+            self.cad_email.hide()
+            self.cad_senha.hide()
+            self.cad_entrar.hide()
+            self.pag_cad.titulo.setText("Complete seu cadastro")
+            self.pag_cad.sub.setText(f"Conta: {jarvis_conta.sessao().get('email', '')}. Todos os campos são obrigatórios.")
+            self.b1.setText("Salvar e continuar")
+            self._ir(self.CADASTRO)
 
         def _rotina_mudou(self, chave, marcado):
             self.olhos = "linhas"
@@ -768,7 +1189,7 @@ def executar() -> bool:
 
         def _avancar(self):
             i = self.pilha.currentIndex()
-            if i == 0 and not self.nome.text().strip():
+            if i < self.ROTINA:
                 return
             if i == self.VOZ and self._escolha(self.g_voz) == "kokoro" and not self.voz_ok:
                 self._baixar_voz()
@@ -777,10 +1198,20 @@ def executar() -> bool:
                 self._concluir()
                 return
             if i == self.pilha.count() - 1:
-                self.concluido = True
-                self.close()
+                if INSTALANDO:
+                    self._abrir_e_esperar()
+                else:              # aberto pelo proprio Jarvis: a ilha sobe logo em seguida, neste mesmo programa
+                    self.concluido = True
+                    self.close()
                 return
             self._ir(i + 1)
+
+        @staticmethod
+        def _objetivos_na_conta(objetivos):
+            try:
+                jarvis_conta.salvar_objetivos(objetivos)
+            except Exception as e:  # noqa: BLE001  (sem internet: fica so no PC, tudo bem)
+                print("objetivos na conta:", e)
 
         def _baixar_voz(self):
             self.baixando = True
@@ -863,6 +1294,7 @@ def executar() -> bool:
                            + ("Até lá, o cérebro local responde." if cfg.get("cerebro_reserva_local") else "Até lá, faço só os comandos diretos."))
             cfg["setup_ok"] = True
             _gravar(cfg)
+            threading.Thread(target=lambda: self._objetivos_na_conta(objetivos), daemon=True).start()
             self.pag_fim.titulo.setText(f"Tudo pronto, {nome}!")
             self.pag_fim.sub.setText("Me chame de “Jarvis” e fale o que precisa.")
             dicas = [d for c, _t, _i, d in OBJETIVOS if c in objetivos] or [OBJETIVOS[3][3]]
@@ -1013,6 +1445,16 @@ def executar() -> bool:
             p.restore()
 
         def closeEvent(self, e):
+            i = self.pilha.currentIndex()
+            if INSTALANDO and not self.concluido and _ler().get("setup_ok") and i >= self.PREP:
+                # depois das escolhas, o X nao some com a tela: na preparacao so minimiza (o download continua);
+                # em "Tudo pronto" vale como "Comecar a usar" e a janela espera a ilha aparecer
+                e.ignore()
+                if i == self.PREP:
+                    self.showMinimized()
+                else:
+                    self._abrir_e_esperar()
+                return
             self.anim.stop()
             e.accept()
 
@@ -1033,6 +1475,13 @@ def executar() -> bool:
     janela.closeEvent = fechar
     el.exec()
     app.processEvents()
+    if INSTALANDO and _ler().get("setup_ok") and not janela.concluido:
+        # fechou no X em "Preparando seu espaco" ou em "Tudo pronto": as escolhas ja foram feitas,
+        # entao espera o download terminar (escondido) e conta como concluido para a ilha abrir
+        p = janela.prep_proc
+        if p is not None and p.poll() is None:
+            p.wait()
+        janela.concluido = deps_ok()
     return bool(janela.concluido and _ler().get("setup_ok"))
 
 
@@ -1042,5 +1491,5 @@ if __name__ == "__main__":
         sys.exit(0)
     ok = executar()
     print("concluido" if ok else "cancelado")
-    if INSTALANDO and ok and deps_ok():
-        abrir_jarvis()
+    if INSTALANDO and ok and not JA_ABRIU[0]:
+        abrir_jarvis()          # se ainda faltar biblioteca, o jarvis_silencioso.cmd volta para a preparacao
