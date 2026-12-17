@@ -3046,7 +3046,7 @@ def _td_lemb_pendentes(todas: bool = False) -> list:
             continue
         nome = str(t.get("content", "")).strip()
         out.append({"id": t.get("id"), "nome": nome, "quando": q.isoformat(), "hora": q.strftime("%H:%M"),
-                    "recorrente": bool(due.get("is_recurring")),
+                    "recorrente": bool(due.get("is_recurring")), "priority": t.get("priority"),
                     "remedio": ("remedio" in [str(x).lower() for x in (t.get("labels") or [])])
                                or bool(re.search(r"(?i)\b(rem[eé]dio|comprimido|vitamina|medicamento|p[ií]lula|insulina|suplemento|antibi[oó]tico)\b", nome))})
     return out
@@ -3839,6 +3839,12 @@ def atalho_direto(fala: str):
 
     # habitos: agua, foco, lembretes de horario (remedios etc.)
     if HAB is not None:
+        if getattr(HAB, "_TOCANDO", None):          # alarme apitando agora: "ok", "para", "adia 5 minutos"
+            m = re.search(r"\b(adia|adiar|soneca|mais|daqui a)\b\D*(\d{1,2})?\s*(min|minuto)", t)
+            if m:
+                return f"{ok}", {"tipo": "habito", "op": "alarme_adiar", "min": int(m.group(2) or 5)}
+            if re.search(r"^(ok|okay|beleza|ta bom|tomei|ja tomei|feito|pronto|para|pare|chega|desliga|cala a boca)\b|\b(para|desliga|desligar|parar)\s+(o\s+)?(alarme|apito|barulho)\b", t):
+                return f"{ok}", {"tipo": "habito", "op": "alarme_ok"}
         if re.search(r"\b(tomei|ja tomei|acabei de tomar)\b.*\b(remedio|remedios|comprimido|medicacao|vitamina|pilula|insulina|antibiotico)\b", t):
             return f"{ok}", {"tipo": "habito", "op": "tomei"}
         if re.search(r"\b(agua|copo|copos|garrafa|litro|litros|ml|mililitros)\b", t) or re.search(r"\b(bebi|tomei)\b", t):
@@ -4266,6 +4272,15 @@ def executar_acao(acao):
                 return HAB.lembrete_apagar(str(acao.get("texto", "")))
             if op == "tomei":
                 return HAB.remedio_tomei()
+            if op == "alarme_ok":
+                ks = list(HAB._TOCANDO)
+                r = HAB.alarme_ok(ks[-1]) if ks else (True, "Ok.")
+                _ui("alarme_fechar", "")
+                return r
+            if op == "alarme_adiar":
+                ks = list(HAB._TOCANDO)
+                _ui("alarme_fechar", "")
+                return HAB.alarme_adiar(ks[-1], int(acao.get("min", 5))) if ks else (False, "Nenhum alarme tocando.")
             return False, "Nao entendi o que fazer com os habitos."
         if tipo == "chat":
             if ABRIR_CHAT[0]:

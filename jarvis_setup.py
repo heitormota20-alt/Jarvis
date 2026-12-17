@@ -37,6 +37,59 @@ def _gravar(cfg: dict) -> None:
         json.dump(cfg, f, indent=2, ensure_ascii=False)
 
 
+INSTALANDO = "--instalacao" in sys.argv     # aberto pelo instalador: escolhas ANTES do download grande
+
+
+def _ram_gb() -> float:
+    """Memoria total do PC em GB (0 se nao der para saber)."""
+    try:
+        import ctypes
+
+        class MS(ctypes.Structure):
+            _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong), ("ullTotalPhys", ctypes.c_ulonglong),
+                        ("ullAvailPhys", ctypes.c_ulonglong), ("ullTotalPageFile", ctypes.c_ulonglong),
+                        ("ullAvailPageFile", ctypes.c_ulonglong), ("ullTotalVirtual", ctypes.c_ulonglong),
+                        ("ullAvailVirtual", ctypes.c_ulonglong), ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+        m = MS()
+        m.dwLength = ctypes.sizeof(MS)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+        return round(m.ullTotalPhys / 1024 ** 3, 1)
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+RAM_MINIMA_LOCAL = 12.0
+
+
+def deps_ok() -> bool:
+    """O download grande (voz, reconhecimento de fala...) ja terminou para este requirements.txt?"""
+    try:
+        import hashlib
+        with open(os.path.join(PASTA, "requirements.txt"), "rb") as f:
+            h = hashlib.sha256(f.read()).hexdigest().upper()
+        with open(os.path.join(PASTA, ".deps_ok"), encoding="utf-8-sig") as f:
+            return f.read().strip().upper() == h
+    except OSError:
+        return False
+
+
+def ollama_exe() -> str:
+    c = shutil.which("ollama")
+    if c:
+        return c
+    cand = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Ollama", "ollama.exe")
+    return cand if os.path.exists(cand) else ""
+
+
+def abrir_jarvis() -> None:
+    vbs = os.path.join(PASTA, "Jarvis.vbs")
+    try:
+        subprocess.Popen([os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "wscript.exe"), vbs],
+                         cwd=PASTA, creationflags=0x08000000)
+    except OSError:
+        pass
+
+
 def precisa() -> bool:
     """True quando este computador ainda nao passou pela primeira configuracao."""
     return not _ler().get("setup_ok") or "--setup" in sys.argv
@@ -248,7 +301,11 @@ def executar() -> bool:
             self.anim = QTimer(self)
             self.anim.timeout.connect(lambda: self.update(0, 0, int(self.width() * self.ESQ) + 2, self.height()))
             self.anim.start(40)
-            self._ir(0)
+            if INSTALANDO and _ler().get("setup_ok") and not deps_ok():
+                self.nome.setText(str(_ler().get("usuario_nome", ""))[:30])
+                self._ir(self.PREP)
+            else:
+                self._ir(0)
 
         # --- montagem
         def _montar(self):
@@ -304,6 +361,7 @@ def executar() -> bool:
             self._pag_voz()
             self._pag_cerebro()
             self._pag_notas()
+            self._pag_prep()
             self._pag_fim()
 
         def _pagina(self, titulo, sub):
@@ -468,18 +526,28 @@ def executar() -> bool:
 
         def _pag_cerebro(self):
             v = self._pagina("Qual cérebro eu uso?", "É quem entende e responde. Muda depois em Ajustes.")
-            tem_ollama = bool(shutil.which("ollama"))
-            self.g_cer = self._grupo(v, [("local", "Local, grátis e privado",
-                                          "Gemma no seu PC; Ollama já instalado." if tem_ollama else
-                                          "Gemma no seu PC (precisa do Ollama)."),
-                                         ("gemini", "Gemini", "Tem plano grátis e pesa menos no PC."),
-                                         ("openai", "ChatGPT", "Precisa de uma chave da OpenAI."),
-                                         ("claude", "Claude", "Precisa de uma chave da Anthropic.")])
+            self.ram = _ram_gb()
+            cabe_local = self.ram == 0 or self.ram >= RAM_MINIMA_LOCAL
+            ram_txt = f"{self.ram:g} GB" if self.ram else "memória desconhecida"
+            local_desc = ("Gemma no seu PC, funciona sem internet. Baixa ~10 GB." if cabe_local else
+                          f"Seu PC tem {ram_txt}; o local precisa de {RAM_MINIMA_LOCAL:g} GB. Fica lento.")
+            itens = [("gemini", "Gemini  ·  Recomendado" if not cabe_local else "Gemini", "Grátis, rápido e leve no PC. Pede uma chave do Google."),
+                     ("local", "Local, grátis e privado  ·  Recomendado" if cabe_local and self.ram >= 16 else "Local, grátis e privado", local_desc),
+                     ("openai", "ChatGPT", "Precisa de uma chave da OpenAI."),
+                     ("claude", "Claude", "Precisa de uma chave da Anthropic.")]
+            if cabe_local and self.ram >= 16:
+                itens = [itens[1], itens[0]] + itens[2:]
+            self.g_cer = self._grupo(v, itens)
             self.chave = QLineEdit()
             self.chave.setPlaceholderText("Cole a chave (pode deixar para depois)")
             self.chave.setEchoMode(QLineEdit.Password)
             self.chave.hide()
             v.addWidget(self.chave)
+            v.addSpacing(6)
+            self.op_reserva = Opcao("Cérebro local como reserva", "Se a internet ou a chave falhar, o Gemma responde (~10 GB).")
+            self.op_reserva.setChecked(cabe_local and self.ram >= 16)
+            self.op_reserva.setVisible(cabe_local)
+            v.addWidget(self.op_reserva)
             self.txt_cer = QLabel("")
             self.txt_cer.setFont(fonte(8.8))
             self.txt_cer.setStyleSheet("color:#5E635A;")
@@ -515,6 +583,103 @@ def executar() -> bool:
             v.addWidget(self.b_notas)
             v.addStretch(1)
 
+        def _pag_prep(self):
+            v = self._pagina("Preparando seu espaço", "Estou baixando a voz, o reconhecimento de fala e o que você escolheu. "
+                                                      "Leva de 3 a 15 minutos, conforme a internet. Pode usar o PC enquanto isso.")
+            self.pag_prep = self.pilha.widget(self.pilha.count() - 1)
+            self.prep_passo = QLabel("Começando…")
+            self.prep_passo.setFont(fonte(10.5, QFont.DemiBold))
+            self.prep_passo.setStyleSheet("color:#151a14;")
+            v.addWidget(self.prep_passo)
+            v.addSpacing(10)
+            self.prep_barra = QProgressBar()
+            self.prep_barra.setRange(0, 1000)
+            v.addWidget(self.prep_barra)
+            v.addSpacing(8)
+            self.prep_det = QLabel("")
+            self.prep_det.setFont(fonte(8.6))
+            self.prep_det.setStyleSheet("color:#5E635A;")
+            self.prep_det.setWordWrap(True)
+            self.prep_det.setFixedHeight(40)
+            v.addWidget(self.prep_det)
+            v.addSpacing(12)
+            linha = QHBoxLayout()
+            self.prep_log = Link("Ver detalhes")
+            self.prep_log.clicked.connect(lambda: os.startfile(os.path.join(PASTA, "instalacao_log.txt")) if hasattr(os, "startfile") else None)
+            self.prep_log.hide()
+            linha.addWidget(self.prep_log)
+            linha.addStretch(1)
+            v.addLayout(linha)
+            self.b_prep = Botao("Tentar de novo")
+            self.b_prep.clicked.connect(self._preparar)
+            self.b_prep.hide()
+            v.addWidget(self.b_prep)
+            v.addStretch(1)
+            self.prep_proc = None
+            self.prep_timer = QTimer(self)
+            self.prep_timer.timeout.connect(self._prep_ler)
+
+        def _quer_ollama(self) -> bool:
+            cer = self._escolha(self.g_cer) or _ler().get("cerebro", "")
+            reserva = self.op_reserva.isChecked() and self.op_reserva.isVisible()
+            return (cer == "local" or reserva or bool(_ler().get("cerebro_reserva_local"))) and not ollama_exe() and not _ler().get("_ollama_pronto")
+
+        def _preparar(self):
+            self.b_prep.hide()
+            self.prep_log.hide()
+            self.prep_det.setStyleSheet("color:#5E635A;")
+            self.baixando = True
+            self.b_voltar.hide()
+            self.prep_arq = os.path.join(PASTA, "instalacao_progresso.json")
+            try:
+                os.remove(self.prep_arq)
+            except OSError:
+                pass
+            ps1 = os.path.join(PASTA, "instalar_dependencias.ps1")
+            args = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-WindowStyle", "Hidden", "-File", ps1,
+                    "-Resto", "-Progresso", self.prep_arq]
+            cer = _ler().get("cerebro", "")
+            if cer == "local" or _ler().get("cerebro_reserva_local"):
+                args.append("-Ollama")
+            try:
+                self.prep_proc = subprocess.Popen(args, cwd=PASTA, creationflags=0x08000000)
+            except OSError as e:
+                self._prep_erro(f"Não consegui começar: {e}")
+                return
+            self.prep_t0 = time.time()
+            self.prep_timer.start(400)
+
+        def _prep_ler(self):
+            d = {}
+            try:
+                with open(self.prep_arq, encoding="utf-8-sig") as f:
+                    d = json.load(f)
+            except (OSError, ValueError):
+                pass
+            if d:
+                self.prep_barra.setValue(int(max(0, min(100, d.get("pct", 0))) * 10))
+                if d.get("passo"):
+                    self.prep_passo.setText(str(d["passo"]))
+                self.prep_det.setText(str(d.get("det") or "")[:140])
+            fim = self.prep_proc is not None and self.prep_proc.poll() is not None
+            if d.get("fim") or (fim and self.prep_proc.returncode == 0 and deps_ok()):
+                self.prep_timer.stop()
+                self.baixando = False
+                self.prep_barra.setValue(1000)
+                self.prep_passo.setText("Tudo pronto!")
+                self.prep_det.setText("")
+                QTimer.singleShot(700, lambda: self._ir(self.pilha.count() - 1))
+            elif fim:
+                self.prep_timer.stop()
+                self._prep_erro(str(d.get("erro") or "A preparação parou.") + " Confira a internet e clique em Tentar de novo.")
+
+        def _prep_erro(self, msg):
+            self.baixando = False
+            self.prep_det.setStyleSheet("color:#B42318;")
+            self.prep_det.setText(msg)
+            self.b_prep.show()
+            self.prep_log.show()
+
         def _pag_fim(self):
             v = self._pagina("Tudo pronto!", "")
             self.pag_fim = self.pilha.widget(self.pilha.count() - 1)
@@ -530,8 +695,9 @@ def executar() -> bool:
             v.addStretch(1)
 
         # --- logica
-        _ROTULOS = ["01 / SEU NOME", "02 / SUA ROTINA", "03 / FERRAMENTAS", "04 / VOZ", "05 / CÉREBRO", "06 / NOTAS", "PRONTO"]
-        NOME, ROTINA, FERR, VOZ, CEREBRO, NOTAS = range(6)
+        _ROTULOS = ["01 / SEU NOME", "02 / SUA ROTINA", "03 / FERRAMENTAS", "04 / VOZ", "05 / CÉREBRO", "06 / NOTAS",
+                    "PREPARANDO", "PRONTO"]
+        NOME, ROTINA, FERR, VOZ, CEREBRO, NOTAS, PREP = range(7)
 
         def _ir(self, i):
             i = max(0, min(self.pilha.count() - 1, i))
@@ -556,6 +722,12 @@ def executar() -> bool:
                 self._cerebro_mudou(self.g_cer.checkedButton())
             elif i == self.NOTAS:
                 self.olhos, self.ilha_txt = "linhas", ("Suas notas", "Respostas com o que você já anotou")
+            elif i == self.PREP:
+                self.olhos, self.ilha_txt = "onda", ("Preparando seu espaço", "Já já a gente começa")
+                self.b_voltar.hide()
+                if self.prep_proc is None or self.prep_proc.poll() is not None:
+                    if not self.b_prep.isVisible():
+                        self._preparar()
             else:
                 self.olhos, self.ilha_txt = "feliz", (f"Prazer, {nome}!", "Me chame de “Jarvis”")
             if i == 0:
@@ -582,6 +754,8 @@ def executar() -> bool:
         def _cerebro_mudou(self, b):
             c = b.chave if b else "local"
             self.chave.setVisible(c != "local")
+            cabe = self.ram == 0 or self.ram >= RAM_MINIMA_LOCAL
+            self.op_reserva.setVisible(c != "local" and cabe)
 
         def _escolha(self, grupo):
             b = grupo.checkedButton()
@@ -654,8 +828,19 @@ def executar() -> bool:
             cer = self._escolha(self.g_cer)
             chave = self.chave.text().strip().strip("\"'")
             cfg["cerebro"] = cer
+            cfg["cerebro_reserva_local"] = bool(cer != "local" and self.op_reserva.isVisible() and self.op_reserva.isChecked())
             msg = ""
-            if cer != "local":
+            _CHAVES = {"gemini": ("gemini_api_key", ("AIza", "AQ.")), "openai": ("openai_api_key", ("sk-",)),
+                       "claude": ("anthropic_api_key", ("sk-ant-",))}
+            if cer != "local" and chave and sys.modules.get("jarvis_voz") is None and cer in _CHAVES:
+                k, pref = _CHAVES[cer]
+                if chave.startswith(pref) and len(chave) >= 20:
+                    cfg[k] = chave            # o Jarvis testa e descobre o modelo na primeira conversa
+                    cfg.pop("modelo_" + cer, None)
+                else:
+                    msg = "Essa chave não parece certa; dá para colar de novo em Ajustes › Cérebro (IA)."
+                    cfg["cerebro"] = "local" if (cfg["cerebro_reserva_local"]) else cer
+            elif cer != "local":
                 mod = sys.modules.get("jarvis_voz")
                 if chave and mod is not None and hasattr(mod, "cerebro_conectar"):
                     _gravar(cfg)
@@ -672,20 +857,23 @@ def executar() -> bool:
                         msg = "A chave não funcionou, então fiquei com o cérebro local. Tente de novo em Ajustes › Cérebro (IA)."
                     self.b_notas.setEnabled(True)
                     self.b_notas.setText("Concluir")
-                else:
-                    cfg["cerebro"] = "local"
-                    msg = "Sem chave por enquanto: uso o cérebro local. Para a nuvem, vá em Ajustes › Cérebro (IA)."
+                elif not chave:
+                    nomes = {"gemini": "Gemini", "openai": "ChatGPT", "claude": "Claude"}
+                    msg = (f"Falta a chave do {nomes.get(cer, cer)}: cole em Ajustes › Cérebro (IA). "
+                           + ("Até lá, o cérebro local responde." if cfg.get("cerebro_reserva_local") else "Até lá, faço só os comandos diretos."))
             cfg["setup_ok"] = True
             _gravar(cfg)
             self.pag_fim.titulo.setText(f"Tudo pronto, {nome}!")
             self.pag_fim.sub.setText("Me chame de “Jarvis” e fale o que precisa.")
             dicas = [d for c, _t, _i, d in OBJETIVOS if c in objetivos] or [OBJETIVOS[3][3]]
             extra = [msg] if msg else []
-            if cfg.get("cerebro") == "local" and not shutil.which("ollama"):
-                extra.append("Para o cérebro local, instale o Ollama em ollama.com/download.")
+            self.extra_fim = extra
             extra.append("Tudo isso muda depois em Ajustes, no menu da ilha.")
             self.txt_fim.setText("\n\n".join(["• " + d for d in dicas] + extra))
-            self._ir(self.pilha.count() - 1)
+            if INSTALANDO and not deps_ok():
+                self._ir(self.PREP)
+            else:
+                self._ir(self.pilha.count() - 1)
 
         # --- arrastar pela barra de titulo
         def mousePressEvent(self, e):
@@ -849,5 +1037,10 @@ def executar() -> bool:
 
 
 if __name__ == "__main__":
+    if INSTALANDO and _ler().get("setup_ok") and deps_ok():
+        abrir_jarvis()          # reinstalacao/atualizacao: nada a perguntar nem a baixar
+        sys.exit(0)
     ok = executar()
     print("concluido" if ok else "cancelado")
+    if INSTALANDO and ok and deps_ok():
+        abrir_jarvis()

@@ -58,6 +58,7 @@ $ilog = Join-Path $app "instalacao_log.txt"
 Conferir "pasta do Jarvis criada" (Test-Path $app)
 Conferir "Python proprio do Jarvis instalado" (Test-Path $py)
 Conferir "preparacao concluida (instalacao_log)" ((Test-Path $ilog) -and ((Get-Content $ilog -Raw) -match "instalacao concluida"))
+Conferir "marca de bibliotecas completas (.deps_ok)" (Test-Path (Join-Path $app ".deps_ok"))
 Conferir "uv.exe e lancador presentes" ((Test-Path (Join-Path $app "uv.exe")) -and (Test-Path (Join-Path $app "Jarvis.vbs")) -and (Test-Path (Join-Path $app "jarvis_silencioso.cmd")))
 
 Write-Host "== 3) Bibliotecas"
@@ -81,6 +82,19 @@ foreach ($t in @("jarvis_teclas.py", "jarvis_disco.py", "jarvis_vozstudio.py", "
     Conferir "autoteste $t" ($LASTEXITCODE -eq 0)
 }
 Pop-Location
+
+Write-Host "== 4a) Fluxo com telas antes do download (-SoBase, depois -Resto como a tela 'Preparando seu espaco' faz)"
+$ps1 = Join-Path $app "instalar_dependencias.ps1"
+$pb = Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -STA -File ""$ps1"" -SoBase -Silencioso" -PassThru -Wait -WindowStyle Hidden
+Conferir "etapa base (-SoBase) terminou" ($pb.ExitCode -eq 0)
+$prog = Join-Path $env:RUNNER_TEMP "progresso.json"
+$pr = Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -STA -File ""$ps1"" -Resto -Progresso ""$prog""" -PassThru -Wait -WindowStyle Hidden
+$pj = ""
+if (Test-Path $prog) { $pj = Get-Content $prog -Raw }
+Write-Host "   progresso: $pj"
+Conferir "etapa resto (-Resto) terminou e avisou a tela" (($pr.ExitCode -eq 0) -and ($pj -match '"fim":\s*true'))
+$chk = & $py -c "import sys;sys.path.insert(0,r'$app');import jarvis_setup as s;print(s.deps_ok())" 2>&1
+Conferir "tela de boas-vindas reconhece as bibliotecas completas" ("$chk" -match "True")
 
 Write-Host "== 4b) Abrindo o Jarvis de verdade (25 s), como o atalho faz"
 $jl = Join-Path $app "jarvis_log.txt"

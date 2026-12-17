@@ -1,7 +1,10 @@
 ﻿# Chamado pelo JarvisSetup.exe depois de copiar os arquivos.
 # Mostra a janela "Preparando o Jarvis" e baixa o Python 3.13 e as bibliotecas para DENTRO da pasta do Jarvis.
 # Sai com 0 quando deu tudo certo e 1 quando a pessoa desistiu depois de um erro.
-param([switch]$Ollama, [switch]$Silencioso)
+# -SoBase: so o Python e a tela de boas-vindas (rapido), para a pessoa escolher tudo ANTES do download grande.
+# -Resto: chamado pela tela "Preparando seu espaco" (sem janela; o progresso vai para o arquivo -Progresso).
+param([switch]$Ollama, [switch]$Silencioso, [switch]$SoBase, [switch]$Resto, [string]$Progresso = "")
+if ($Resto) { $Silencioso = $true }      # quem pergunta "tentar de novo" e a tela do Jarvis
 
 $ErrorActionPreference = "Continue"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -16,7 +19,19 @@ $venv = Join-Path $app ".venv"
 $py = Join-Path $venv "Scripts\python.exe"
 $req = Join-Path $app "requirements.txt"
 $log = Join-Path $app "instalacao_log.txt"
-"[$(Get-Date)] instalacao iniciada" | Out-File $log -Encoding utf8
+$modo = "completa"; if ($SoBase) { $modo = "base" } elseif ($Resto) { $modo = "resto" }
+"[$(Get-Date)] instalacao iniciada ($modo)" | Out-File $log -Append -Encoding utf8
+
+$script:ultProg = [datetime]::MinValue
+$script:passoNome = ""
+function Progresso($pct, $det, $fim = $false, $erro = "") {
+    # a tela de boas-vindas le este arquivo para mostrar a barra de "Preparando seu espaco"
+    if (-not $Progresso) { return }
+    if (-not $fim -and -not $erro -and ((Get-Date) - $script:ultProg).TotalMilliseconds -lt 400) { return }
+    $script:ultProg = Get-Date
+    $o = @{ pct = [int]$pct; passo = [string]$script:passoNome; det = [string]$det; fim = [bool]$fim; erro = [string]$erro } | ConvertTo-Json -Compress
+    try { [IO.File]::WriteAllText($Progresso, $o, (New-Object Text.UTF8Encoding $false)) } catch { }
+}
 
 $LIMA = [System.Drawing.Color]::FromArgb(197, 248, 50)
 $ESCURO = [System.Drawing.Color]::FromArgb(17, 24, 18)
@@ -53,8 +68,10 @@ $sub.ForeColor = $ESCURO
 $sub.BackColor = $LIMA
 $sub.SetBounds(30, 54, 490, 22)
 $topo.Controls.Add($sub)
+if ($SoBase) { $sub.Text = "Leva cerca de 1 minuto. Depois você escolhe tudo e o resto baixa em seguida." }
 
 $nomes = @("Baixar o Python (só para o Jarvis)", "Criar o espaço do Jarvis", "Baixar voz, ilha e reconhecimento de fala")
+if ($SoBase) { $nomes = @("Baixar o Python (só para o Jarvis)", "Criar o espaço do Jarvis", "Preparar a tela de boas-vindas"); $Ollama = $false }
 if ($Ollama) { $nomes += "Baixar o cérebro local (Ollama + Gemma)" }
 $itens = @()
 for ($i = 0; $i -lt $nomes.Count; $i++) {
@@ -97,8 +114,8 @@ $bDesistir.Add_Click({ $script:acao = "desistir" })
 $bDeNovo.Add_Click({ $script:acao = "denovo" })
 $f.Add_FormClosing({ if ($script:acao -ne "fim") { $script:acao = "desistir" } })
 
-$f.Show()
-$f.Activate()
+if (-not $Resto) { $f.Show() }
+if (-not $Resto) { $f.Activate() }
 [System.Windows.Forms.Application]::DoEvents()
 $f.TopMost = $false
 
@@ -107,6 +124,7 @@ function Pump { [System.Windows.Forms.Application]::DoEvents() }
 function Marcar($i, $estado) {
     $simb = @{ "fila" = 0x25CB; "fazendo" = 0x25D0; "ok" = 0x2713; "erro" = 0x2715 }[$estado]
     $itens[$i].Text = [string][char]$simb + "   " + $nomes[$i]
+    if ($estado -eq "fazendo") { $script:passoNome = $nomes[$i]; Progresso ($barra.Value / 10) "" }
     if ($estado -eq "ok") { $itens[$i].ForeColor = [System.Drawing.Color]::FromArgb(70, 110, 20) }
     elseif ($estado -eq "erro") { $itens[$i].ForeColor = $VERMELHO }
     elseif ($estado -eq "fazendo") { $itens[$i].ForeColor = $ESCURO }
@@ -146,6 +164,7 @@ function Rodar($exe, $argumentos, $ini, $fim, $minutos) {
             if ($limpa) { $det.Text = $limpa }
         }
         $barra.Value = [int]([Math]::Min($fim - 2, $ini + ($fim - $ini) * $frac))
+        Progresso ($barra.Value / 10) $det.Text
         Pump
         if ($script:acao -eq "desistir") { try { $p.Kill() } catch { }; return 1 }
     }
@@ -247,8 +266,18 @@ if ($ok) {
     }
 }
 if ($ok) {
+    if ($SoBase) {
+        $ok = Passo 2 (2 * $fatia) 1000 1.5 $uv ("pip install --python " + $q + $py + $q + " PySide6-Essentials spotipy")
+        if ($ok) {
+            "[$(Get-Date)] base pronta (tela de boas-vindas)" | Out-File $log -Append -Encoding utf8
+            $barra.Value = 1000; $tit.Text = "Pronto!"; $sub.Text = "Agora é com você: escolha como o Jarvis vai funcionar."
+            for ($k = 0; $k -lt 15; $k++) { Start-Sleep -Milliseconds 100; Pump }
+            $script:acao = "fim"; $f.Close(); exit 0
+        }
+    } else {
     $ok = Passo 2 (2 * $fatia) (3 * $fatia) 5 $uv ("pip install --python " + $q + $py + $q + " -r " + $q + $req + $q)
-    if ($ok -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
+    }
+    if ($ok -and -not $SoBase -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
         $det.Text = "Placa NVIDIA encontrada: instalando a aceleração de voz..."
         $r = Rodar $uv ("pip install --python " + $q + $py + $q + " nvidia-cublas-cu12 nvidia-cudnn-cu12") (3 * $fatia - 40) (3 * $fatia) 3
         if ($r -ne 0) { "aceleracao NVIDIA nao instalada (segue no processador)" | Out-File $log -Append -Encoding utf8 }
@@ -324,13 +353,17 @@ if ($ok) {
     $tit.Text = "Tudo pronto!"
     if ($sub.Text -notmatch "microfone") { $sub.Text = "O Jarvis vai abrir com a tela de boas-vindas." }
     $det.Text = ""
+    try { [IO.File]::WriteAllText((Join-Path $app ".deps_ok"), (Get-FileHash $req -Algorithm SHA256).Hash) } catch { }
+    if ($Ollama -and -not $pulouOllama -and $ok3) { "cerebro local pronto" | Out-File $log -Append -Encoding utf8 }
     "[$(Get-Date)] instalacao concluida" | Out-File $log -Append -Encoding utf8
+    Progresso 100 "Tudo pronto" $true
     for ($k = 0; $k -lt 40; $k++) { Start-Sleep -Milliseconds 100; Pump }
     $script:acao = "fim"
     $f.Close()
     exit 0
 }
 "[$(Get-Date)] instalacao interrompida" | Out-File $log -Append -Encoding utf8
+Progresso ($barra.Value / 10) $det.Text $false ("Não terminou: " + $script:passoNome)
 if (-not $Silencioso -and $script:acao -ne "desistir") {
     # deixa a pessoa ver o erro e abrir os detalhes antes de fechar
     $bDetalhes.Visible = $true; $bDesistir.Visible = $true

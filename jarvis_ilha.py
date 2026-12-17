@@ -1174,6 +1174,24 @@ class Ilha(QWidget):
         if estado == "ok":                          # comando executado: check verde + palavrinha
             self.check_txt, self.check_ate = texto or "Feito", time.time() + 1.9
             return
+        if estado == "alarme_max":
+            try:
+                d = json.loads(texto)
+                for w in list(AlarmeMax.ABERTOS):
+                    if str(w.d.get("id")) == str(d.get("id")):
+                        w.fechar()
+                w = AlarmeMax(d)
+                w.show()
+                w.raise_()
+                w.activateWindow()
+            except Exception as ex:  # noqa: BLE001
+                print("alarme_max:", str(ex)[:120])
+            return
+        if estado == "alarme_fechar":
+            for w in list(AlarmeMax.ABERTOS):
+                if not texto or str(w.d.get("id")) == texto:
+                    w.fechar()
+            return
         if estado == "alarme":
             self.empurrar_aviso({"app": "Timer", "titulo": "Timer", "texto": texto, "tipo": "notif", "dur": 12.0})
             return
@@ -5118,11 +5136,15 @@ class Ilha(QWidget):
         tom = tom if tom in ("formal", "sarcastico") else "amigo"
         ditado = cfg.get("ditado", True) is not False
         atualizar = cfg.get("atualizar_sozinho", True) is not False
+        al_rem = cfg.get("alarme_remedio_max", True) is not False
+        al_cheia = bool(cfg.get("alarme_tela_cheia", False))
         linhas = [
             ("Jeito de falar", [("Amigo", "amigo"), ("Sarcástico", "sarcastico"), ("Formal", "formal")], self._set_tom, lambda v: tom == v),
             ("Sarcasmo", [("Nenhum", "nenhum"), ("Leve", "leve"), ("Médio", "medio")], self._set_sarcasmo, lambda v: nivel == v),
             ("Ditado", [("Ligado", True), ("Desligado", False)], self._set_ditado, lambda v: ditado == v),
             ("Atualizar sozinho", [("Ligado", True), ("Desligado", False)], self._set_atualizar, lambda v: atualizar == v),
+            ("Alarme de remédio", [("Forte", True), ("Simples", False)], lambda v: _salvar_config("alarme_remedio_max", v), lambda v: al_rem == v),
+            ("Alarme forte", [("Cartão", False), ("Tela toda", True)], lambda v: _salvar_config("alarme_tela_cheia", v), lambda v: al_cheia == v),
         ]
         fm = QFontMetrics(fonte(8.5, QFont.DemiBold))
         y = c.top() + 4
@@ -5148,7 +5170,7 @@ class Ilha(QWidget):
             "Sarcasmo: o humor seco de mordomo britânico nas respostas. Vale na próxima fala.",
             "Ditado: segure Ctrl+Windows, fale e solte; o texto é digitado onde estiver o cursor. Shift junto = polir o texto.",
             "Atualizar sozinho: ao abrir, o Jarvis traz a versão mais nova do GitHub (vale na próxima abertura).",
-            "Jeito de falar: Sarcástico é o mordomo de humor seco e papo de mano; fica sério em erro e assunto sério."
+            "Alarme forte: cartão vermelho que apita até você clicar em 'Ok' ou '+5 min'. Diga 'me lembra com prioridade máxima de...'.",
         ]
         for t in textos:
             y = self._aj_texto(p, c, y, t, h=34, tam=8)
@@ -6066,6 +6088,109 @@ class RespostaZap(QWidget):
             return
         self.hide()
         _zapmod().enviar_agora(self.contato, txt)
+
+
+class AlarmeMax(QWidget):
+    """Alarme de prioridade maxima: cartao vermelho que apita ate a pessoa clicar em 'Ok' ou '+5 min'.
+    Com tela_cheia, cobre a tela inteira (escurece tudo e o cartao fica no meio)."""
+
+    ABERTOS: list = []
+
+    def __init__(self, dados: dict):
+        super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WA_DeleteOnClose)
+        self.d = dados
+        self.cheia = bool(dados.get("tela_cheia"))
+        self.t0 = time.time()
+        self.botoes: list = []
+        tela = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
+        g = tela.geometry()
+        if self.cheia:
+            self.setGeometry(g)
+        else:
+            self.setGeometry(int(g.center().x() - 220), int(g.top() + 70), 440, 214)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.update)
+        self.timer.start(33)
+        AlarmeMax.ABERTOS.append(self)
+
+    def _cartao(self) -> QRectF:
+        if self.cheia:
+            c = QPointF(self.width() / 2, self.height() / 2)
+            return QRectF(c.x() - 260, c.y() - 130, 520, 260)
+        return QRectF(10, 10, self.width() - 20, self.height() - 20)
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        pulso = 0.5 + 0.5 * math.sin((time.time() - self.t0) * 6.0)
+        if self.cheia:
+            p.fillRect(self.rect(), QColor(40, 0, 4, 215))
+        r = self._cartao()
+        grad = QLinearGradient(r.topLeft(), r.bottomRight())
+        grad.setColorAt(0, QColor(214, 32, 44))
+        grad.setColorAt(1, QColor(150, 12, 24))
+        p.setPen(QPen(QColor(255, 120, 120, int(110 + 140 * pulso)), 2.5))
+        p.setBrush(grad)
+        p.drawRoundedRect(r, 22, 22)
+        esc = 1.25 if self.cheia else 1.0
+        x = r.left() + 24 * esc
+        p.setPen(QColor(255, 225, 225))
+        p.setFont(fonte(8 * esc, QFont.Bold))
+        p.drawText(QRectF(x, r.top() + 18 * esc, r.width() - 48 * esc, 18 * esc), Qt.AlignLeft | Qt.AlignVCenter, "⚠  PRIORIDADE MÁXIMA")
+        p.setPen(QColor(255, 255, 255))
+        p.setFont(fonte(17 * esc, QFont.Bold))
+        p.drawText(QRectF(x, r.top() + 42 * esc, r.width() - 48 * esc, 64 * esc), Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap,
+                   str(self.d.get("texto") or "Lembrete"))
+        p.setPen(QColor(255, 210, 210))
+        p.setFont(fonte(9 * esc))
+        p.drawText(QRectF(x, r.top() + 106 * esc, r.width() - 48 * esc, 18 * esc), Qt.AlignLeft | Qt.AlignVCenter,
+                   f"{self.d.get('hora', '')} · apitando até você clicar")
+        self.botoes = []
+        rot1 = "Ok, tomei" if self.d.get("remedio") else "Ok"
+        bh = 36 * esc
+        y = r.bottom() - bh - 18 * esc
+        b1 = QRectF(x, y, (r.width() - 48 * esc) * 0.62, bh)
+        b2 = QRectF(b1.right() + 10 * esc, y, r.right() - 24 * esc - b1.right() - 10 * esc, bh)
+        for rect, rot, forte, acao in ((b1, rot1, True, "ok"), (b2, "+5 min", False, "adiar")):
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255) if forte else QColor(255, 255, 255, 46))
+            p.drawRoundedRect(rect, bh / 2, bh / 2)
+            p.setPen(QColor(170, 14, 26) if forte else QColor(255, 255, 255))
+            p.setFont(fonte(10 * esc, QFont.Bold))
+            p.drawText(rect, Qt.AlignCenter, rot)
+            self.botoes.append((rect, acao))
+        p.end()
+
+    def mousePressEvent(self, e):
+        for rect, acao in self.botoes:
+            if rect.contains(e.position()):
+                self._responder(acao)
+                return
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+            self._responder("ok")
+
+    def _responder(self, acao: str) -> None:
+        chave = str(self.d.get("id"))
+
+        def tarefa():
+            try:
+                hab = _jv().HAB
+                ok, msg = hab.alarme_ok(chave) if acao == "ok" else hab.alarme_adiar(chave, 5)
+                _jv()._ui("ok", "Tomado" if (acao == "ok" and self.d.get("remedio")) else ("+5 min" if acao != "ok" else "Ok"))
+            except Exception as ex:  # noqa: BLE001
+                print("alarme:", str(ex)[:120])
+        threading.Thread(target=tarefa, daemon=True).start()
+        self.fechar()
+
+    def fechar(self) -> None:
+        if self in AlarmeMax.ABERTOS:
+            AlarmeMax.ABERTOS.remove(self)
+        self.timer.stop()
+        self.close()
 
 
 class ChatJanela(QWidget):

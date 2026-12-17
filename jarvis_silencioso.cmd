@@ -8,6 +8,13 @@ echo [%date% %time%] iniciando %* > "%LOG%"
 rem Instalacao nova (JarvisSetup.exe): Python e bibliotecas ficam em .venv dentro da pasta do Jarvis
 if not exist "%PASTA%.venv\Scripts\python.exe" goto antiga
 "%PASTA%.venv\Scripts\python.exe" "%PASTA%jarvis_atualizar.py" >> "%LOG%" 2>&1
+rem download grande ainda nao terminou (fecharam a tela "Preparando seu espaco"): volta para ela em vez de quebrar
+"%PASTA%.venv\Scripts\python.exe" -c "import sys;sys.path.insert(0,r'%PASTA%.');import jarvis_setup as s;sys.exit(0 if s.deps_ok() else 5)" >> "%LOG%" 2>&1
+if "%ERRORLEVEL%"=="5" (
+  echo [%date% %time%] faltam bibliotecas: abrindo a preparacao >> "%LOG%"
+  start "" "%PASTA%.venv\Scripts\pythonw.exe" "%PASTA%jarvis_setup.py" --instalacao
+  exit /b
+)
 "%PASTA%.venv\Scripts\python.exe" -u "%PASTA%jarvis_voz.py" %* >> "%LOG%" 2>&1
 set "COD=%ERRORLEVEL%"
 echo [%date% %time%] terminou codigo %COD% >> "%LOG%"

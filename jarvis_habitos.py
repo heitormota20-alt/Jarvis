@@ -309,6 +309,7 @@ def parse_data(fala: str):
     return None
 
 
+_RE_PRIORIDADE = re.compile(r"(?i)\b(com\s+|de\s+)?(alarme\s+de\s+)?(prioridade\s+(maxima|máxima|alta|total)|urgente|muito importante|sem falta|alarme (forte|de verdade))\b")
 _RE_REMEDIO = re.compile(r"(?i)\b(rem[eé]dio|comprimido|vitamina|medicamento|medica[cç][aã]o|pilula|p[ií]lula|insulina|suplemento|antibi[oó]tico)\b")
 
 
@@ -326,6 +327,9 @@ def _falado_rel(seg: int) -> str:
 def _lembrete_em_local(texto: str, segundos: int):
     """Lembrete para daqui a N segundos (fica na lista e sobrevive a reinicio)."""
     texto = texto.strip() or "Lembrete"
+    prioridade = bool(_RE_PRIORIDADE.search(_sa(texto)))
+    if prioridade:
+        texto = re.sub(r"\s+", " ", _RE_PRIORIDADE.sub(" ", texto)).strip(" .,!?:;-") or "Lembrete"
     alvo = time.time() + max(5, int(segundos))
     quando = dt.datetime.fromtimestamp(alvo)
     with _L:
@@ -333,14 +337,19 @@ def _lembrete_em_local(texto: str, segundos: int):
         D["prox_id"] += 1
         D["lembretes"].append({"id": lid, "texto": texto, "horas": [quando.strftime("%H:%M")], "recorrente": False, "dias": None,
                                "ativo": True, "criado": time.time(), "em": alvo, "data": quando.date().isoformat(),
-                               "remedio": bool(_RE_REMEDIO.search(texto))})
+                               "remedio": bool(_RE_REMEDIO.search(texto)), "prioridade": prioridade})
         _salvar()
-    return True, f"Combinado. Te aviso {_falado_rel(segundos)}: {texto}."
+    return True, f"Combinado. Te aviso {_falado_rel(segundos)}" + (" com alarme de prioridade máxima" if prioridade else "") + f": {texto}."
 
 
 def _lembrete_criar_local(fala: str):
     """'me lembra de tomar remedio as 8 e as 20 todo dia' -> cria o lembrete."""
     t = _sa(fala)
+    prioridade = bool(_RE_PRIORIDADE.search(t))          # "com prioridade maxima", "urgente": alarme que apita ate clicar
+    urgente = bool(re.search(r"\b(urgente|tela (toda|inteira|cheia)|sem falta)\b", t))
+    if prioridade:
+        fala = re.sub(r"\s+", " ", _RE_PRIORIDADE.sub(" ", fala)).strip()
+        t = _sa(fala)
     horas, spans = parse_horas(fala)
     data = None if re.search(r"\b(todo dia|todos os dias|diariamente|toda|todas|todos|todo)\b", t) else parse_data(fala)
     if not horas and data:
@@ -380,7 +389,7 @@ def _lembrete_criar_local(fala: str):
         D["prox_id"] += 1
         lem = {"id": lid, "texto": texto, "horas": horas, "recorrente": recorrente, "dias": dias if dias else None,
                "ativo": True, "criado": time.time(),
-               "remedio": bool(_RE_REMEDIO.search(texto))}
+               "remedio": bool(_RE_REMEDIO.search(texto)), "prioridade": prioridade, "urgente": urgente}
         if not recorrente:
             # unico: se o horario de hoje ja passou, vai para amanha
             alvo = min((dt.datetime.combine(agora.date(), dt.time(*map(int, h.split(":")))) for h in horas), default=None)
@@ -396,7 +405,8 @@ def _lembrete_criar_local(fala: str):
         d = dt.date.fromisoformat(lem["data"])
         delta = (d - dt.date.today()).days
         quando = "hoje" if delta == 0 else "amanha" if delta == 1 else f"dia {d.day:02d}/{d.month:02d}"
-    return True, f"Combinado. Vou te lembrar de {texto} as {qdo}, {quando}."
+    extra = (" Com alarme de prioridade máxima" + (", na tela toda" if urgente else "") + ": apita até você clicar.") if prioridade else ""
+    return True, f"Combinado. Vou te lembrar de {texto} as {qdo}, {quando}.{extra}"
 
 
 # ------------------------------------------------------------------ Todoist como lugar dos lembretes
@@ -436,6 +446,8 @@ def _td_mover_ultimo() -> None:
         if not D["lembretes"]:
             return
         l = D["lembretes"][-1]
+    if l.get("prioridade"):
+        return          # alarme de prioridade maxima fica aqui: o Todoist nao apita ate a pessoa clicar
     if _td_enviar(l):
         with _L:
             D["lembretes"] = [x for x in D["lembretes"] if x["id"] != l["id"]]
@@ -542,6 +554,8 @@ def remedio_tomei():
             return True, "Nao havia nenhum remedio esperando confirmacao. Anotei assim mesmo."
         _, k = max(pend)
         _ALERTAS[k]["ok"] = True
+        if _TOCANDO.pop(str(k), None) is not None:
+            _CB["ui"]("alarme_fechar", str(k))
         D["tomadas"].setdefault(_hoje(), []).append({"id": str(k), "quando": time.time()})
         _salvar()
     if isinstance(k, str) and _TD:
@@ -657,7 +671,8 @@ def _tick_todoist() -> None:
                 with _L:
                     _salvar()
             for t in no_prazo:
-                _disparar({"id": t["id"], "texto": t["nome"], "remedio": bool(t.get("remedio"))}, "")
+                _disparar({"id": t["id"], "texto": t["nome"], "remedio": bool(t.get("remedio")),
+                           "prioridade": t.get("prioridade") == 4 or t.get("priority") == 4}, "")
             if perdidos:
                 itens = "; ".join(f"{t['nome']} ({t['hora']})" for t in perdidos)
                 _CB["ui"]("resposta", f"Enquanto voce estava fora|||Venceram: {itens}.|||Lembretes")
@@ -750,10 +765,83 @@ def _tick_lembretes() -> None:
             _CB["falar"](f"{_CB['nome']}, voce ja tomou o remedio? Se sim, diga: tomei o remedio.")
 
 
+# ------------------------------------------------------------------ alarme de prioridade maxima
+_TOCANDO: dict = {}          # chave -> {"texto", "remedio", "urgente", "ate"}: apita ate a pessoa clicar
+
+
+def _cfg_bool(chave: str, padrao: bool) -> bool:
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "jarvis_config.json"), encoding="utf-8-sig") as f:
+            v = json.load(f).get(chave)
+        return padrao if v is None else bool(v)
+    except Exception:  # noqa: BLE001
+        return padrao
+
+
+def _apitar(chave: str) -> None:
+    """Apita de 2 em 2 s ate confirmar/adiar (no maximo 15 min, para nao apitar a noite toda com o PC sozinho)."""
+    fim = time.time() + 15 * 60
+    while chave in _TOCANDO and time.time() < fim:
+        try:
+            import winsound
+            for f in (1320, 990, 1320):
+                if chave not in _TOCANDO:
+                    return
+                winsound.Beep(f, 140)
+                time.sleep(0.04)
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(1.6)
+
+
+def alarme_max(l: dict) -> None:
+    chave = str(l.get("id"))
+    texto = _CB["acentuar"](l["texto"][:1].upper() + l["texto"][1:])
+    _TOCANDO[chave] = {"texto": l["texto"], "remedio": bool(l.get("remedio")), "urgente": bool(l.get("urgente"))}
+    _CB["ui"]("alarme_max", json.dumps({"id": chave, "texto": texto, "hora": time.strftime("%H:%M"), "remedio": bool(l.get("remedio")),
+                                        "tela_cheia": bool(l.get("urgente")) or _cfg_bool("alarme_tela_cheia", False)}))
+    threading.Thread(target=_apitar, args=(chave,), daemon=True).start()
+
+
+def alarme_ok(chave: str):
+    """Botao 'Ok, tomei' / 'Ok' do alarme (ou 'tomei o remedio' por voz)."""
+    a = _TOCANDO.pop(str(chave), None)
+    if a and a.get("remedio"):
+        return remedio_tomei()
+    return True, "Ok."
+
+
+def alarme_adiar(chave: str, minutos: int = 5):
+    """Botao '+5 min': para de apitar e toca de novo daqui a N minutos, com a mesma prioridade."""
+    a = _TOCANDO.pop(str(chave), None)
+    if not a:
+        return False, "Esse alarme ja tinha sido fechado."
+    ok, msg = _lembrete_em_local(a["texto"], int(minutos) * 60)
+    with _L:
+        if D["lembretes"]:
+            D["lembretes"][-1]["prioridade"] = True
+            D["lembretes"][-1]["urgente"] = a.get("urgente", False)
+            _salvar()
+    return ok, f"Te chamo de novo em {minutos} minutos."
+
+
+def alarme_parar_todos() -> bool:
+    """'para o alarme' / 'ok' por voz: fecha os que estao apitando."""
+    tinha = bool(_TOCANDO)
+    for k in list(_TOCANDO):
+        alarme_ok(k)
+    if tinha:
+        _CB["ui"]("alarme_fechar", "")
+    return tinha
+
+
 def _disparar(l: dict, h: str) -> None:
     texto = l["texto"]
-    _CB["ui"]("alarme", _CB["acentuar"](texto[:1].upper() + texto[1:]))
-    _beep()
+    if l.get("prioridade") or (l.get("remedio") and _cfg_bool("alarme_remedio_max", True)):
+        alarme_max(l)
+    else:
+        _CB["ui"]("alarme", _CB["acentuar"](texto[:1].upper() + texto[1:]))
+        _beep()
     if l.get("remedio"):
         _ALERTAS[l["id"]] = {"quando": time.time(), "renag": False, "ok": False}
         _CB["falar"](f"{_CB['nome']}, hora de {texto}. Quando tomar, diga: tomei o remedio.")

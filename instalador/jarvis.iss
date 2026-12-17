@@ -35,7 +35,8 @@ Name: "pt"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 [Tasks]
 Name: "atalho"; Description: "Criar atalho na Área de Trabalho"
 Name: "iniciar"; Description: "Abrir o Jarvis junto com o Windows"
-Name: "cerebrolocal"; Description: "Instalar o cérebro local (Ollama + Gemma; grátis e privado, baixa vários GB)"; Flags: unchecked
+; o cerebro local agora e escolhido na tela de boas-vindas; esta opcao so vale na instalacao silenciosa (testes)
+Name: "cerebrolocal"; Description: "Instalar o cérebro local (Ollama + Gemma)"; Flags: unchecked; Check: WizardSilent
 
 [Files]
 Source: "..\jarvis_*.py"; DestDir: "{app}"; Flags: ignoreversion
@@ -58,7 +59,7 @@ Name: "{userdesktop}\Jarvis"; Filename: "{sys}\wscript.exe"; Parameters: """{app
 Name: "{userstartup}\Jarvis"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\Jarvis.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\jarvis.ico"; Tasks: iniciar
 
 [Run]
-Filename: "{sys}\wscript.exe"; Parameters: """{app}\Jarvis.vbs"""; WorkingDir: "{app}"; Description: "Abrir o Jarvis agora"; Flags: postinstall nowait skipifsilent; Check: PreparoOk
+; as telas de boas-vindas abrem pelo [Code] (Preparar), logo depois do Python ficar pronto
 
 [UninstallRun]
 Filename: "{app}\.venv\Scripts\python.exe"; Parameters: """{app}\jarvis_voz.py"" --desligar-claude-code"; WorkingDir: "{app}"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "TirarClaude"
@@ -69,7 +70,7 @@ Filename: "schtasks.exe"; Parameters: "/Delete /TN JarvisReiniciar /F"; Flags: r
 Type: filesandordirs; Name: "{app}"
 
 [Messages]
-pt.FinishedLabel=O Jarvis foi instalado. Na primeira vez ele mostra a tela de boas-vindas: seu nome, sua rotina, a voz e o cérebro.
+pt.FinishedLabel=Pronto! A tela de boas-vindas do Jarvis abriu: escolha seu nome, rotina, ferramentas, voz e cérebro. Depois ela baixa o resto (voz e reconhecimento de fala).
 
 [Code]
 var
@@ -146,15 +147,25 @@ var
   R: Integer;
   Params: String;
 begin
-  WizardForm.StatusLabel.Caption := 'Preparando o Jarvis: acompanhe na janela verde (alguns minutos)...';
+  WizardForm.StatusLabel.Caption := 'Preparando o Jarvis: acompanhe na janela verde...';
   WizardForm.ProgressGauge.Style := npbstMarquee;
   Params := '-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + ExpandConstant('{app}\instalar_dependencias.ps1') + '"';
-  if WizardIsTaskSelected('cerebrolocal') then
-    Params := Params + ' -Ollama';
   if WizardSilent() then
+  begin
     Params := Params + ' -Silencioso';
+    if WizardIsTaskSelected('cerebrolocal') then
+      Params := Params + ' -Ollama';
+  end
+  else
+    Params := Params + ' -SoBase';     // so o Python e a tela; o resto baixa depois das escolhas
   if Exec('powershell.exe', Params, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, R) and (R = 0) then
-    Preparado := True
+  begin
+    Preparado := True;
+    // abre as telas de boas-vindas (nome, rotina, ferramentas, voz, cerebro) ANTES do download grande
+    if not WizardSilent() then
+      Exec(ExpandConstant('{app}\.venv\Scripts\pythonw.exe'), '"' + ExpandConstant('{app}\jarvis_setup.py') + '" --instalacao',
+           ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, R);
+  end
   else
     SuppressibleMsgBox('A preparação do Jarvis não terminou (internet instável ou instalação cancelada).' + #13#10#13#10 +
            'Abra o JarvisSetup.exe de novo quando quiser: ele continua de onde parou.', mbError, MB_OK, IDOK);
