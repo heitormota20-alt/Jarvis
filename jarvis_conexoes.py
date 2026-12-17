@@ -22,7 +22,7 @@ ARQ_CONFIG = os.path.join(PASTA, "jarvis_config.json")
 
 def _ler() -> dict:
     try:
-        with open(ARQ_CONFIG, encoding="utf-8") as f:
+        with open(ARQ_CONFIG, encoding="utf-8-sig") as f:
             return json.load(f)
     except (OSError, ValueError):
         return {}

@@ -199,7 +199,7 @@ def _config() -> dict:
     if agora - _CFG["t"] < 0.5:
         return _CFG["d"]
     try:
-        with open(os.path.join(PASTA, "jarvis_config.json"), encoding="utf-8") as f:
+        with open(os.path.join(PASTA, "jarvis_config.json"), encoding="utf-8-sig") as f:
             _CFG["d"] = json.load(f)
     except (OSError, ValueError):
         _CFG["d"] = {}
@@ -5114,18 +5114,15 @@ class Ilha(QWidget):
         jv = _jv()
         cfg = _config()
         nivel = str(cfg.get("sarcasmo", "leve")).lower()
-        tom = "formal" if str(cfg.get("tom", "amigo")).lower() == "formal" else "amigo"
+        tom = str(cfg.get("tom", "amigo")).lower()
+        tom = tom if tom in ("formal", "sarcastico") else "amigo"
         ditado = cfg.get("ditado", True) is not False
         atualizar = cfg.get("atualizar_sozinho", True) is not False
-        barra = cfg.get("barra_tarefas", True) is not False
-        esc_win = bool(cfg.get("barra_esconder_windows", False))
         linhas = [
-            ("Jeito de falar", [("Amigo", "amigo"), ("Formal", "formal")], self._set_tom, lambda v: tom == v),
+            ("Jeito de falar", [("Amigo", "amigo"), ("Sarcástico", "sarcastico"), ("Formal", "formal")], self._set_tom, lambda v: tom == v),
             ("Sarcasmo", [("Nenhum", "nenhum"), ("Leve", "leve"), ("Médio", "medio")], self._set_sarcasmo, lambda v: nivel == v),
             ("Ditado", [("Ligado", True), ("Desligado", False)], self._set_ditado, lambda v: ditado == v),
             ("Atualizar sozinho", [("Ligado", True), ("Desligado", False)], self._set_atualizar, lambda v: atualizar == v),
-            ("Barra de baixo", [("Ligada", True), ("Desligada", False)], self._set_barra, lambda v: barra == v),
-            ("Barra do Windows", [("Esconder", True), ("Normal", False)], self._set_esconder_windows, lambda v: esc_win == v),
         ]
         fm = QFontMetrics(fonte(8.5, QFont.DemiBold))
         y = c.top() + 4
@@ -5151,7 +5148,7 @@ class Ilha(QWidget):
             "Sarcasmo: o humor seco de mordomo britânico nas respostas. Vale na próxima fala.",
             "Ditado: segure Ctrl+Windows, fale e solte; o texto é digitado onde estiver o cursor. Shift junto = polir o texto.",
             "Atualizar sozinho: ao abrir, o Jarvis traz a versão mais nova do GitHub (vale na próxima abertura).",
-            "Barra de baixo: barra flutuante com Iniciar, apps, música, volume e hora. Esconder deixa a do Windows em 'ocultar automaticamente' (volta ao normal ao fechar).",
+            "Jeito de falar: Sarcástico é o mordomo de humor seco e papo de mano; fica sério em erro e assunto sério."
         ]
         for t in textos:
             y = self._aj_texto(p, c, y, t, h=34, tam=8)
@@ -6313,11 +6310,12 @@ def iniciar(funcao_jarvis) -> None:
     except Exception as e:  # noqa: BLE001
         ilha.presenca = None
         print("presenca indisponivel:", str(e)[:100])
-    try:     # barra de tarefas flutuante, embaixo (Ajustes > Personalidade liga/desliga)
+    ilha.barra = None
+    try:     # a barra de tarefas personalizada saiu do Jarvis: garante que a barra do Windows esta normal
         import jarvis_barra
-        ilha.barra = jarvis_barra.iniciar(ilha, _config, lambda: cor_estado(getattr(ilha, "estado", "ocioso")), desenhar_mascote)
-    except Exception as e:  # noqa: BLE001
-        print("barra de baixo indisponivel:", str(e)[:100])
+        jarvis_barra.restaurar_barra_windows()
+    except Exception:  # noqa: BLE001
+        pass
     bandeja = QSystemTrayIcon(_icone(), app)
     menu = QMenu()
     chat_win = ChatJanela(ponte)

@@ -596,7 +596,7 @@ SPOTIFY_ESCOPO = (
 
 def _config() -> dict:
     try:
-        with open(ARQ_CONFIG, encoding="utf-8") as f:
+        with open(ARQ_CONFIG, encoding="utf-8-sig") as f:      # -sig: aceita arquivo salvo com BOM (Bloco de Notas)
             return json.load(f)
     except (OSError, ValueError):
         return {}
@@ -5944,15 +5944,26 @@ def main() -> None:
         threading.Thread(target=garantir_ollama, daemon=True).start()   # liga o cerebro enquanto o resto carrega
     # com Gemini/OpenAI/Claude o Ollama so liga se for preciso (reserva ou polir ditado): poupa RAM na abertura
 
-    try:
-        print("Microfone:", sd.query_devices(kind="input")["name"])
-    except Exception as e:  # noqa: BLE001
-        print("Nao encontrei microfone:", e)
-        # nao fecha: a ilha continua aberta e explica o que fazer
-        _ui("resposta", "Não achei o microfone|||Ligue um microfone ou libere o acesso em Configurações do Windows "
-            "› Privacidade e segurança › Microfone (ative 'Permitir que aplicativos da área de trabalho acessem o "
-            "microfone'). Depois feche e abra o Jarvis.|||Jarvis")
-        return
+    avisou_mic = False
+    while True:     # sem microfone o Jarvis NAO fecha: avisa uma vez e fica tentando de novo (a ilha continua aberta)
+        try:
+            print("Microfone:", sd.query_devices(kind="input")["name"])
+            if avisou_mic:
+                _ui("resposta", "Microfone encontrado|||Pode falar comigo: diga 'Jarvis'.|||Jarvis")
+            break
+        except Exception as e:  # noqa: BLE001
+            if not avisou_mic:
+                print("Nao encontrei microfone:", e)
+                _ui("resposta", "Não achei o microfone|||Ligue um microfone ou libere o acesso em Configurações do Windows "
+                    "› Privacidade e segurança › Microfone (ative 'Permitir que aplicativos da área de trabalho acessem o "
+                    "microfone'). Eu fico tentando sozinho.|||Jarvis")
+                avisou_mic = True
+            time.sleep(10)
+            try:
+                sd._terminate()
+                sd._initialize()       # o PortAudio so enxerga microfone novo depois de reiniciar
+            except Exception:  # noqa: BLE001
+                pass
 
     memoria = abrir_memoria() if usar_memoria else None
     print("Memoria do Obsidian:", "ligada" if memoria is not None else "desligada")

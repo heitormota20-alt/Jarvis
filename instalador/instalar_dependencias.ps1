@@ -270,7 +270,7 @@ if ($ok -and $Ollama -and $ramGB -gt 0 -and $ramGB -lt 12) {
 function Ligar-Ollama($exe) {
     # o download do modelo so funciona com o servidor do Ollama ligado
     $null = & $exe list 2>&1
-    if ($LASTEXITCODE -eq 0) { return $true }
+    if ($LASTEXITCODE -eq 0) { "servidor do Ollama ligado (ja estava)" | Out-File $log -Append -Encoding utf8; return $true }
     $app = Join-Path (Split-Path -Parent $exe) "ollama app.exe"
     if (Test-Path $app) { Start-Process -FilePath $app -WindowStyle Hidden } else { Start-Process -FilePath $exe -ArgumentList "serve" -WindowStyle Hidden }
     for ($k = 0; $k -lt 60; $k++) {

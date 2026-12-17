@@ -26,7 +26,7 @@ KOKORO_URLS = [
 
 def _ler() -> dict:
     try:
-        with open(ARQ_CONFIG, encoding="utf-8") as f:
+        with open(ARQ_CONFIG, encoding="utf-8-sig") as f:
             return json.load(f)
     except (OSError, ValueError):
         return {}
