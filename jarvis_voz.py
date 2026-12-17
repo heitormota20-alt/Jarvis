@@ -38,6 +38,15 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
+# A interface (PySide6/Qt) PRECISA carregar antes do reconhecimento de voz (ctranslate2): com o ctranslate2 4.9+
+# carregado primeiro, o Python fecha sem aviso (access violation) ao abrir a ilha. Nao mudar esta ordem.
+try:
+    import PySide6.QtCore  # noqa: F401
+    import PySide6.QtGui  # noqa: F401
+    import PySide6.QtWidgets  # noqa: F401
+except ImportError:
+    pass
+
 import numpy as np
 import sounddevice as sd
 from faster_whisper import WhisperModel
