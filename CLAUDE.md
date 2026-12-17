@@ -37,7 +37,10 @@ Esses documentos guardam o cronograma oficial. Quando um item for concluído e v
 O usuário desinstalou o Jarvis para fazer uma **instalação do zero** e pediu que o **próximo instalador (1.0.14) já tenha o "Conectar com Google"**. Só depois disso ele instala de novo e retoma o teste do WhatsApp.
 
 **1. Conectar com Google (fazer primeiro).** Decisões do usuário:
-- Um botão só, "Conectar com Google", puxa **Agenda e Gmail** juntos. Ele substitui o endereço iCal no cartão "Google Agenda" da etapa "Suas ferramentas" e nos Ajustes. A senha de app do Gmail fica como reserva.
+- **Automático no "Entrar com Google":** qualquer usuário novo, sem configurar nada, clica em "Entrar com Google", escolhe a conta e logo em seguida vê a tela "Permitir Agenda e Gmail", já com a conta escolhida (`login_hint`). Ao chegar em "Suas ferramentas", a Agenda e o Gmail já aparecem conectados. O Google Cloud é configurado uma vez só, pelo dono do Jarvis.
+- São duas telas em sequência, e não tudo no login, de propósito: enquanto o Google não aprovar o app, pedir Agenda e Gmail no login bloquearia o próprio login de quem não é testador. Assim o login funciona para todos, e só a Agenda e o Gmail ficam de fora para quem não estiver liberado.
+- Quem entrou com e-mail ou GitHub vê o botão "Conectar com Google" no cartão "Google Agenda" da etapa "Suas ferramentas" e nos Ajustes, que puxa **Agenda e Gmail** juntos e substitui o endereço iCal. A senha de app do Gmail fica como reserva.
+- Para abrir a todos: a Agenda precisa da verificação do Google, que é grátis (página pública, política de privacidade, vídeo e justificativa). A leitura do Gmail precisa também de uma auditoria de segurança anual paga (CASA); até o usuário decidir pagar, o Gmail pelo login fica limitado aos liberados, e o público usa a senha de app.
 - A credencial é do tipo **"App para computador"** (Desktop app), no mesmo projeto do Google Cloud do "Entrar com Google" (conta pessoal do usuário, não a do trabalho). O Claude cria essa credencial pelo Chrome do usuário (extensão Claude in Chrome); o usuário só acompanha e faz o login.
 - Parou aqui: no PC do trabalho o Chrome abriu o Google Cloud com a conta do trabalho e pediu senha. **Em casa:** abrir `console.cloud.google.com/apis/credentials` já logado na conta dona do projeto e seguir.
 
