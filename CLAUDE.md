@@ -32,18 +32,19 @@ Esses documentos guardam o cronograma oficial. Quando um item for concluído e v
 5. **Desempenho importa:** o Jarvis roda o tempo todo, então evite varreduras pesadas e animações que gastem CPU sem necessidade.
 6. Para mudanças de visual, siga os protótipos do usuário (vídeo e telas) e mostre antes de considerar pronto.
 
-## Pendências atuais (atualizado na 1.0.10, 17/12/2026)
+## Pendências atuais (atualizado na 1.0.11, 17/12/2026)
 
 **Primeiro uso (instalador)**
-- [ ] Animação do robô igual à do protótipo em vídeo
-- [ ] Logo do Jarvis igual ao do protótipo em todas as etapas
+- [ ] Telas iguais ao Figma "JARVIS" (login, cadastro, código, Esqueci a senha em 4 passos, rotina, integrações, voz e atalhos, cérebro, Preparando, espaço de trabalho, ajuda e teste do microfone): feito no código (`jarvis_setup.py`, fontes e ícones em `jarvis_marca.py`), falta validar no PC
+- [ ] Animação do robô igual à do protótipo: segue o movimento do Figma (entrada + balanço de 6,1 s); falta validar no PC
+- [ ] Logo do Jarvis igual ao do protótipo em todas as etapas: feito no código, falta validar no PC
 - [x] Cérebro: usar dois juntos (nuvem com o Local de reserva); feito na 1.0.10, falta validar no PC
 - [x] Marcar as opções recomendadas em cada etapa (ferramentas e cérebro); falta validar no PC
 - [ ] Título da etapa "Sua rotina" com nome longo: agora tem quebra de linha fixa; conferir no PC se ainda quebra em três linhas
-- [ ] Cadastro com nome, e-mail, data de nascimento e CPF, todos obrigatórios
-- [ ] Login e "Esqueci a senha" com Supabase. O banco já existe (tabela de perfis protegida, CPF validado); falta ligar as telas e configurar o SMTP grátis (Resend) para os e-mails com código
-- [ ] Aceite de privacidade (LGPD) no cadastro
-- [ ] Atualizar o README quando o cadastro entrar (hoje ele diz "sem contas, sem servidor próprio")
+- [ ] Cadastro com nome, e-mail, data de nascimento e CPF, todos obrigatórios: feito no código, falta validar no PC
+- [ ] Login (e-mail, Google, GitHub) e "Esqueci a senha" com Supabase: telas ligadas; Supabase configurado pelo usuário; falta validar no PC
+- [ ] Aceite de privacidade (LGPD) no cadastro: feito no código, falta validar no PC
+- [x] README atualizado com o cadastro e o novo fluxo do primeiro uso
 
 **Ferramentas rápidas (inspiradas no Nusa)**
 - [ ] Calculadora e câmbio na ilha e por voz ("quanto é 100 dólares em reais"), com cotação de fonte gratuita

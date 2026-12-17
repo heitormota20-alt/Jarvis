@@ -1,4 +1,4 @@
-; Instalador do Jarvis (Inno Setup 6). Gerado no GitHub Actions: .github/workflows/instalador.yml
+﻿; Instalador do Jarvis (Inno Setup 6). Gerado no GitHub Actions: .github/workflows/instalador.yml
 ; Instala so para o usuario (sem administrador) em %LOCALAPPDATA%\Programs\Jarvis.
 ; Python, bibliotecas e cache ficam dentro dessa pasta; desinstalar remove tudo.
 

@@ -76,7 +76,7 @@ MIT. Veja `LICENSE`.
 
 ## Primeiro uso
 
-Na primeira vez, o Jarvis abre a tela de boas-vindas: criar conta (obrigatória, com código por e-mail; ou Entrar / Esqueci a senha) → sua rotina (foco, tarefas, mensagens, rotina de trabalho) → voz → cérebro → Obsidian (opcional). As escolhas ficam no `jarvis_config.json` deste PC. Para ver de novo: `jarvis --setup`.
+Na primeira vez, o Jarvis abre a tela de boas-vindas: entrar ou criar conta (obrigatória, com código por e-mail; também dá para entrar com Google ou GitHub, e tem "Esqueci minha senha") → sua rotina (foco, tarefas, mensagens, rotina de trabalho) → integrações (opcional: agenda, Todoist, Gmail, Spotify, Trello e a pasta do Obsidian) → voz e atalhos → cérebro → espaço de trabalho. As escolhas ficam no `jarvis_config.json` deste PC. Para ver de novo: `jarvis --setup`.
 
 ## Instalar (usuário final)
 
