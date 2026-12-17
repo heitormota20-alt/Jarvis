@@ -5309,8 +5309,9 @@ class Ilha(QWidget):
         self._aj_status(p, c, c.top() + 2, ok, "Spotify", "Música, volume, capa e letra", tipo="spotify")
 
     def _aj_agenda(self, p, c):
-        ok = bool(_config().get("agenda_ics"))
-        self._aj_status(p, c, c.top() + 2, ok, "Google Agenda", "Compromissos de hoje e amanhã (iCal)", tipo="agenda")
+        cfg = _config()
+        ok = bool(cfg.get("agenda_ics")) or bool(cfg.get("google_refresh") and "calendar" in str(cfg.get("google_escopos", "")))
+        self._aj_status(p, c, c.top() + 2, ok, "Google Agenda", "Compromissos de hoje e amanhã (Conectar com Google)", tipo="agenda")
 
     def _aj_trello(self, p, c):
         ok = bool(_config().get("trello_key") and _config().get("trello_token"))
@@ -5845,7 +5846,7 @@ def _buscar_noticia():
 
 def _buscar_agenda():
     jv = _jv()
-    if not jv._config().get("agenda_ics"):
+    if not jv.agenda_conectada():
         return None
     ok, ev = jv.obter_eventos(2)
     if not ok:

@@ -1,4 +1,9 @@
-## Novidades da 1.0.13
+## Novidades da 1.0.14
+
+- **Conectar com Google:** um clique e o Google pergunta se o Jarvis pode ver a sua agenda e os seus e-mails. Sem copiar endereço iCal nem criar senha de app. Quem entra com o Google já recebe essa tela logo depois do login. Em "Suas ferramentas", a Agenda e o Gmail viraram um cartão só. A agenda é só leitura, lê todas as agendas marcadas na sua lista, e o acesso fica guardado só no seu PC.
+- Enquanto o Google analisa o app, ele mostra o aviso "O Google não verificou este app". Clique em **Continuar**.
+
+## Da 1.0.13
 
 - **WhatsApp pelo WAHA (em teste):** em "Suas ferramentas" (primeiro uso) ou em Ajustes › WhatsApp, o Jarvis instala o Docker e conecta o seu WhatsApp pelo código QR. As mensagens saem sem abrir o WhatsApp nem mexer no teclado, e o card mostra o nome real do contato antes de enviar. Ocupa cerca de 3 GB; na primeira vez o Windows pede permissão de administrador e pode ser preciso reiniciar o PC (depois o Jarvis continua sozinho). O Docker é grátis para uso pessoal e para empresas com menos de 250 pessoas.
 - WhatsApp mais seguro: o "sim" por voz só vale como resposta curta ("sim", "pode mandar"), e uma frase solta da conversa ao lado não confirma mais o envio. Com o WAHA conectado, se o contato não for achado, o Jarvis avisa em vez de abrir o primeiro resultado da busca.

@@ -1169,13 +1169,31 @@ def conectar_agenda() -> None:
 _cache_ics: dict = {}
 
 
+def agenda_conectada() -> bool:
+    if _config().get("agenda_ics"):
+        return True
+    try:
+        import jarvis_google
+        return jarvis_google.tem_agenda()
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def obter_eventos(dias: int = 7, url: str = ""):
     """(True, [eventos]) ou (False, mensagem). Evento: titulo, inicio(datetime local), fim, dia_inteiro, local."""
     import datetime as dt
 
+    if not url:
+        try:
+            import jarvis_google
+            if jarvis_google.tem_agenda():
+                return True, jarvis_google.eventos(dias)
+        except Exception as e:  # noqa: BLE001
+            if not _config().get("agenda_ics"):
+                return False, f"Nao consegui ler a agenda do Google: {str(e)[:80]}"
     url = url or _config().get("agenda_ics")
     if not url:
-        return False, "A agenda ainda nao esta conectada. Rode jarvis --conectar-agenda."
+        return False, "A agenda ainda nao esta conectada. Conecte com o Google em Ajustes > Google Agenda."
     try:
         import icalendar
         import recurring_ical_events
@@ -1669,6 +1687,9 @@ _GMAIL_ESCOPO = "https://mail.google.com/ openid email"
 def gmail_client():
     """(client_id, client_secret) do app criado no Google Cloud; aceita o JSON baixado (client_secret*.json) na pasta do Jarvis."""
     c = _config()
+    import jarvis_google
+    if jarvis_google.disponivel() and (c.get("gmail_via_google") or not (c.get("gmail_client_id") or c.get("gmail_refresh"))):
+        return jarvis_google.CLIENTE_ID, jarvis_google.CLIENTE_SEGREDO     # o cliente do proprio Jarvis
     if c.get("gmail_client_id") and c.get("gmail_client_secret"):
         return c["gmail_client_id"], c["gmail_client_secret"]
     try:
@@ -1709,6 +1730,20 @@ def gmail_conectar_navegador() -> str:
     import secrets
     import urllib.parse
     import webbrowser
+    import jarvis_google
+    c0 = _config()
+    if jarvis_google.disponivel() and (c0.get("gmail_via_google") or not c0.get("gmail_client_id")):
+        # Conectar com Google: um clique so conecta o Gmail e a Agenda
+        GMAIL_ESTADO[:] = ["conectando", "Aguardando voce permitir no navegador..."]
+        ok, msg = jarvis_google.conectar(c0.get("conta_email", "") or c0.get("gmail_user", ""))
+        _GMAIL_TOKEN.update({"v": "", "ate": 0.0})
+        _GMAIL_ULTIMO[0] = 0
+        if not ok or not jarvis_google.tem_gmail():
+            GMAIL_ESTADO[:] = ["erro", msg if not ok else "O Gmail nao foi permitido na tela do Google."]
+            return GMAIL_ESTADO[1]
+        GMAIL_ESTADO[:] = ["", ""]
+        ganhar_xp(10, "gmail")
+        return msg
     cli = gmail_client()
     if not cli:
         GMAIL_ESTADO[:] = ["erro", "Falta o arquivo client_secret do Google Cloud na pasta do Jarvis."]
@@ -1812,6 +1847,9 @@ def gmail_conectar_senha(user: str, senha: str) -> str:
 def gmail_desconectar() -> str:
     c = _config()
     tok = c.get("gmail_refresh")
+    if c.get("gmail_via_google"):
+        tok = ""                                   # o mesmo acesso serve a Agenda: so tira o Gmail daqui
+        c.pop("gmail_via_google", None)
     if tok:
         try:
             _post_form("https://oauth2.googleapis.com/revoke", {"token": tok})
@@ -2876,7 +2914,7 @@ def resumo_dia():
 
     h = time.localtime().tm_hour
     periodo = "Bom dia" if 5 <= h < 12 else "Boa tarde" if 12 <= h < 18 else "Boa noite"
-    tem_agenda = bool(_config().get("agenda_ics"))
+    tem_agenda = agenda_conectada()
     with ThreadPoolExecutor(max_workers=4) as ex:
         f_clima = ex.submit(_consultar_clima)
         f_agenda = ex.submit(falar_agenda, "hoje") if tem_agenda else None

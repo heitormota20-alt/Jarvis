@@ -36,13 +36,23 @@ Esses documentos guardam o cronograma oficial. Quando um item for concluído e v
 
 O usuário desinstalou o Jarvis para fazer uma **instalação do zero** e pediu que o **próximo instalador (1.0.14) já tenha o "Conectar com Google"**. Só depois disso ele instala de novo e retoma o teste do WhatsApp.
 
-**1. Conectar com Google (fazer primeiro).** Decisões do usuário:
+**1. Conectar com Google — feito no código (17/12/2026), validado no PC com a conta do dono; falta o instalador 1.0.14.**
+- Google Cloud (projeto `heitor458-efc12`): API da Agenda ligada; escopos `openid email profile`, `calendar.readonly` e `https://mail.google.com/`; cliente "Jarvis (computador)" criado. O ID e o segredo **não estão no git**: o GitHub bloqueou o push ("Google OAuth Client Secret"), e o usuário preferiu não liberar no PC do trabalho. O `jarvis_google.py` lê o arquivo `jarvis_google_cliente.json` na pasta do Jarvis (no `.gitignore`; formato `{"installed": {"client_id", "client_secret"}}`). Sem o arquivo, `disponivel()` é falso e tudo volta ao jeito antigo (iCal e senha de app). Há uma cópia em `Clientes\Heitor Mota\Jarvis\google_cliente_computador.json`, no PC do trabalho (OneDrive).
+- **Falta antes do instalador 1.0.14 (decidir em casa):**
+  - (a) Liberar a chave no GitHub (link da proteção de push, logado como heitormota20-alt) e embutir de volta no código. É o recomendado, porque o Google diz que a chave de "app para computador" não é confidencial, e assim a atualização automática também leva o Google.
+  - (b) Guardar o JSON como segredo do GitHub Actions e fazer o `instalador.yml` gravar o `jarvis_google_cliente.json` no instalador. Nesse caso, quem atualizar sozinho não recebe o arquivo.
+  - Só depois disso: `instalador/VERSAO` = 1.0.14. As notas da 1.0.14 já estão em `instalador/NOTAS.md`.
+- Código: `jarvis_google.py` (conectar, renovar, eventos da Agenda por todas as agendas marcadas, janela "Conectar com Google", `--autoteste`). O Gmail usa o mesmo acesso (`gmail_via_google`). Em "Suas ferramentas" a Agenda e o Gmail viraram o cartão "Google Agenda e Gmail". Depois do "Entrar com Google" a tela de permissão abre sozinha com a mesma conta.
+- Validado no PC: a permissão, a Agenda (7 compromissos), o Gmail por IMAP e a renovação do acesso.
+- **Falta para qualquer pessoa conseguir:** o app no Google está em **"Testando"**. Só os e-mails da lista de usuários de teste entram, e isso vale até para o "Entrar com Google". Por enquanto só `heitormota20@gmail.com` está na lista. Para abrir a todos, é preciso publicar o app ("Público-alvo > Publicar app"). Antes disso, o Google pede na página de Branding o link da página inicial e o da política de privacidade. A ideia é publicar os dois no GitHub Pages (`docs/`), e o usuário precisa dar o OK porque a página fica pública. Depois de publicado: aviso de "app não verificado", limite de 100 pessoas, e verificação do Google para tirar o aviso (a do Gmail exige a auditoria CASA paga).
+
+Decisões do usuário (histórico):
 - **Automático no "Entrar com Google":** qualquer usuário novo, sem configurar nada, clica em "Entrar com Google", escolhe a conta e logo em seguida vê a tela "Permitir Agenda e Gmail", já com a conta escolhida (`login_hint`). Ao chegar em "Suas ferramentas", a Agenda e o Gmail já aparecem conectados. O Google Cloud é configurado uma vez só, pelo dono do Jarvis.
 - São duas telas em sequência, e não tudo no login, de propósito: enquanto o Google não aprovar o app, pedir Agenda e Gmail no login bloquearia o próprio login de quem não é testador. Assim o login funciona para todos, e só a Agenda e o Gmail ficam de fora para quem não estiver liberado.
 - Quem entrou com e-mail ou GitHub vê o botão "Conectar com Google" no cartão "Google Agenda" da etapa "Suas ferramentas" e nos Ajustes, que puxa **Agenda e Gmail** juntos e substitui o endereço iCal. A senha de app do Gmail fica como reserva.
 - Para abrir a todos: a Agenda precisa da verificação do Google, que é grátis (página pública, política de privacidade, vídeo e justificativa). A leitura do Gmail precisa também de uma auditoria de segurança anual paga (CASA); até o usuário decidir pagar, o Gmail pelo login fica limitado aos liberados, e o público usa a senha de app.
 - A credencial é do tipo **"App para computador"** (Desktop app), no mesmo projeto do Google Cloud do "Entrar com Google" (conta pessoal do usuário, não a do trabalho). O Claude cria essa credencial pelo Chrome do usuário (extensão Claude in Chrome); o usuário só acompanha e faz o login.
-- Parou aqui: no PC do trabalho o Chrome abriu o Google Cloud com a conta do trabalho e pediu senha. **Em casa:** abrir `console.cloud.google.com/apis/credentials` já logado na conta dona do projeto e seguir.
+- A credencial foi criada pelo Chrome do usuário, logado na conta dona do projeto.
 
 No Google Cloud:
 - Criar o cliente OAuth "App para computador".
@@ -72,9 +82,9 @@ No código:
 - No PC do trabalho, o push só passa pelo Git Credential Manager: `git -c credential.https://github.com.helper= -c credential.https://github.com.helper=manager push origin main`.
 - Autor dos commits: `Heitor Mota <heitormota20-alt@users.noreply.github.com>`.
 
-## Pendências atuais (atualizado na 1.0.13, 17/12/2026)
+## Pendências atuais (atualizado na 1.0.14, 17/12/2026)
 
-**Próximo:** "Conectar com Google" (Agenda + Gmail) no instalador 1.0.14. Veja "Onde paramos" acima.
+**Próximo:** publicar o app no Google (páginas públicas + "Publicar app") para qualquer e-mail conseguir entrar; depois a instalação do zero com a 1.0.14 e o teste do WAHA. Veja "Onde paramos" acima.
 
 **Primeiro uso (instalador)**
 - [ ] Cérebro obrigatório (1.0.12): a chave é testada de verdade antes de seguir, o cérebro local só conclui com o Ollama e o Gemma prontos, e sem cérebro a ilha não abre (o Jarvis abre direto na tela do cérebro). Feito no código e testado com cliques simulados; falta validar no PC com uma chave real e com a instalação do Ollama
@@ -130,6 +140,7 @@ No código:
   - `jarvis_paineis.py`, `jarvis_popups.py`: painéis e cartões
   - `jarvis_barra.py`: detecção de tela cheia e restauração da barra do Windows (a barra personalizada saiu na 1.0.7)
   - `jarvis_whatsapp.py`, `jarvis_conexoes.py`, `jarvis_claude.py`, `jarvis_hook.py`: integrações
+  - `jarvis_google.py`: Conectar com Google (Agenda e Gmail num clique, OAuth do app para computador)
   - `jarvis_waha.py`: WhatsApp pelo WAHA (API local no Docker). Só para mensagens pontuais, nunca disparo em massa
   - `jarvis_disco.py`, `jarvis_teclas.py`, `jarvis_volapp.py`, `jarvis_midia.py`, `jarvis_habitos.py`: recursos específicos
   - `jarvis_atualizar.py`: atualizador automático
@@ -142,7 +153,7 @@ No código:
 - Rodar: `jarvis.cmd` (ou `python jarvis_voz.py`). Refazer a configuração: `jarvis.cmd --setup`.
 - Diagnóstico e testes: `jarvis.cmd --diagnostico`, `--testar-bluetooth`, `--testar-notificacoes`.
 - Conectar serviços: pelo botão Conectar nos Ajustes ou pela etapa "Suas ferramentas" do primeiro uso (sem terminal). Pela linha de comando também: `--conectar-trello`, `--conectar-todoist`, `--conectar-gmail`, `--conectar-agenda`, `--conectar-spotify`, `--conectar-claude`.
-- Autotestes offline: `python jarvis_disco.py --autoteste`, `python jarvis_teclas.py --autoteste`, `python jarvis_vozstudio.py --autoteste`, `python jarvis_conexoes.py --autoteste`, `python jarvis_waha.py --autoteste`.
+- Autotestes offline: `python jarvis_disco.py --autoteste`, `python jarvis_teclas.py --autoteste`, `python jarvis_vozstudio.py --autoteste`, `python jarvis_conexoes.py --autoteste`, `python jarvis_waha.py --autoteste`, `python jarvis_google.py --autoteste`.
 - Checagem rápida (a mesma da CI): `python -m py_compile jarvis_*.py`.
 - A maior parte do Jarvis (microfone, ilha, Windows APIs) **só roda no Windows**. Fora dele, valide com `py_compile` e autotestes, e deixe o item como "falta validar no PC".
 

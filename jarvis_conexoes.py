@@ -37,14 +37,21 @@ def _gravar(novos: dict, tirar: tuple = ()) -> None:
         json.dump(cfg, f, indent=2, ensure_ascii=False)
 
 
+def _google():
+    import jarvis_google
+    return jarvis_google
+
+
 def conectado(tipo: str, cfg: dict | None = None) -> bool:
     c = _ler() if cfg is None else cfg
     if tipo == "todoist":
         return bool(str(c.get("todoist_token", "")).strip() or str(c.get("todoist_ics", "")).strip())
     if tipo == "agenda":
-        return bool(str(c.get("agenda_ics", "")).strip())
+        return bool(str(c.get("agenda_ics", "")).strip()) or _google().tem_agenda(c)
     if tipo == "gmail":
-        return bool(c.get("gmail_user") and c.get("gmail_senha"))
+        return bool(c.get("gmail_user") and (c.get("gmail_senha") or c.get("gmail_refresh")))
+    if tipo == "google":
+        return _google().conectado(c)
     if tipo == "trello":
         return bool(c.get("trello_key") and c.get("trello_token"))
     if tipo == "spotify":
@@ -363,8 +370,14 @@ FERRAMENTAS = {
 
 
 # ------------------------------------------------------------------ janela
-def dialogo(tipo: str, pai=None, escuro: bool = False) -> bool:
-    """Abre a janela de conexao. True se conectou (e salvou)."""
+def dialogo(tipo: str, pai=None, escuro: bool = False, manual: bool = False) -> bool:
+    """Abre a janela de conexao. True se conectou (e salvou).
+    Agenda e Gmail abrem o "Conectar com Google" (um clique); manual=True abre o jeito antigo (iCal / senha de app)."""
+    if tipo == "google" and not _google().disponivel():
+        tipo, manual = "agenda", True
+    if tipo in ("google", "agenda", "gmail") and not manual and _google().disponivel():
+        volta = None if tipo == "google" else (lambda: dialogo(tipo, pai, escuro, manual=True))
+        return _google().dialogo(pai, escuro=escuro, manual=volta)
     if tipo == "whatsapp":                      # WAHA: janela propria (Docker + QR), em jarvis_waha.py
         import jarvis_waha
         return jarvis_waha.dialogo(pai, escuro=escuro)

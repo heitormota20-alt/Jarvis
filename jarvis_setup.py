@@ -1876,7 +1876,7 @@ def executar() -> bool:
             v.addWidget(self.b_rot)
             v.addStretch(1)
 
-        _FERR = [("agenda", "AG", "rotina"), ("todoist", "TD", "tarefas"), ("gmail", "GM", "mensagens"),
+        _FERR = [("google", "GO", ("rotina", "mensagens")), ("todoist", "TD", "tarefas"),
                  ("whatsapp", "WA", "mensagens"), ("spotify", "SP", "foco"), ("trello", "TR", ""), ("obsidian", "OB", "")]
 
         def _pag_ferramentas(self):
@@ -1902,10 +1902,16 @@ def executar() -> bool:
             lista.setWidget(dentro)
             lista.viewport().setStyleSheet("background:transparent;")
             self.linhas_ferr = {}
+            import jarvis_google
+            if not jarvis_google.disponivel():      # sem o cliente do Google: Agenda (iCal) e Gmail (senha de app)
+                self._FERR = [("agenda", "AG", "rotina"), ("gmail", "GM", "mensagens")] + self._FERR[1:]
             for tipo, sigla, _obj in self._FERR:
                 if tipo == "obsidian":
                     c = Cartao(sigla, "Obsidian", "Respostas com o que você já anotou", "Escolher pasta", chave=tipo)
                     c.clicked.connect(self._escolher_vault)
+                elif tipo == "google":              # um clique: Agenda + Gmail (jarvis_google.py)
+                    c = Cartao(sigla, "Google Agenda e Gmail", "Compromissos e e-mails, num clique", "Conectar", chave=tipo)
+                    c.clicked.connect(lambda _c=False: self._conectar("google"))
                 elif tipo == "whatsapp":            # janela propria (instala o Docker e mostra o QR): jarvis_waha.py
                     c = Cartao(sigla, "WhatsApp", "Mandar mensagens, sempre com o seu OK", "Conectar", chave=tipo)
                     c.clicked.connect(lambda _c=False: self._conectar("whatsapp"))
@@ -1940,8 +1946,12 @@ def executar() -> bool:
                     ordem.append((2, c))
                     continue
                 ok = jarvis_conexoes.conectado(tipo)
-                rec = bool(obj) and obj in objetivos and not ok
-                c.mudar(marcado=ok, acao="Conectado ✓" if ok else "Conectar", selo="Recomendado" if rec else "")
+                objs = obj if isinstance(obj, tuple) else (obj,)
+                rec = any(o and o in objetivos for o in objs) and not ok
+                acao = "Conectado ✓" if ok else "Conectar"
+                if tipo == "google" and not ok and self._google_auto.get("rodando"):
+                    acao = "Aguardando…"
+                c.mudar(marcado=ok, acao=acao, selo="Recomendado" if rec else "")
                 ordem.append((0 if rec else 1, c))
             for _p, c in sorted(ordem, key=lambda x: x[0]):
                 self.lista_ferr.removeWidget(c)
@@ -2536,8 +2546,35 @@ def executar() -> bool:
                 self.pendente = None
                 if not self.nome.text().strip():
                     self.nome.setText(str(jarvis_conta.sessao().get("nome", ""))[:30])
+                if prov == "google":
+                    self._google_automatico(jarvis_conta.sessao().get("email", ""))
                 self._pos_login(botao)
             self._rede(botao, lambda: jarvis_conta.entrar_com(prov), depois)
+
+        _google_auto: dict = {}
+
+        def _google_automatico(self, email):
+            """Logo depois do Entrar com Google: o navegador ja abre a tela "Permitir Agenda e Gmail" com a mesma
+            conta. Se a pessoa nao permitir, o login segue normal e o cartao do Google fica para depois."""
+            import jarvis_google
+            if not jarvis_google.disponivel() or jarvis_google.conectado() or self._google_auto.get("rodando"):
+                return
+            self._google_auto = {"rodando": True}
+
+            def run():
+                try:
+                    jarvis_google.conectar(email)
+                except Exception as e:  # noqa: BLE001
+                    print("Conectar com Google falhou:", e)
+                self._google_auto = {}
+            threading.Thread(target=run, daemon=True).start()
+
+            def olhar():
+                if self.atual == FERR:
+                    self._atualizar_ferr()
+                if self._google_auto.get("rodando"):
+                    QTimer.singleShot(800, olhar)
+            QTimer.singleShot(800, olhar)
 
         # --- esqueci a senha (4 passos)
         def _abrir_recuperar(self):
