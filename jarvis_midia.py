@@ -65,7 +65,8 @@ while ($true) {
     } catch { $saida = @{ ok = $true; sessao = $false } }
     [Console]::Out.WriteLine(($saida | ConvertTo-Json -Compress))
     [Console]::Out.Flush()
-    Start-Sleep -Milliseconds 1500
+    # nada tocando: olha com metade da frequencia (o Jarvis considera o dado valido por 10 s)
+    if ($saida.sessao) { Start-Sleep -Milliseconds 1500 } else { Start-Sleep -Milliseconds 3000 }
 }
 '''
 

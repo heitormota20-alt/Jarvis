@@ -1693,6 +1693,8 @@ class Ilha(QWidget):
     def _lembretes_trello(self) -> None:
         T = self.dados.get("trello") or {}
         for c in T.get("cartoes", []):
+            if c.get("concluido"):
+                continue                  # cartao ja marcado como feito no Trello: nao avisa "vence em"
             try:
                 d = dt.datetime.fromisoformat(c["due"]).astimezone()
             except (ValueError, KeyError):

@@ -60,6 +60,11 @@ def _carregar() -> None:
     a = D["foco"].get("ativo")                         # restaura o foco se o Jarvis reiniciou no meio
     if a and a.get("inicio", 0) + a.get("dur", 0) > time.time():
         FOCO.update(fase=a["fase"], inicio=a["inicio"], dur=a["dur"])
+    if "td_filtro_v" not in D:
+        # antes desta versao, toda tarefa com horario do Todoist virava lembrete do Jarvis. Quem ja usava assim
+        # (migrado_td) continua igual, para nao perder lembretes antigos criados sem a etiqueta "jarvis".
+        D["td_legado"] = bool(D.get("migrado_td"))
+        D["td_filtro_v"] = 1
     _salvar()
 
 
@@ -417,11 +422,27 @@ def _td_on() -> bool:
         return False
 
 
+def _td_todos() -> bool:
+    """True: toda tarefa com horario do Todoist vale como lembrete (jeito antigo). False (padrao em instalacao nova):
+    so as que o Jarvis criou (etiqueta "jarvis") e as de remedio. Config: "lembretes_todoist": "jarvis" | "todos"."""
+    modo = str(_cfg().get("lembretes_todoist") or "").strip().lower()
+    if modo in ("todos", "jarvis"):
+        return modo == "todos"
+    return bool(D.get("td_legado"))
+
+
+def _td_meus(tarefas: list) -> list:
+    """Tira as tarefas que a pessoa criou direto no Todoist (nao sao lembretes do Jarvis)."""
+    if _td_todos():
+        return list(tarefas)
+    return [t for t in tarefas if t.get("do_jarvis")]
+
+
 def _td_enviar(l: dict) -> bool:
     """Cria no Todoist uma tarefa (com hora) para o lembrete l. Uma tarefa por horario. True se tudo foi criado."""
     try:
         for h in l["horas"]:
-            corpo = {"content": l["texto"]}
+            corpo = {"content": l["texto"], "labels": ["jarvis"]}     # etiqueta: so estes viram alarme no Jarvis
             if l.get("em"):
                 corpo["due_datetime"] = dt.datetime.fromtimestamp(l["em"]).strftime("%Y-%m-%dT%H:%M:%S")
             elif l.get("recorrente"):
@@ -433,7 +454,7 @@ def _td_enviar(l: dict) -> bool:
             else:
                 corpo["due_datetime"] = f"{l['data']}T{h}:00"
             if l.get("remedio"):
-                corpo["labels"] = ["remedio"]
+                corpo["labels"].append("remedio")
             _TD["criar"](corpo)
         return True
     except Exception:  # noqa: BLE001
@@ -470,7 +491,7 @@ def lembrete_criar(fala: str):
 
 def _td_lembretes() -> list:
     try:
-        return [t for t in _TD["pendentes"](True) if t.get("hora")]
+        return _td_meus([t for t in _TD["pendentes"](True) if t.get("hora")])
     except Exception:  # noqa: BLE001
         return []
 
@@ -654,13 +675,18 @@ def _tick_todoist() -> None:
         try:
             if not D.get("migrado_td"):
                 migrar_para_todoist()
+            if not D.get("td_desde"):
+                # primeira vez com o Todoist ligado: o que venceu antes disso nao e "enquanto voce estava fora"
+                with _L:
+                    D["td_desde"] = time.time()
+                    _salvar()
             agora = dt.datetime.now()
             no_prazo, perdidos = [], []
-            for t in _TD["pendentes"](False):
+            for t in _td_meus(_TD["pendentes"](False)):
                 if not t.get("quando"):
                     continue
                 alvo = dt.datetime.fromisoformat(t["quando"])
-                if agora < alvo or alvo.date() != agora.date():
+                if agora < alvo or alvo.date() != agora.date() or alvo.timestamp() < D["td_desde"]:
                     continue
                 chave = f"td|{t['id']}|{alvo.isoformat()}"
                 if chave in D["disparos"]:

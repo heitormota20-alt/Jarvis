@@ -203,8 +203,17 @@ class Presenca:
             return
         gk = ctypes.windll.user32.GetAsyncKeyState
         antes = [False] * 256
+        li = _Lii(ctypes.sizeof(_Lii), 0)
+        ult_entrada = -1
         while self.ativo:
             try:
+                # ninguem mexeu no teclado nem no mouse desde a ultima olhada: nada a contar. Assim nao percorre
+                # as 247 teclas 12x por segundo com o PC parado (era um custo fixo de CPU o dia todo).
+                ctypes.windll.user32.GetLastInputInfo(ctypes.byref(li))
+                if li.dwTime == ult_entrada and not any(antes):
+                    time.sleep(0.08)
+                    continue
+                ult_entrada = li.dwTime
                 n = 0
                 for vk in range(8, 255):
                     if vk in (1, 2, 4):
