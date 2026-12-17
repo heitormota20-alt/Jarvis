@@ -110,9 +110,21 @@ def ilha_ja_aberta() -> bool:
         sk.close()
 
 
+def falta_cerebro() -> bool:
+    """Ja configurado, mas sem nenhum cerebro que responda (nuvem sem chave e sem o Gemma local instalado).
+
+    Sem cerebro o Jarvis ouve e fica mudo; entao ele abre direto na escolha do cerebro e so segue depois de conectar.
+    """
+    try:
+        import jarvis_conexoes
+        return bool(_ler().get("setup_ok")) and not jarvis_conexoes.cerebro_pronto()
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def precisa() -> bool:
-    """True quando este computador ainda nao passou pela primeira configuracao."""
-    return not _ler().get("setup_ok") or "--setup" in sys.argv
+    """True quando este computador ainda nao passou pela primeira configuracao (ou esta sem cerebro)."""
+    return not _ler().get("setup_ok") or "--setup" in sys.argv or falta_cerebro()
 
 
 def baixar_kokoro(progresso=None) -> bool:
@@ -1449,6 +1461,8 @@ def executar() -> bool:
             self.extra_fim = []
             self.arrasto = None
             self.atual = ENTRAR
+            # ja configurado, mas sem cerebro: abre direto na escolha do cerebro (o resto da configuracao fica como esta)
+            self.so_cerebro = not INSTALANDO and "--setup" not in sys.argv and falta_cerebro()
             self._montar()
             self.anim = QTimer(self)
             self.anim.timeout.connect(self._quadro)
@@ -1456,6 +1470,9 @@ def executar() -> bool:
             if INSTALANDO and _ler().get("setup_ok") and not deps_ok():
                 self.nome.setText(str(_ler().get("usuario_nome", ""))[:30])
                 self._ir(PREP)
+            elif self.so_cerebro:
+                self.nome.setText(str(_ler().get("usuario_nome", ""))[:30])
+                self._ir(CEREBRO)
             else:
                 self._ir(ENTRAR)
                 if jarvis_conta.logado():
@@ -2032,6 +2049,8 @@ def executar() -> bool:
             local_primeiro = cabe_local and self.ram >= 16
             v = self._pagina(topo=121)
             self._intro(v, "Escolha meu cérebro.",
+                        "Sem um cérebro conectado eu não consigo responder. Conecte a chave de uma IA ou o cérebro local."
+                        if self.so_cerebro else
                         "Selecione o modelo de IA que o Jarvis vai usar para responder e ajudar nas suas tarefas.")
             g = 16 if cabe_local else 21        # com o quarto cartao (Local) os respiros encolhem para caber
             v.addSpacing(s(g))
@@ -2059,9 +2078,16 @@ def executar() -> bool:
                 b.setChecked(b.chave == atual)
             if self.g_cer.checkedButton() is None:
                 self.g_cer.buttons()[0].setChecked(True)
-            self.c_chave = Campo("", "Cole a chave (dá para colar depois)", senha=True, altura=46, fundo="#FCFCFC",
+            self.c_chave = Campo("", "Cole a chave", senha=True, altura=46, fundo="#FCFCFC",
                                  borda="#D5DACF", maximo=300)
             self.chave = self.c_chave.ent
+            self.chave.returnPressed.connect(self._avancar)
+            # a chave e obrigatoria: o link para pegar a chave fica dentro do campo, antes do olho (sem linha a mais)
+            self.link_chave = Link("Pegar a chave  ↗", px=12)
+            self.link_chave.setFocusPolicy(Qt.NoFocus)
+            self.link_chave.clicked.connect(self._abrir_pagina_chave)
+            lay_campo = self.c_chave.mol.layout()
+            lay_campo.insertWidget(lay_campo.count() - 1, self.link_chave)
             self.box_chave = self._caixa(self.c_chave, 10 if cabe_local else 12)
             v.addWidget(self.box_chave)
             self.op_reserva = Caixa("Usar também o cérebro local como reserva (~10 GB)", px=12, peso=500)
@@ -2073,25 +2099,35 @@ def executar() -> bool:
             self.box_nota = self._caixa(self.nota_cer, g)
             v.addWidget(self.box_nota)
             v.addSpacing(s(g))
-            self.b_cer = Botao("Concluir configuração")
+            self.b_cer = Botao("Conectar e continuar" if self.so_cerebro else "Concluir configuração")
             self.b_cer.clicked.connect(self._avancar)
             v.addWidget(self.b_cer)
             v.addSpacing(s(14 if cabe_local else 21))
             volta = Link("Voltar")
             volta.clicked.connect(lambda: self._ir(VOZ))
+            volta.setVisible(not self.so_cerebro)        # so o cerebro esta faltando: as outras etapas ja foram feitas
             v.addWidget(volta)
             v.addStretch(1)
             self.g_cer.buttonToggled.connect(lambda _b, _ck: self._cerebro_mudou())
 
-        _NOMES_CHAVE = {"gemini": "Cole a chave do Gemini (dá para colar depois)",
-                        "openai": "Cole a chave da OpenAI (dá para colar depois)",
-                        "claude": "Cole a chave da Anthropic (dá para colar depois)"}
+        _NOMES_CHAVE = {"gemini": "Cole a chave do Gemini",
+                        "openai": "Cole a chave da OpenAI",
+                        "claude": "Cole a chave da Anthropic"}
+        _LINK_CHAVE = {"gemini": "Pegar grátis ↗", "openai": "Pegar a chave ↗", "claude": "Pegar a chave ↗"}
+
+        def _abrir_pagina_chave(self):
+            import webbrowser
+            info = jarvis_conexoes.CEREBROS.get(self._escolha(self.g_cer) or "")
+            if info:
+                webbrowser.open(info["url"])
 
         def _cerebro_mudou(self):
             c = self._escolha(self.g_cer) or "local"
             for b in self.g_cer.buttons():
                 b.mudar(sigla="●" if b.isChecked() else "○", acao="Selecionado" if b.isChecked() else "Selecionar")
             self.box_chave.setVisible(c != "local")
+            self.link_chave.setText(self._LINK_CHAVE.get(c, ""))
+            self.c_chave.erro("")
             self.chave.setPlaceholderText(self._NOMES_CHAVE.get(c, ""))
             cabe = self.ram == 0 or self.ram >= RAM_MINIMA_LOCAL
             self.reserva_disp = c != "local" and cabe
@@ -2133,6 +2169,11 @@ def executar() -> bool:
             self.prep_log.clicked.connect(lambda: os.startfile(os.path.join(PASTA, "instalacao_log.txt")) if hasattr(os, "startfile") else None)
             self.prep_log.hide()
             v.addWidget(self.prep_log)
+            v.addSpacing(s(8))
+            self.prep_outro = Link("Escolher outro cérebro")       # o cerebro local nao instalou: da para ir de nuvem
+            self.prep_outro.clicked.connect(lambda: self._ir(CEREBRO))
+            self.prep_outro.hide()
+            v.addWidget(self.prep_outro)
             v.addStretch(1)
             self.prep_proc = None
             self.prep_timer = QTimer(self)
@@ -2163,11 +2204,12 @@ def executar() -> bool:
         def _quer_ollama(self) -> bool:
             cer = self._escolha(self.g_cer) or _ler().get("cerebro", "")
             reserva = self.op_reserva.isChecked() and self.reserva_disp
-            return (cer == "local" or reserva or bool(_ler().get("cerebro_reserva_local"))) and not ollama_exe() and not _ler().get("_ollama_pronto")
+            return (cer == "local" or reserva or bool(_ler().get("cerebro_reserva_local"))) and not jarvis_conexoes.ollama_pronto()
 
         def _preparar(self):
             self.b_prep.hide()
             self.prep_log.hide()
+            self.prep_outro.hide()
             self.prep_det.setCor(CINZA)
             self.baixando = True
             self.prep_arq = os.path.join(PASTA, "instalacao_progresso.json")
@@ -2205,6 +2247,12 @@ def executar() -> bool:
             if d.get("fim") or (fim and self.prep_proc.returncode == 0 and deps_ok()):
                 self.prep_timer.stop()
                 self.baixando = False
+                if not jarvis_conexoes.cerebro_pronto() and not os.environ.get("JARVIS_TESTE_SEM_MODELO"):
+                    # instalou o resto, mas o cerebro local (Ollama + Gemma) falhou: sem cerebro o Jarvis fica mudo
+                    self.prep_passo.setText("FALTA O CÉREBRO")
+                    self._prep_erro("O cérebro local (Ollama + Gemma) não ficou pronto. Tente de novo ou escolha um "
+                                    "cérebro na nuvem.", outro=True)
+                    return
                 self._barra(1.0)
                 self.prep_passo.setText("TUDO PRONTO!")
                 self.prep_det.setText("")
@@ -2217,12 +2265,13 @@ def executar() -> bool:
                 self.prep_timer.stop()
                 self._prep_erro(str(d.get("erro") or "A preparação parou.") + " Confira a internet e clique em Tentar de novo.")
 
-        def _prep_erro(self, msg):
+        def _prep_erro(self, msg, outro=False):
             self.baixando = False
             self.prep_det.setCor(ERRO)
             self.prep_det.setText(msg)
             self.b_prep.show()
             self.prep_log.show()
+            self.prep_outro.setVisible(outro or not jarvis_conexoes.cerebro_pronto())
 
         # --- final: abrir a ilha
         ESPERA_ILHA_S = 120      # primeira abertura carrega o reconhecimento de voz: pode demorar
@@ -2689,63 +2738,67 @@ def executar() -> bool:
                 self._voz_desc(texto)
 
         def _concluir(self):
-            nome = self.nome.text().strip()[:30]
-            objetivos = [o.chave for o in self.ops_rotina if o.isChecked()]
-            cfg = _ler()
-            cfg["usuario_nome"] = nome
-            cfg["objetivos"] = objetivos
-            cfg["acento"] = cfg.get("acento") or LIMAO
-            if self.vault_escolhido:
-                cfg["obsidian_vault"] = self.vault_escolhido
-            kokoro = self.voz_escolha == "kokoro" and self.voz_ok
-            cfg["voz"] = "dora-jarvis" if kokoro else "thalita"
-            cfg["efeito"] = "jarvis" if kokoro else "nenhum"
-            if kokoro:
-                cfg["voz_kokoro"], cfg["velocidade_kokoro"], cfg["tom_kokoro"] = "pf_dora", 1.0, 1.0
-            else:
-                cfg["voz_kokoro"] = ""
-                cfg["voz_edge"], cfg["velocidade_edge"], cfg["tom_edge"] = "pt-BR-ThalitaMultilingualNeural", "+0%", "+0Hz"
-            cer = self._escolha(self.g_cer)
+            """O cerebro e obrigatorio: sem ele o Jarvis ouve e fica mudo.
+
+            Nuvem: so segue com a chave testada de verdade (resposta curtinha). Local: segue para a preparacao, que
+            instala o Ollama + Gemma; ela so termina quando o cerebro local estiver pronto.
+            """
+            cer = self._escolha(self.g_cer) or "local"
+            if cer == "local":
+                self._salvar_escolhas("local", {})
+                return
             chave = self.chave.text().strip().strip("\"'")
+            if not chave:
+                nome_ia = jarvis_conexoes.CEREBROS[cer]["nome"]
+                self.c_chave.erro(f"Cole a chave do {nome_ia} para continuar. Sem cérebro, eu não consigo responder.")
+                self.chave.setFocus()
+                return
+            self._rede(self.b_cer, lambda: jarvis_conexoes.testar_cerebro(cer, chave),
+                       lambda res: self._cerebro_testado(cer, res))
+            self.b_cer.setText("Testando a chave…")
+
+        def _cerebro_testado(self, cer, res):
+            if isinstance(res, Exception):
+                self.c_chave.erro(str(res)[:160])
+                return
+            ok, msg, dados = res
+            if not ok:
+                self.c_chave.erro(msg)
+                return
+            if (self._escolha(self.g_cer) or "local") != cer:      # trocou de cerebro enquanto testava
+                return
+            self._salvar_escolhas(cer, dados)
+
+        def _salvar_escolhas(self, cer, dados):
+            cfg = _ler()
+            objetivos = [o.chave for o in self.ops_rotina if o.isChecked()]
+            if not self.so_cerebro:            # so faltava o cerebro: o resto da configuracao fica como estava
+                cfg["usuario_nome"] = self.nome.text().strip()[:30]
+                cfg["objetivos"] = objetivos
+                cfg["acento"] = cfg.get("acento") or LIMAO
+                if self.vault_escolhido:
+                    cfg["obsidian_vault"] = self.vault_escolhido
+                kokoro = self.voz_escolha == "kokoro" and self.voz_ok
+                cfg["voz"] = "dora-jarvis" if kokoro else "thalita"
+                cfg["efeito"] = "jarvis" if kokoro else "nenhum"
+                if kokoro:
+                    cfg["voz_kokoro"], cfg["velocidade_kokoro"], cfg["tom_kokoro"] = "pf_dora", 1.0, 1.0
+                else:
+                    cfg["voz_kokoro"] = ""
+                    cfg["voz_edge"], cfg["velocidade_edge"], cfg["tom_edge"] = "pt-BR-ThalitaMultilingualNeural", "+0%", "+0Hz"
+            cfg.update(dados)                  # chave testada + modelo descoberto
             cfg["cerebro"] = cer
             cfg["cerebro_reserva_local"] = bool(cer != "local" and self.reserva_disp and self.op_reserva.isChecked())
-            msg = ""
-            _CHAVES = {"gemini": ("gemini_api_key", ("AIza", "AQ.")), "openai": ("openai_api_key", ("sk-",)),
-                       "claude": ("anthropic_api_key", ("sk-ant-",))}
-            if cer != "local" and chave and sys.modules.get("jarvis_voz") is None and cer in _CHAVES:
-                k, pref = _CHAVES[cer]
-                if chave.startswith(pref) and len(chave) >= 20:
-                    cfg[k] = chave            # o Jarvis testa e descobre o modelo na primeira conversa
-                    cfg.pop("modelo_" + cer, None)
-                else:
-                    msg = "Essa chave não parece certa; dá para colar de novo em Ajustes › Cérebro (IA)."
-                    cfg["cerebro"] = "local" if (cfg["cerebro_reserva_local"]) else cer
-            elif cer != "local":
-                mod = sys.modules.get("jarvis_voz")
-                if chave and mod is not None and hasattr(mod, "cerebro_conectar"):
-                    _gravar(cfg)
-                    self.b_cer.setEnabled(False)
-                    self.b_cer.setText("Testando a chave…")
-                    QApplication.processEvents()
-                    try:
-                        msg = mod.cerebro_conectar(cer, chave) or ""
-                    except Exception as e:  # noqa: BLE001
-                        msg = str(e)
-                    cfg = {**_ler(), "usuario_nome": nome, "objetivos": objetivos}
-                    if (getattr(mod, "CEREBRO_ESTADO", ["", ""]) or ["", ""])[0] == "erro":
-                        cfg["cerebro"] = "local"
-                        msg = "A chave não funcionou, então fiquei com o cérebro local. Tente de novo em Ajustes › Cérebro (IA)."
-                    self.b_cer.setEnabled(True)
-                    self.b_cer.setText("Concluir configuração")
-                elif not chave:
-                    nomes = {"gemini": "Gemini", "openai": "ChatGPT", "claude": "Claude"}
-                    msg = (f"Falta a chave do {nomes.get(cer, cer)}: cole em Ajustes › Cérebro (IA). "
-                           + ("Até lá, o cérebro local responde." if cfg.get("cerebro_reserva_local") else "Até lá, faço só os comandos diretos."))
             cfg["setup_ok"] = True
             _gravar(cfg)
-            threading.Thread(target=lambda: self._objetivos_na_conta(objetivos), daemon=True).start()
-            self.extra_fim = ([msg] if msg else []) + ["Tudo isso muda depois em Ajustes, no menu da ilha."]
-            if INSTALANDO and not deps_ok():
+            if not self.so_cerebro:
+                threading.Thread(target=lambda: self._objetivos_na_conta(objetivos), daemon=True).start()
+            info = jarvis_conexoes.CEREBROS.get(cer)
+            self.extra_fim = [f"Cérebro: {info['nome']}, conectado." if info else "Cérebro: local (Gemma), no seu PC.",
+                              "Tudo isso muda depois em Ajustes, no menu da ilha."]
+            if (INSTALANDO and not deps_ok()) or self._quer_ollama():
+                self.b_prep.hide()             # volta da escolha depois de um erro: comeca a preparacao de novo
+                self.prep_outro.hide()
                 self._ir(PREP)
             else:
                 self._ir(FIM)

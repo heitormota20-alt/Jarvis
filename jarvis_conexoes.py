@@ -186,6 +186,135 @@ def testar_trello(chave: str, token: str, baixar=_baixar):
             {"trello_key": chave, "trello_token": token, "trello_quadros": [b["id"] for b in quadros], "trello_padrao": quadros[0]["id"]})
 
 
+# ------------------------------------------------------------------ cerebro (IA): sem ele o Jarvis nao responde nada
+CEREBROS = {
+    "gemini": {"nome": "Gemini", "chave": "gemini_api_key", "prefixo": ("AIza", "AQ."), "url": "https://aistudio.google.com/apikey"},
+    "openai": {"nome": "ChatGPT", "chave": "openai_api_key", "prefixo": ("sk-",), "url": "https://platform.openai.com/api-keys"},
+    "claude": {"nome": "Claude", "chave": "anthropic_api_key", "prefixo": ("sk-ant-",),
+               "url": "https://console.anthropic.com/settings/keys"},
+}
+MODELO_LOCAL = "gemma4:e4b"              # o mesmo MODELO_LLM do jarvis_voz
+MODELO_CLAUDE = "claude-haiku-5-5"       # o mesmo MODELO_CLAUDE_PADRAO do jarvis_voz
+
+
+def _postar(url: str, corpo: dict, cab: dict | None = None, tempo: float = 30.0) -> bytes:
+    req = urllib.request.Request(url, data=json.dumps(corpo).encode("utf-8"),
+                                 headers={"User-Agent": "Jarvis", "Content-Type": "application/json", **(cab or {})})
+    with urllib.request.urlopen(req, timeout=tempo) as r:
+        return r.read()
+
+
+def _versao(txt: str) -> tuple:
+    try:
+        return tuple(int(x) for x in txt.split("."))
+    except ValueError:
+        return (0,)
+
+
+def testar_cerebro(prov: str, chave: str, baixar=_baixar, postar=_postar):
+    """Testa a chave de verdade: pede uma resposta curtinha (assim pega chave errada E conta sem saldo ou cota).
+
+    Leve de proposito (so urllib): roda no primeiro uso, antes do download grande. Devolve (ok, mensagem, dados).
+    """
+    import re
+    info = CEREBROS.get(prov)
+    chave = (chave or "").strip().strip("\"'")
+    if not info:
+        return False, "Escolha um cérebro.", {}
+    nome = info["nome"]
+    if not chave:
+        return False, f"Cole a chave do {nome}. Sem cérebro, eu não consigo responder.", {}
+    if not chave.startswith(info["prefixo"]) or len(chave) < 20:
+        return False, f"Essa chave não parece do {nome} (começa com {' ou '.join(info['prefixo'])}…). Copie inteira.", {}
+    pergunta = "Responda apenas: ok"
+    modelo = ""
+    try:
+        if prov == "gemini":
+            cab = {"x-goog-api-key": chave}
+            d = json.loads(baixar("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", cab).decode("utf-8"))
+            cand = []
+            for m in d.get("models", []):
+                mm = re.match(r"^models/gemini-(\d+(?:\.\d+)?)-flash$", m.get("name", ""))
+                if mm and "generateContent" in m.get("supportedGenerationMethods", []):
+                    cand.append((_versao(mm.group(1)), "gemini-" + mm.group(1) + "-flash"))
+            modelo = max(cand)[1] if cand else "gemini-flash-latest"
+            postar(f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent",
+                   {"contents": [{"role": "user", "parts": [{"text": pergunta}]}], "generationConfig": {"maxOutputTokens": 64}}, cab)
+        elif prov == "openai":
+            cab = {"Authorization": "Bearer " + chave}
+            d = json.loads(baixar("https://api.openai.com/v1/models", cab).decode("utf-8"))
+            cand = []
+            for m in d.get("data", []):
+                mm = re.match(r"^gpt-(\d+(?:\.\d+)?)-mini$", m.get("id", ""))
+                if mm:
+                    cand.append((_versao(mm.group(1)), m["id"]))
+            modelo = max(cand)[1] if cand else "gpt-4o-mini"
+            postar("https://api.openai.com/v1/chat/completions",
+                   {"model": modelo, "messages": [{"role": "user", "content": pergunta}], "max_completion_tokens": 64}, cab)
+        else:
+            postar("https://api.anthropic.com/v1/messages",
+                   {"model": MODELO_CLAUDE, "max_tokens": 16, "messages": [{"role": "user", "content": pergunta}]},
+                   {"x-api-key": chave, "anthropic-version": "2023-06-01"})
+    except urllib.error.HTTPError as e:
+        detalhe = ""
+        try:
+            corpo = json.loads(e.read().decode("utf-8", "replace"))
+            err = corpo.get("error")
+            detalhe = (err.get("message", "") if isinstance(err, dict) else str(err or "")).lower()
+        except Exception:  # noqa: BLE001
+            pass
+        if e.code == 429 or any(p in detalhe for p in ("quota", "billing", "credit", "balance", "exceeded")):
+            return False, f"A chave é válida, mas a conta do {nome} está sem saldo ou cota. Veja o plano na página da chave.", {}
+        if e.code in (400, 401, 403):
+            return False, f"O {nome} recusou a chave. Confira se copiou inteira e se ela está ativa.", {}
+        return False, f"O {nome} respondeu com erro ({e.code}). Tente de novo em instantes.", {}
+    except Exception as e:  # noqa: BLE001
+        return False, f"Não consegui falar com o {nome}. Confira a internet. ({str(e)[:50]})", {}
+    dados = {info["chave"]: chave, "cerebro": prov}
+    if modelo:
+        dados["modelo_" + prov] = modelo
+    return True, f"Chave do {nome} conectada.", dados
+
+
+def ollama_exe() -> str:
+    import shutil
+    c = shutil.which("ollama")
+    if c:
+        return c
+    cand = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Ollama", "ollama.exe")
+    return cand if os.path.exists(cand) else ""
+
+
+def ollama_pronto(modelo: str = MODELO_LOCAL) -> bool:
+    """O cerebro local esta instalado: Ollama + o modelo baixado (confere o arquivo; nao precisa do Ollama ligado)."""
+    if not ollama_exe():
+        return False
+    nome, _, tag = modelo.partition(":")
+    base = os.environ.get("OLLAMA_MODELS") or os.path.join(os.path.expanduser("~"), ".ollama", "models")
+    if os.path.isfile(os.path.join(base, "manifests", "registry.ollama.ai", "library", nome, tag or "latest")):
+        return True
+    try:                                  # pasta de modelos fora do padrao: pergunta ao Ollama, se ele estiver ligado
+        d = json.loads(_baixar("http://127.0.0.1:11434/api/tags", tempo=2.0).decode("utf-8"))
+        return any(str(m.get("name", "")).startswith(nome) for m in d.get("models", []))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def cerebro_pronto(cfg: dict | None = None) -> bool:
+    """O Jarvis tem algum cerebro para responder? A chave do cerebro escolhido na nuvem, ou o Gemma local instalado.
+
+    Segue o jarvis_voz.cerebro_atual: nuvem sem chave cai para o local; sem escolha salva, chave da Anthropic = Claude.
+    """
+    c = _ler() if cfg is None else cfg
+    cer = str(c.get("cerebro") or "")
+    campo = (CEREBROS.get(cer) or {}).get("chave") or ("groq_api_key" if cer == "groq" else "")
+    if campo and str(c.get(campo, "")).strip():
+        return True
+    if cer in ("", "claude") and (str(c.get("anthropic_api_key", "")).strip() or os.environ.get("ANTHROPIC_API_KEY", "").strip()):
+        return True
+    return ollama_pronto()
+
+
 FERRAMENTAS = {
     "todoist": {
         "nome": "Todoist", "desc": "Ver, criar e concluir tarefas",
@@ -410,7 +539,52 @@ def _autoteste() -> None:
     assert testar_spotify("123")[0] is False
     _gravar({"todoist_token": "z" * 40}, ("todoist_ics",))
     assert conectado("todoist") and not conectado("agenda") and _ler()["usuario_nome"] == "Teste"
-    print("autoteste OK: Todoist (token e iCal), Google Agenda, Gmail, Spotify, Trello; so salva o que passou no teste e preserva o resto")
+
+    # cerebro: testa de verdade (lista modelos + resposta curtinha); sem chave ou chave ruim nao passa
+    pedidos = []
+    modelos_g = json.dumps({"models": [
+        {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/gemini-3.1-flash", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/gemini-3.1-pro", "supportedGenerationMethods": ["generateContent"]}]}).encode()
+
+    def postou(url, corpo, cab=None, tempo=30):
+        pedidos.append((url, corpo, cab))
+        return b"{}"
+    ok, msg, dados = testar_cerebro("gemini", " AIza" + "x" * 35 + " ", baixar=falso(modelos_g), postar=postou)
+    assert ok and dados == {"gemini_api_key": "AIza" + "x" * 35, "cerebro": "gemini", "modelo_gemini": "gemini-3.1-flash"}, dados
+    assert pedidos[-1][0].endswith("/gemini-3.1-flash:generateContent") and pedidos[-1][2]["x-goog-api-key"].startswith("AIza")
+    ok, msg, dados = testar_cerebro("openai", "sk-" + "y" * 40, baixar=falso(b'{"data":[{"id":"gpt-5-mini"},{"id":"gpt-4o-mini"}]}'),
+                                    postar=postou)
+    assert ok and dados["modelo_openai"] == "gpt-5-mini" and pedidos[-1][1]["model"] == "gpt-5-mini"
+    ok, msg, dados = testar_cerebro("claude", "sk-ant-" + "z" * 40, postar=postou)
+    assert ok and dados == {"anthropic_api_key": "sk-ant-" + "z" * 40, "cerebro": "claude"} and pedidos[-1][2]["anthropic-version"]
+    assert testar_cerebro("gemini", "")[0] is False and "Cole a chave do Gemini" in testar_cerebro("gemini", "")[1]
+    assert "não parece do ChatGPT" in testar_cerebro("openai", "AIza" + "x" * 35)[1]
+    import io
+
+    def recusa(codigo, texto):
+        def p(url, corpo, cab=None, tempo=30):
+            raise urllib.error.HTTPError(url, codigo, "x", {}, io.BytesIO(json.dumps({"error": {"message": texto}}).encode()))
+        return p
+    assert "sem saldo ou cota" in testar_cerebro("claude", "sk-ant-" + "z" * 40, postar=recusa(400, "Your credit balance is too low"))[1]
+    assert "recusou a chave" in testar_cerebro("claude", "sk-ant-" + "z" * 40, postar=recusa(401, "invalid x-api-key"))[1]
+    assert "sem saldo ou cota" in testar_cerebro("gemini", "AIza" + "x" * 35, baixar=falso(modelos_g), postar=recusa(429, "rate"))[1]
+    assert "Confira a internet" in testar_cerebro("gemini", "AIza" + "x" * 35, baixar=falso(urllib.error.URLError("sem rede")))[1]
+    global ollama_pronto
+    real = ollama_pronto
+    try:
+        ollama_pronto = lambda modelo=MODELO_LOCAL: False                      # noqa: E731
+        assert cerebro_pronto({"cerebro": "gemini", "gemini_api_key": "AIza..."})
+        assert not cerebro_pronto({"cerebro": "gemini"}), "nuvem sem chave e sem Ollama: sem cerebro (o caso do bug)"
+        assert not cerebro_pronto({"cerebro": "local"})
+        assert not cerebro_pronto({"cerebro": "gemini", "anthropic_api_key": "sk-ant-x"}), "chave de outro cerebro nao vale"
+        assert cerebro_pronto({"anthropic_api_key": "sk-ant-x"}), "sem escolha + chave da Anthropic = Claude"
+        ollama_pronto = lambda modelo=MODELO_LOCAL: True                       # noqa: E731
+        assert cerebro_pronto({"cerebro": "local"}) and cerebro_pronto({"cerebro": "gemini"}), "nuvem sem chave cai para o local"
+    finally:
+        ollama_pronto = real
+    print("autoteste OK: Todoist (token e iCal), Google Agenda, Gmail, Spotify, Trello, cérebro (Gemini, ChatGPT, Claude e local); "
+          "so salva o que passou no teste e preserva o resto")
 
 
 if __name__ == "__main__":

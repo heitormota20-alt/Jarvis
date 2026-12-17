@@ -49,7 +49,30 @@ except ImportError:
 
 import numpy as np
 import sounddevice as sd
-from faster_whisper import WhisperModel
+
+
+def _sem_pyav() -> None:
+    """Poe um 'av' vazio no lugar do PyAV antes de carregar o faster-whisper.
+
+    O faster-whisper importa o PyAV (av) so para abrir ARQUIVOS de audio; o Jarvis sempre passa o som do microfone
+    direto (numpy) e nunca usa isso. As DLLs do PyAV (ffmpeg: libharfbuzz, libsharpyuv...) nao tem assinatura, e o
+    Controle Inteligente de Aplicativos do Windows 11 bloqueia: o Jarvis fechava ao abrir a ilha ("Uma politica de
+    Controle de Aplicativo bloqueou este arquivo"). Sem carregar o PyAV, nada e bloqueado e ainda sobra memoria.
+    """
+    if "av" in sys.modules:
+        return
+    import types
+
+    def _sem_arquivos(*_a, **_k):
+        raise RuntimeError("o Jarvis nao abre arquivos de audio pelo PyAV (ele fica desligado de proposito)")
+    vazio = types.ModuleType("av")
+    vazio.__path__ = []
+    vazio.open = _sem_arquivos
+    sys.modules["av"] = vazio
+
+
+_sem_pyav()
+from faster_whisper import WhisperModel  # noqa: E402
 
 try:
     import jarvis_claude as CCL
@@ -6430,6 +6453,12 @@ if __name__ == "__main__":
                     NOME = _nome_inicial()
                     SISTEMA = _montar_sistema(NOME)
                     _HIST[0]["content"] = SISTEMA
+                    if jarvis_setup.falta_cerebro():
+                        # fechou a escolha do cerebro sem conectar: sem cerebro a ilha so ouve e fica muda
+                        print("Sem cerebro conectado (chave de uma IA ou o Gemma local): o Jarvis fecha ate conectar um.")
+                        sys.exit(0)
+            except SystemExit:
+                raise
             except Exception as e:  # noqa: BLE001
                 print("Tela de configuracao indisponivel:", e)
             try:
