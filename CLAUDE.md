@@ -32,9 +32,11 @@ Esses documentos guardam o cronograma oficial. Quando um item for concluído e v
 5. **Desempenho importa:** o Jarvis roda o tempo todo, então evite varreduras pesadas e animações que gastem CPU sem necessidade.
 6. Para mudanças de visual, siga os protótipos do usuário (vídeo e telas) e mostre antes de considerar pronto.
 
-## Pendências atuais (atualizado na 1.0.11, 17/12/2026)
+## Pendências atuais (atualizado na 1.0.12, 17/12/2026)
 
 **Primeiro uso (instalador)**
+- [ ] Cérebro obrigatório (1.0.12): a chave é testada de verdade antes de seguir, o cérebro local só conclui com o Ollama e o Gemma prontos, e sem cérebro a ilha não abre (o Jarvis abre direto na tela do cérebro). Feito no código e testado com cliques simulados; falta validar no PC com uma chave real e com a instalação do Ollama
+- [x] Ilha não abria com o Controle Inteligente de Aplicativos do Windows 11 (bloqueava as DLLs do PyAV): o faster-whisper agora carrega sem o PyAV. Validado no PC em 17/12
 - [ ] Telas iguais ao Figma "JARVIS" (login, cadastro, código, Esqueci a senha em 4 passos, rotina, integrações, voz e atalhos, cérebro, Preparando, espaço de trabalho, ajuda e teste do microfone): feito no código (`jarvis_setup.py`, fontes e ícones em `jarvis_marca.py`), falta validar no PC
 - [ ] Animação do robô igual à do protótipo: segue o movimento do Figma (entrada + balanço de 6,1 s); falta validar no PC
 - [ ] Logo do Jarvis igual ao do protótipo em todas as etapas: feito no código, falta validar no PC
@@ -67,6 +69,7 @@ Esses documentos guardam o cronograma oficial. Quando um item for concluído e v
 **A definir**
 - Rotina de mensagem no WhatsApp (agendada ou como passo de rotina)
 - Identidade visual e motion design do Jarvis (bloco de 17/12)
+- OpenRouter como cérebro (ideia guardada em 17/12): uma conta para todas as IAs, botão "Conectar" sem colar chave, tempo de cada pedido no log. Começar com cada pessoa conectando a própria conta; depois, se o Jarvis for vendido pronto, chaves por usuário criadas pelo Supabase com limite de gasto
 
 ## Stack e estrutura
 
