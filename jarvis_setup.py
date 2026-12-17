@@ -461,12 +461,77 @@ def executar() -> bool:
             v.addWidget(e)
             return e
 
+        def _sociais(self, v):
+            """Linha "Continuar com Google | GitHub" + divisoria "ou". Devolve os botoes."""
+            caixa = QWidget()
+            cv = QVBoxLayout(caixa)
+            cv.setContentsMargins(0, 0, 0, 0)
+            cv.setSpacing(0)
+            h = QHBoxLayout()
+            h.setSpacing(8)
+            botoes = []
+            for prov, rot in (("google", "G   Continuar com Google"), ("github", "◐   Continuar com GitHub")):
+                b = QPushButton(rot)
+                b.setCursor(Qt.PointingHandCursor)
+                b.setFixedHeight(42)
+                b.setFont(fonte(9.4, QFont.DemiBold))
+                b.setStyleSheet("QPushButton{background:#FFFFFF;border:1px solid #DCDDD6;border-radius:10px;color:#151a14;}"
+                                "QPushButton:hover{border:1px solid #729224;}"
+                                "QPushButton:disabled{color:#9EA39A;}")
+                b.clicked.connect(lambda _c=False, p=prov, bb=b: self._entrar_com(p, bb))
+                h.addWidget(b)
+                botoes.append(b)
+            cv.addLayout(h)
+            cv.addSpacing(8)
+            ou = QHBoxLayout()
+            for k in range(3):
+                if k == 1:
+                    t = QLabel("ou")
+                    t.setFont(fonte(8.6))
+                    t.setStyleSheet("color:#7A7F75;")
+                    ou.addWidget(t)
+                else:
+                    ln = QFrame()
+                    ln.setFixedHeight(1)
+                    ln.setStyleSheet("background:#DEDED9;")
+                    ou.addWidget(ln, 1)
+            cv.addLayout(ou)
+            cv.addSpacing(8)
+            v.addWidget(caixa)
+            return caixa
+
+        def _entrar_com(self, prov, botao):
+            nomes = {"google": "Google", "github": "GitHub"}
+            erro_lbl = self.ent_erro if self.pilha.currentIndex() == self.ENTRAR else self.cad_erro
+            erro_lbl.setStyleSheet("color:#4A5046;")
+            erro_lbl.setText(f"Abri o navegador: entre com o {nomes[prov]} e volte para cá.")
+
+            def depois(r):
+                erro_lbl.setStyleSheet("color:#B42318;")
+                if isinstance(r, ErroConta):
+                    erro_lbl.setText(str(r))
+                    return
+                erro_lbl.setText("")
+                self.pendente = None
+                if not self.nome.text().strip():
+                    self.nome.setText(str(jarvis_conta.sessao().get("nome", ""))[:30])
+                self._pos_login(botao)
+            self._rede(botao, lambda: jarvis_conta.entrar_com(prov), depois)
+
         def _pag_cadastro(self):
             v = self._pagina("Crie sua conta", "Todos os campos são obrigatórios.")
             self.pag_cad = self.pilha.widget(self.pilha.count() - 1)
+            self.cad_sociais = self._sociais(v)
             self.nome = self._campo(v, "Como eu posso te chamar? (seu nome)", maximo=30)
             self.nome.setText(_ler().get("usuario_nome", ""))
-            self.cad_email = self._campo(v, "Seu e-mail")
+            he = QHBoxLayout()
+            he.setSpacing(8)
+            self.cad_email = self._campo(None, "Seu e-mail")
+            self.cad_senha = self._campo(None, "Senha (mín. 8 caracteres)", senha=True)
+            he.addWidget(self.cad_email, 3)
+            he.addWidget(self.cad_senha, 2)
+            v.addLayout(he)
+            v.addSpacing(8)
             h = QHBoxLayout()
             h.setSpacing(8)
             self.cad_nasc = self._campo(None, "Nascimento (dd/mm/aaaa)", maximo=10)
@@ -477,7 +542,6 @@ def executar() -> bool:
             h.addWidget(self.cad_cpf)
             v.addLayout(h)
             v.addSpacing(8)
-            self.cad_senha = self._campo(v, "Crie uma senha (mínimo 8 caracteres)", senha=True)
             self.cad_aceite = Opcao("Li e aceito o aviso de privacidade (LGPD)")
             v.addWidget(self.cad_aceite)
             ler = Link("Ler o aviso de privacidade")
@@ -515,7 +579,8 @@ def executar() -> bool:
             v.addStretch(1)
 
         def _pag_entrar(self):
-            v = self._pagina("Entrar na sua conta", "Use o e-mail e a senha do seu cadastro.")
+            v = self._pagina("Entrar na sua conta", "Use o Google, o GitHub ou o e-mail e a senha do seu cadastro.")
+            self._sociais(v)
             self.ent_email = self._campo(v, "Seu e-mail")
             self.ent_senha = self._campo(v, "Sua senha", senha=True)
             for c in (self.ent_email, self.ent_senha):
@@ -1155,8 +1220,12 @@ def executar() -> bool:
             self.cad_email.hide()
             self.cad_senha.hide()
             self.cad_entrar.hide()
+            self.cad_sociais.hide()
+            if not self.nome.text().strip():
+                self.nome.setText(str(jarvis_conta.sessao().get("nome", ""))[:30])
             self.pag_cad.titulo.setText("Complete seu cadastro")
-            self.pag_cad.sub.setText(f"Conta: {jarvis_conta.sessao().get('email', '')}. Todos os campos são obrigatórios.")
+            em = jarvis_conta.sessao().get("email", "")
+            self.pag_cad.sub.setText((f"Conta: {em}. " if em else "") + "Faltam só estes dados. Todos são obrigatórios.")
             self.b1.setText("Salvar e continuar")
             self._ir(self.CADASTRO)
 

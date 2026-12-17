@@ -116,7 +116,9 @@ def _req(metodo, caminho, corpo=None, token="", extra=None, timeout=20):
 def _salvar_sessao(s: dict) -> dict:
     """Guarda so o necessario para continuar logado. Devolve a sessao."""
     user = s.get("user") or {}
+    meta = user.get("user_metadata") or {}
     dados = {"email": user.get("email", ""), "id": user.get("id", ""),
+             "nome": str(meta.get("nome") or meta.get("full_name") or meta.get("name") or meta.get("user_name") or ""),
              "refresh_token": s.get("refresh_token", ""), "access_token": s.get("access_token", ""),
              "expira": time.time() + int(s.get("expires_in") or 3600) - 60}
     with open(ARQ_SESSAO, "w", encoding="utf-8") as f:
@@ -178,6 +180,72 @@ def confirmar_codigo(email: str, codigo: str) -> dict:
 
 def entrar(email: str, senha: str) -> dict:
     s = _req("POST", "/auth/v1/token?grant_type=password", {"email": email.strip().lower(), "password": senha})
+    return _salvar_sessao(s)
+
+
+PORTA_RETORNO = 47832          # o navegador volta para http://localhost:47832/ (liberar em Supabase > Auth > URL Configuration)
+PROVEDORES = {"google": "Google", "github": "GitHub"}
+
+_PAGINA_OK = ("<html><head><meta charset='utf-8'><title>Jarvis</title></head>"
+              "<body style='font-family:Segoe UI,Arial;background:#C5F832;color:#111812;display:flex;align-items:center;"
+              "justify-content:center;height:100vh;margin:0'><div style='text-align:center'><h1>{t}</h1><p>{s}</p></div></body></html>")
+
+
+def entrar_com(provedor: str, timeout=300) -> dict:
+    """Login com Google ou GitHub: abre o navegador e espera ele voltar com o codigo (PKCE). Devolve a sessao."""
+    import base64
+    import hashlib
+    import secrets
+    import threading
+    import urllib.parse
+    import webbrowser
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    verificador = secrets.token_urlsafe(64)
+    desafio = base64.urlsafe_b64encode(hashlib.sha256(verificador.encode()).digest()).rstrip(b"=").decode()
+    retorno = f"http://localhost:{PORTA_RETORNO}/"
+    resultado = {}
+
+    class Volta(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            if "code" in q or "error" in q:
+                resultado["code"] = (q.get("code") or [""])[0]
+                resultado["erro"] = (q.get("error_description") or q.get("error") or [""])[0]
+                ok = bool(resultado["code"])
+                html = _PAGINA_OK.format(t="Pronto!" if ok else "Não deu certo",
+                                         s="Pode fechar esta aba e voltar ao Jarvis." if ok else "Volte ao Jarvis e tente de novo.")
+            else:
+                html = _PAGINA_OK.format(t="Jarvis", s="Aguardando o login…")
+            corpo = html.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(corpo)))
+            self.end_headers()
+            self.wfile.write(corpo)
+
+        def log_message(self, *_a):
+            pass
+
+    try:
+        srv = HTTPServer(("127.0.0.1", PORTA_RETORNO), Volta)
+    except OSError:
+        raise ErroConta("Outro login já está aberto. Termine no navegador ou feche-o e tente de novo.", "porta") from None
+    srv.timeout = 1
+    url = (f"{URL}/auth/v1/authorize?" + urllib.parse.urlencode({
+        "provider": provedor, "redirect_to": retorno, "code_challenge": desafio, "code_challenge_method": "s256"}))
+    threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
+    fim = time.time() + timeout
+    try:
+        while "code" not in resultado and time.time() < fim:
+            srv.handle_request()
+    finally:
+        srv.server_close()
+    if "code" not in resultado:
+        raise ErroConta("O login no navegador não terminou. Tente de novo.", "tempo")
+    if not resultado["code"]:
+        raise ErroConta(f"O {PROVEDORES.get(provedor, provedor)} não autorizou: {resultado['erro'][:100]}", "oauth")
+    s = _req("POST", "/auth/v1/token?grant_type=pkce", {"auth_code": resultado["code"], "code_verifier": verificador})
     return _salvar_sessao(s)
 
 
