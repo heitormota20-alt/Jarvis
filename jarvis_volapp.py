@@ -236,3 +236,67 @@ def interpretar(t: str):
             (_PASSO_POUCO if re.search(r"\b(um pouco|um pouquinho|pouquinho|so um pouco|leve)\b", t) else _PASSO)
         return {"tipo": "volume_app", "app": app, "delta": passo}
     return None
+
+
+# ------------------------------------------------------------------ abaixar a musica enquanto o Jarvis ouve/fala
+_DUCK = {"q": None, "salvo": {}, "ligado": False}
+_PROPRIOS = ("python", "pythonw", "jarvis")
+
+
+def _duck_trabalhador() -> None:
+    import queue as _q
+    _com_ligado()
+    fila = _DUCK["q"]
+    while True:
+        quer = fila.get()
+        try:
+            while True:                    # pega so o pedido mais recente
+                quer = fila.get_nowait()
+        except _q.Empty:
+            pass
+        try:
+            mod = _pycaw()
+            if mod is None:
+                continue
+            if quer and not _DUCK["ligado"]:
+                fator = float(_DUCK.get("fator", 0.25))
+                for s in mod.AudioUtilities.GetAllSessions():
+                    try:
+                        if s.Process is None or s.State != 1:          # 1 = tocando agora
+                            continue
+                        nome = (s.Process.name() or "").lower().removesuffix(".exe")
+                        if nome in _PROPRIOS:
+                            continue
+                        vol = s.SimpleAudioVolume
+                        atual = vol.GetMasterVolume()
+                        novo = max(0.02, atual * fator)
+                        vol.SetMasterVolume(novo, None)
+                        _DUCK["salvo"][s.ProcessId] = (atual, novo)
+                    except Exception:  # noqa: BLE001
+                        continue
+                _DUCK["ligado"] = True
+            elif not quer and _DUCK["ligado"]:
+                for s in mod.AudioUtilities.GetAllSessions():
+                    try:
+                        par = _DUCK["salvo"].get(s.ProcessId)
+                        if not par:
+                            continue
+                        vol = s.SimpleAudioVolume
+                        if abs(vol.GetMasterVolume() - par[1]) < 0.03:     # a pessoa nao mexeu no volume enquanto isso
+                            vol.SetMasterVolume(par[0], None)
+                    except Exception:  # noqa: BLE001
+                        continue
+                _DUCK["salvo"].clear()
+                _DUCK["ligado"] = False
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def abaixar_musica(ligar: bool, fator: float = 0.25) -> None:
+    """Abaixa (ligar=True) ou devolve (False) o volume dos apps que estao tocando. Nao trava quem chama."""
+    if _DUCK["q"] is None:
+        import queue as _q
+        _DUCK["q"] = _q.Queue()
+        threading.Thread(target=_duck_trabalhador, daemon=True).start()
+    _DUCK["fator"] = fator
+    _DUCK["q"].put(bool(ligar))

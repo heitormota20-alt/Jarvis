@@ -79,9 +79,29 @@ DISPOSITIVO = ["cpu"]      # onde o Whisper roda: "cuda" (placa NVIDIA) ou "cpu"
 STT_ATUAL = [None]         # modelo de voz carregado (o ditado reaproveita)
 
 
+_DUCK_ESTADOS = {"ouvindo": True, "pensando": True, "falando": True, "ocioso": False, "mudo": False}
+
+
+def _abaixar_musica(estado: str) -> None:
+    """Musica/video abaixa enquanto o Jarvis escuta e fala; volta ao normal quando ele termina."""
+    quer = _DUCK_ESTADOS.get(estado)
+    if quer is None:
+        return
+    try:
+        cfg = _config()
+        if cfg.get("abaixar_musica", True) is False:
+            return
+        import jarvis_volapp
+        jarvis_volapp.abaixar_musica(quer, float(cfg.get("abaixar_musica_nivel", 0.25)))
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _ui(estado: str, texto: str = "", _dit: bool = False) -> None:
     if DITANDO[0] and not _dit and estado != "mudo":
         return          # durante o ditado a ilha so mostra o ditado
+    if os.name == "nt":
+        _abaixar_musica(estado)
     if UI is not None:
         try:
             UI(estado, texto)
@@ -3613,10 +3633,59 @@ def _fechar_card_confirmacao() -> None:
         il.aviso = None
 
 
+def _recorte_original(fala: str, trecho_sem_acento: str) -> str:
+    """Devolve o mesmo trecho no texto original (com acento e maiusculas)."""
+    i = _sem_acento(fala).find(trecho_sem_acento)
+    return fala[i:i + len(trecho_sem_acento)] if i >= 0 else trecho_sem_acento
+
+
+def frase_aprender(gatilho: str, resposta: str):
+    g = _sem_acento(gatilho).strip(" .!?,;\"'")
+    r = resposta.strip(" \"'")
+    if not g or not r:
+        return "Não entendi a frase. Diga: quando eu disser bom dia, responda bom dia, chefe.", {"tipo": "nada"}
+    cfg = _config()
+    frases = [x for x in (cfg.get("frases") or []) if _sem_acento(str(x.get("gatilho", ""))) != g][:49]
+    frases.append({"gatilho": g, "resposta": r})
+    cfg["frases"] = frases
+    _salvar_config(cfg)
+    return f"Fechado. Quando você disser {g}, eu respondo: {r}", {"tipo": "nada"}
+
+
+def frase_esquecer(gatilho: str) -> str:
+    g = _sem_acento(gatilho).strip(" .!?,;\"'")
+    cfg = _config()
+    antes = cfg.get("frases") or []
+    depois = [x for x in antes if _sem_acento(str(x.get("gatilho", ""))) != g]
+    if len(depois) == len(antes):
+        return f"Não tinha nenhuma frase {g}."
+    cfg["frases"] = depois
+    _salvar_config(cfg)
+    return f"Esqueci a frase {g}."
+
+
 def atalho_direto(fala: str):
     """Pedidos comuns resolvidos sem o modelo (rapido e sem erro). Devolve (fala, acao) ou None."""
     t = _sem_acento(fala).strip(" .!?,;")
     ok = random.choice(["Beleza.", "Fechou.", "Boa.", "Pode deixar.", "Tá na mão."]) if _tom() == "amigo" else f"Pois nao, {NOME}."
+
+    # frases do seu jeito: "quando eu disser X, responda Y" (guardadas em jarvis_config.json -> "frases")
+    m = re.fullmatch(r"(?:jarvis,? )?(?:quando|sempre que|toda vez que|se) eu (?:disser|falar|dizer)\s+(.{2,60}?),?\s+(?:voce |vc )?(?:responde|responda|diz|diga|fala|fale|me responde)\s+(?:que\s+)?(.{2,200})", t)
+    if m:
+        orig = _recorte_original(fala, m.group(2)) if "_recorte_original" in globals() else m.group(2)
+        return frase_aprender(m.group(1), orig)
+    m = re.fullmatch(r"(?:jarvis,? )?(?:esquece|esqueca|apaga|apague|tira) a frase\s+(.{2,60})", t)
+    if m:
+        return frase_esquecer(m.group(1)), {"tipo": "nada"}
+    if re.fullmatch(r"(?:jarvis,? )?(?:quais|que) frases (?:voce )?(?:aprendeu|sabe|conhece)|(?:lista|mostra) (?:as )?(?:minhas )?frases", t):
+        fr = _config().get("frases") or []
+        if not fr:
+            return "Ainda não aprendi nenhuma. Diga: quando eu disser bom dia, responda bom dia, chefe.", {"tipo": "nada"}
+        return "Aprendi estas: " + "; ".join(f"{x.get('gatilho')}: {x.get('resposta')}" for x in fr[:8]) + ".", {"tipo": "nada"}
+    for fr in (_config().get("frases") or []):
+        g = _sem_acento(str(fr.get("gatilho", ""))).strip(" .!?,;")
+        if g and re.fullmatch(rf"(?:jarvis,?\s+)?{re.escape(g)}(?:,?\s+jarvis)?", t):
+            return str(fr.get("resposta", "")).replace("{nome}", NOME), {"tipo": "nada"}
 
     # agradecimento: resposta de amigo na hora, sem passar pelo modelo
     if re.fullmatch(r"(?:muito |mto )?(?:obrigad[oa]|brigad[oa]|valeu|vlw|tmj|show)(?: demais| mesmo| viu)?(?: jarvis| cara| mano| amigo)?", t):
