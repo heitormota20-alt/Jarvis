@@ -1,0 +1,97 @@
+# Jarvis — contexto do projeto
+
+Jarvis é um assistente de desktop para **Windows** que vive numa "ilha" no topo da tela (estilo notch / Dynamic Island). Ele é controlado por voz e por atalhos, e age sobre o PC e os apps do usuário.
+
+Responda sempre em **português do Brasil**. O usuário é designer: explique em linguagem simples e sem jargão desnecessário.
+
+## Documentos de referência (claude.ai)
+
+- Jarvis x Kobi — comparação e cronograma: https://claude.ai/artifact/AD8EGBvXbnA7RdvEb7UTjJ
+- Jarvis x Nusa — comparativo e cronograma: https://claude.ai/artifact/9PF9NUWFANi5eWAXH3EDuw
+
+Esses documentos guardam o cronograma oficial. Quando um item for concluído e validado no PC, atualize o documento correspondente.
+
+## O que o Jarvis já tem
+
+- **Voz:** chamar por "Jarvis" (Whisper local), ditado em qualquer app (Ctrl + Win), microfone aberto por 20 s depois das boas-vindas.
+- **Cérebro (IA):** Gemma local via Ollama (`gemma4:e4b`), ou nuvem: Gemini, ChatGPT ou Claude. O Ollama só sobe quando o cérebro local está em uso.
+- **Ilha recolhida:** pílula preta grudada no topo, mascote à esquerda, ponto verde de status, hora e data. Com música tocando, mostra barras verdes de equalizador, título e mini capa.
+- **Ilha expandida:** painéis de música (qualquer áudio do PC via leitura de mídia do Windows, letra sincronizada), notícias (carrossel, Próxima/Pular), hidratação (copos/dia + lembrete), saúde do PC (RAM, CPU, disco, VRAM, alertas, limpeza com Aprovar e Lixeira), clima, foco de 25 min e histórico "Copiados".
+- **Integrações:** Gmail, Todoist (fonte única de tarefas e lembretes), Trello, agenda, notificações do Windows, baterias Bluetooth, WhatsApp (prévia, resposta por voz ou texto com confirmação, abrir conversa) e Claude Code.
+- **Controle do PC:** abrir programas, trocar saída de áudio, volume por programa ("abaixa o Chrome", "Spotify em 40"), atalhos por voz (frases prontas, "aperta ...", atalhos próprios no config) e rotinas de vários passos.
+- **Mascote:** 13 expressões, nível/XP e humores. A cor da barra de tarefas acompanha o robô, e há 4 modelos de ícone nos Ajustes.
+- **Sistema:** some em jogos e vídeos em tela cheia, taxa de quadros adaptativa, atalho na inicialização, atualizador pelo GitHub, instalador (Inno Setup) com tela de boas-vindas.
+
+## Regras do projeto
+
+1. **Só marque algo como feito depois de testado no PC.** O que funciona só no código ou em simulação fica como "feito no código, falta validar no PC".
+2. **Sem ações destrutivas automáticas.** Apagar arquivos, fechar programas, enviar mensagens e criar ponto de restauração sempre pedem confirmação, por voz ou por botão. A otimização profunda automática fica de fora de propósito.
+3. **Privacidade:** dados ficam locais. Nunca commitar chaves ou segredos (.env, chaves do Gemini, Supabase e Resend). A chave do Gemini antiga vazou no chat e precisa ser trocada.
+4. **O Jarvis é só ilha.** O modo tela cheia "J.A.R.V.I.S." foi descartado.
+5. **Desempenho importa:** o Jarvis roda o tempo todo, então evite varreduras pesadas e animações que gastem CPU sem necessidade.
+6. Para mudanças de visual, siga os protótipos do usuário (vídeo e telas) e mostre antes de considerar pronto.
+
+## Pendências atuais (dez/2026)
+
+**Primeiro uso (instalador)**
+- [ ] Animação do robô igual à do protótipo em vídeo
+- [ ] Logo do Jarvis igual ao do protótipo em todas as etapas
+- [ ] Cérebro: usar dois juntos (ex.: Gemini com o Local de reserva)
+- [ ] Marcar as opções recomendadas em cada etapa
+- [ ] Título da etapa "Sua rotina" quebra em três linhas com nome longo
+- [ ] Cadastro com nome, e-mail, data de nascimento e CPF, todos obrigatórios
+- [ ] Login e "Esqueci a senha" com Supabase. O banco já existe (tabela de perfis protegida, CPF validado); falta ligar as telas e configurar o SMTP grátis (Resend) para os e-mails com código
+- [ ] Aceite de privacidade (LGPD) no cadastro
+- [ ] Atualizar o README quando o cadastro entrar (hoje ele diz "sem contas, sem servidor próprio")
+
+**Ferramentas rápidas (inspiradas no Nusa)**
+- [ ] Calculadora e câmbio na ilha e por voz ("quanto é 100 dólares em reais"), com cotação de fonte gratuita
+- [ ] Atalho de pergunta rápida: caixa na ilha, resposta escrita
+- [ ] OCR de tela por atalho (OCR nativo do Windows, offline)
+- [ ] Tradução lado a lado com detecção de idioma (PT, EN, ES)
+- [ ] Páginas da ilha reordenáveis e ocultáveis nos Ajustes
+- [ ] Borda luminosa fina no vidro e luz do clima na cor do céu
+- [ ] Pomodoro com o ciclo inteiro visível e lembretes suaves
+- [ ] Lembrete antes de cada compromisso da agenda
+- [ ] Aviso de atualização com progresso na ilha; economia de bateria reagindo ao modo do Windows
+
+**Validar no PC**
+- [ ] Uso de CPU no Gerenciador de Tarefas
+- [ ] Mini capa e próxima faixa, hidratação, data, atalhos por voz, 13 expressões, confirmação por voz antes de apagar ou fechar
+- [ ] WhatsApp em outros PCs (versão da Store, contato sem número, outro idioma e tela) e primeiro uso guiado
+- [ ] Ver se a resposta lenta (~20 s) do Gemini é cota estourada
+
+**A definir**
+- Rotina de mensagem no WhatsApp (agendada ou como passo de rotina)
+- Identidade visual e motion design do Jarvis (bloco de 17/12)
+
+## Stack e estrutura
+
+- **Python 3.13** no Windows 10/11. Interface em **PySide6**. Reconhecimento de voz com **faster-whisper**, fala com **edge-tts** / **kokoro-onnx** (ou VoiceStudio local). Volume por programa com **pycaw**. Dependências em `requirements.txt`.
+- Tudo fica na raiz, em arquivos `jarvis_*.py`. Os principais são:
+  - `jarvis_voz.py`: núcleo (escuta, cérebro, ações, integrações e argumentos de linha de comando)
+  - `jarvis_ilha.py`: interface da ilha, do painel e do robô (arquivo grande; leia por trechos)
+  - `jarvis_setup.py`: tela de boas-vindas / primeira configuração
+  - `jarvis_paineis.py`, `jarvis_popups.py`, `jarvis_barra.py`: painéis, cartões e barra de tarefas própria
+  - `jarvis_whatsapp.py`, `jarvis_conexoes.py`, `jarvis_claude.py`, `jarvis_hook.py`: integrações
+  - `jarvis_disco.py`, `jarvis_teclas.py`, `jarvis_volapp.py`, `jarvis_midia.py`, `jarvis_habitos.py`: recursos específicos
+  - `jarvis_atualizar.py`: atualizador automático
+- `instalador/`: instalador Inno Setup (`jarvis.iss`), scripts PowerShell e o arquivo `VERSAO`.
+- `supabase/`: banco do cadastro (`schema.sql`, modelos de e-mail e `LEIA-ME.md` com o passo a passo).
+- Config e dados pessoais ficam em `jarvis_config.json` e outros `.json` locais. Eles estão no `.gitignore` e **nunca** vão para o GitHub. O modelo é `jarvis_config.exemplo.json`.
+
+## Como rodar e testar
+
+- Rodar: `jarvis.cmd` (ou `python jarvis_voz.py`). Refazer a configuração: `jarvis.cmd --setup`.
+- Diagnóstico e testes: `jarvis.cmd --diagnostico`, `--testar-bluetooth`, `--testar-notificacoes`.
+- Conectar serviços: `--conectar-trello`, `--conectar-todoist`, `--conectar-gmail`, `--conectar-agenda`, `--conectar-spotify`, `--conectar-claude`.
+- Autotestes offline: `python jarvis_disco.py --autoteste`, `python jarvis_teclas.py --autoteste`, `python jarvis_vozstudio.py --autoteste`, `python jarvis_conexoes.py --autoteste`.
+- Checagem rápida (a mesma da CI): `python -m py_compile jarvis_*.py`.
+- A maior parte do Jarvis (microfone, ilha, Windows APIs) **só roda no Windows**. Fora dele, valide com `py_compile` e autotestes, e deixe o item como "falta validar no PC".
+
+## Publicação — cuidado
+
+- **Todo `jarvis_*.py` enviado para `main` chega aos usuários** na próxima vez que eles abrirem o Jarvis, porque `jarvis_atualizar.py` baixa o último commit da `main`. Nunca envie para `main` código quebrado ou não testado: trabalhe num branch e só junte depois de testar no PC.
+- Mudar o número em `instalador/VERSAO` e enviar para `main` **publica um release novo** do instalador (GitHub Actions, `.github/workflows/instalador.yml`).
+- Rode `python -m py_compile jarvis_*.py` antes de todo commit.
+- Mensagens de commit em português, curtas, no estilo das existentes (ex.: "Instalador 1.0.9: fechar_jarvis poupa o próprio desinstalador").
