@@ -254,7 +254,35 @@ if ($ok) {
         if ($r -ne 0) { "aceleracao NVIDIA nao instalada (segue no processador)" | Out-File $log -Append -Encoding utf8 }
     }
 }
-if ($ok -and $Ollama) {
+# memoria do PC: o cerebro local (Gemma) precisa de bastante RAM; em PC com pouca memoria ele trava tudo
+$ramGB = 0
+try { $ramGB = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1) } catch { }
+"memoria do PC: $ramGB GB" | Out-File $log -Append -Encoding utf8
+$pulouOllama = $false
+if ($ok -and $Ollama -and $ramGB -gt 0 -and $ramGB -lt 12) {
+    $pulouOllama = $true
+    Marcar 3 "erro"
+    $det.Text = "Este PC tem $ramGB GB de memória; o cérebro local precisa de pelo menos 12 GB. Na primeira abertura, escolha o Gemini (grátis)."
+    "cerebro local pulado: pouca memoria ($ramGB GB)" | Out-File $log -Append -Encoding utf8
+    for ($k = 0; $k -lt 50; $k++) { Start-Sleep -Milliseconds 100; Pump }
+}
+
+function Ligar-Ollama($exe) {
+    # o download do modelo so funciona com o servidor do Ollama ligado
+    $null = & $exe list 2>&1
+    if ($LASTEXITCODE -eq 0) { return $true }
+    $app = Join-Path (Split-Path -Parent $exe) "ollama app.exe"
+    if (Test-Path $app) { Start-Process -FilePath $app -WindowStyle Hidden } else { Start-Process -FilePath $exe -ArgumentList "serve" -WindowStyle Hidden }
+    for ($k = 0; $k -lt 60; $k++) {
+        for ($j = 0; $j -lt 5; $j++) { Start-Sleep -Milliseconds 100; Pump }
+        $null = & $exe list 2>&1
+        if ($LASTEXITCODE -eq 0) { "servidor do Ollama ligado" | Out-File $log -Append -Encoding utf8; return $true }
+    }
+    "servidor do Ollama nao ligou em 30 s" | Out-File $log -Append -Encoding utf8
+    return $false
+}
+
+if ($ok -and $Ollama -and -not $pulouOllama) {
     $oll = ""
     $c = Get-Command ollama -ErrorAction SilentlyContinue
     if ($c) { $oll = $c.Source }
@@ -268,6 +296,10 @@ if ($ok -and $Ollama) {
         Remove-Item $setup -ErrorAction SilentlyContinue
     }
     if (-not $oll -and (Test-Path $cand)) { $oll = $cand }
+    if ($ok3 -and $oll) {
+        $det.Text = "Ligando o Ollama..."
+        if (-not (Ligar-Ollama $oll)) { $ok3 = $false; $det.Text = "O Ollama não ligou. O Jarvis funciona com o Gemini até lá." }
+    }
     if ($ok3 -and $oll -and $env:JARVIS_TESTE_SEM_MODELO) { $ok3 = Passo 3 (3 * $fatia + 60) 1000 0.2 $oll "--version" }
     elseif ($ok3 -and $oll) { $ok3 = Passo 3 (3 * $fatia + 60) 1000 12 $oll "pull gemma4:e4b" }
     if (-not $ok3) {
@@ -277,13 +309,23 @@ if ($ok -and $Ollama) {
 }
 
 if ($ok) {
+    # confere se o Jarvis consegue abrir neste PC (microfone, tela, voz) e deixa tudo no log
+    $det.Text = "Conferindo se o Jarvis abre neste PC..."
+    Pump
+    $diag = & $py (Join-Path $app "jarvis_voz.py") --diagnostico 2>&1 | Out-String
+    $diag | Out-File $log -Append -Encoding utf8
+    if ($diag -match "microfone") {
+        if ($diag -match "Microfone: NAO") {
+            $sub.Text = "Tudo instalado. Não achei microfone: libere em Configurações › Privacidade › Microfone."
+        }
+    }
     try { Start-Process -FilePath $uv -ArgumentList "cache clean" -WindowStyle Hidden -Wait } catch { }
     $barra.Value = 1000
     $tit.Text = "Tudo pronto!"
-    $sub.Text = "O Jarvis vai abrir com a tela de boas-vindas."
+    if ($sub.Text -notmatch "microfone") { $sub.Text = "O Jarvis vai abrir com a tela de boas-vindas." }
     $det.Text = ""
     "[$(Get-Date)] instalacao concluida" | Out-File $log -Append -Encoding utf8
-    for ($k = 0; $k -lt 25; $k++) { Start-Sleep -Milliseconds 100; Pump }
+    for ($k = 0; $k -lt 40; $k++) { Start-Sleep -Milliseconds 100; Pump }
     $script:acao = "fim"
     $f.Close()
     exit 0

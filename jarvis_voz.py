@@ -5856,6 +5856,46 @@ def processar_texto(fala: str) -> None:
 
 
 # ------------------------------------------------------------------- main
+def diagnostico_inicio() -> int:
+    """jarvis --diagnostico : confere o que o Jarvis precisa para abrir. Usado no fim da instalacao. 0 = tudo certo."""
+    problemas = []
+    print("== Diagnostico do Jarvis ==")
+    print("Python:", sys.version.split()[0], "| pasta:", PASTA)
+    try:
+        dev = sd.query_devices(kind="input")["name"]
+        print("Microfone: OK -", dev)
+    except Exception as e:  # noqa: BLE001
+        print("Microfone: NAO ENCONTRADO -", e)
+        problemas.append("microfone")
+    try:
+        from PySide6.QtWidgets import QApplication  # noqa: F401
+        print("Tela (PySide6): OK")
+    except Exception as e:  # noqa: BLE001
+        print("Tela (PySide6): ERRO -", e)
+        problemas.append("tela")
+    try:
+        import faster_whisper  # noqa: F401
+        print("Reconhecimento de voz: OK")
+    except Exception as e:  # noqa: BLE001
+        print("Reconhecimento de voz: ERRO -", e)
+        problemas.append("voz")
+    try:
+        import ctypes
+        class _M(ctypes.Structure):
+            _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong), ("ullTotalPhys", ctypes.c_ulonglong),
+                        ("ullAvailPhys", ctypes.c_ulonglong), ("a", ctypes.c_ulonglong), ("b", ctypes.c_ulonglong),
+                        ("c", ctypes.c_ulonglong), ("d", ctypes.c_ulonglong), ("e", ctypes.c_ulonglong)]
+        m = _M()
+        m.dwLength = ctypes.sizeof(_M)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+        print(f"Memoria: {m.ullTotalPhys / 1024**3:.1f} GB")
+    except Exception:  # noqa: BLE001
+        pass
+    print("Cerebro:", cerebro_atual())
+    print("RESULTADO:", "tudo certo" if not problemas else "problemas: " + ", ".join(problemas))
+    return 0 if not problemas else 2
+
+
 def main() -> None:
     global SISTEMA
     SISTEMA = _montar_sistema(NOME)          # aplica o nivel de humor ("sarcasmo" no config: nenhum, leve, medio)
@@ -5896,6 +5936,8 @@ def main() -> None:
     if "--testar-bluetooth" in sys.argv:
         diagnostico_bluetooth()
         return
+    if "--diagnostico" in sys.argv:
+        sys.exit(diagnostico_inicio())
     usar_memoria = "--sem-memoria" not in sys.argv
     threading.Thread(target=reparar_atalhos, daemon=True).start()
     if cerebro_atual() == "local":
@@ -5906,6 +5948,10 @@ def main() -> None:
         print("Microfone:", sd.query_devices(kind="input")["name"])
     except Exception as e:  # noqa: BLE001
         print("Nao encontrei microfone:", e)
+        # nao fecha: a ilha continua aberta e explica o que fazer
+        _ui("resposta", "Não achei o microfone|||Ligue um microfone ou libere o acesso em Configurações do Windows "
+            "› Privacidade e segurança › Microfone (ative 'Permitir que aplicativos da área de trabalho acessem o "
+            "microfone'). Depois feche e abra o Jarvis.|||Jarvis")
         return
 
     memoria = abrir_memoria() if usar_memoria else None
@@ -6083,6 +6129,24 @@ def main() -> None:
             memoria.close()
 
 
+def _mostrar_erro_fatal(e: BaseException) -> None:
+    """O Jarvis roda escondido: se quebrar ao abrir, mostra uma janela com o erro em vez de sumir sem dizer nada."""
+    import traceback
+    det = "".join(traceback.format_exception(type(e), e, e.__traceback__))[-1500:]
+    print("ERRO FATAL:\n" + det)
+    try:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(
+            None, "O Jarvis encontrou um erro e não conseguiu abrir.\n\n" + str(e)[:300] +
+            "\n\nO detalhe completo está em:\n" + os.path.join(PASTA, "jarvis_log.txt") +
+            "\n\nMande esse arquivo para o suporte (ou tente reinstalar).", "Jarvis", 0x10)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+if __name__ == "__main__" and "--diagnostico" in sys.argv:
+    sys.exit(diagnostico_inicio())
+
 if __name__ == "__main__":
     try:   # roda em prioridade abaixo do normal: o Jarvis nunca deve atrapalhar o resto do PC
         import ctypes
@@ -6090,23 +6154,29 @@ if __name__ == "__main__":
         ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), _prio)
     except Exception:  # noqa: BLE001
         pass
-    if "--ilha" in sys.argv:
-        sys.modules["jarvis_voz"] = sys.modules["__main__"]  # a ilha precisa falar com ESTA copia, nao com outra
-        try:   # primeira vez neste computador: tela de configuracao (nome, voz, cerebro)
-            import jarvis_setup
-            if jarvis_setup.precisa() and "--sem-setup" not in sys.argv:
-                jarvis_setup.executar()
-                NOME = _nome_inicial()
-                SISTEMA = _montar_sistema(NOME)
-                _HIST[0]["content"] = SISTEMA
-        except Exception as e:  # noqa: BLE001
-            print("Tela de configuracao indisponivel:", e)
-        try:
-            import jarvis_ilha
-        except ImportError as e:
-            print("Nao consegui abrir a ilha (falta o PySide6?):", e)
-            main()
+    try:
+        if "--ilha" in sys.argv:
+            sys.modules["jarvis_voz"] = sys.modules["__main__"]  # a ilha precisa falar com ESTA copia, nao com outra
+            try:   # primeira vez neste computador: tela de configuracao (nome, voz, cerebro)
+                import jarvis_setup
+                if jarvis_setup.precisa() and "--sem-setup" not in sys.argv:
+                    jarvis_setup.executar()
+                    NOME = _nome_inicial()
+                    SISTEMA = _montar_sistema(NOME)
+                    _HIST[0]["content"] = SISTEMA
+            except Exception as e:  # noqa: BLE001
+                print("Tela de configuracao indisponivel:", e)
+            try:
+                import jarvis_ilha
+            except ImportError as e:
+                print("Nao consegui abrir a ilha (falta o PySide6?):", e)
+                main()
+            else:
+                jarvis_ilha.iniciar(main)
         else:
-            jarvis_ilha.iniciar(main)
-    else:
-        main()
+            main()
+    except SystemExit:
+        raise
+    except BaseException as _e:  # noqa: BLE001
+        _mostrar_erro_fatal(_e)
+        sys.exit(3)          # 3 = erro ja mostrado na tela (o lancador nao mostra de novo)

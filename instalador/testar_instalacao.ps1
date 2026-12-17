@@ -82,6 +82,21 @@ foreach ($t in @("jarvis_teclas.py", "jarvis_disco.py", "jarvis_vozstudio.py", "
 }
 Pop-Location
 
+Write-Host "== 4b) Abrindo o Jarvis de verdade (25 s), como o atalho faz"
+$jl = Join-Path $app "jarvis_log.txt"
+$env:QT_QPA_PLATFORM = ""
+$pj = Start-Process -FilePath "cmd.exe" -ArgumentList "/c ""$app\jarvis_silencioso.cmd"" --ilha --sem-setup" -WorkingDirectory $app -PassThru -WindowStyle Hidden
+Start-Sleep -Seconds 25
+$vivo = -not $pj.HasExited
+$logj = ""
+if (Test-Path $jl) { $logj = Get-Content $jl -Raw -ErrorAction SilentlyContinue }
+Write-Host ($logj -split "`n" | Where-Object { $_ -notmatch "mic \[" } | Select-Object -Last 25 | Out-String)
+Conferir "Jarvis abriu sem erro fatal" ((-not ($logj -match "ERRO FATAL|Traceback \(most recent")) -and ($vivo -or ($logj -match "terminou codigo 0")))
+Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*$app*" -and $_.Name -in @("python.exe", "pythonw.exe", "cmd.exe") } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Start-Sleep -Seconds 2
+if (Test-Path $jl) { Copy-Item $jl $diag -Force }
+
 Write-Host "== 5) Migracao da versao antiga"
 $cfg = Join-Path $app "jarvis_config.json"
 Conferir "configuracoes trazidas da versao antiga" ((Test-Path $cfg) -and ((Get-Content $cfg -Raw) -match "Teste"))
@@ -93,6 +108,10 @@ Write-Host "== 6) Atalhos e cerebro local"
 Conferir "atalho no Menu Iniciar" (Test-Path (Join-Path ([Environment]::GetFolderPath("Programs")) "Jarvis.lnk"))
 Conferir "atalho na Area de Trabalho" (Test-Path (Join-Path ([Environment]::GetFolderPath("Desktop")) "Jarvis.lnk"))
 Conferir "Ollama instalado" (Test-Path (Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama.exe"))
+$ilogTxt = ""
+if (Test-Path $ilog) { $ilogTxt = Get-Content $ilog -Raw }
+Conferir "servidor do Ollama ligado pelo instalador" ($ilogTxt -match "servidor do Ollama ligado")
+Conferir "diagnostico do Jarvis rodou no fim da instalacao" ($ilogTxt -match "RESULTADO:")
 
 Write-Host "== 7) Desinstalando"
 Get-Process -Name "ollama*" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue

@@ -6,13 +6,16 @@ set "LOG=%PASTA%jarvis_log.txt"
 echo [%date% %time%] iniciando %* > "%LOG%"
 
 rem Instalacao nova (JarvisSetup.exe): Python e bibliotecas ficam em .venv dentro da pasta do Jarvis
-if exist "%PASTA%.venv\Scripts\python.exe" (
-  "%PASTA%.venv\Scripts\python.exe" "%PASTA%jarvis_atualizar.py" >> "%LOG%" 2>&1
-  "%PASTA%.venv\Scripts\python.exe" -u "%PASTA%jarvis_voz.py" %* >> "%LOG%" 2>&1
-  echo [%date% %time%] terminou codigo %ERRORLEVEL% >> "%LOG%"
-  exit /b
-)
+if not exist "%PASTA%.venv\Scripts\python.exe" goto antiga
+"%PASTA%.venv\Scripts\python.exe" "%PASTA%jarvis_atualizar.py" >> "%LOG%" 2>&1
+"%PASTA%.venv\Scripts\python.exe" -u "%PASTA%jarvis_voz.py" %* >> "%LOG%" 2>&1
+set "COD=%ERRORLEVEL%"
+echo [%date% %time%] terminou codigo %COD% >> "%LOG%"
+rem codigo 1 = erro que o Jarvis nao conseguiu mostrar (ex.: ao carregar): avisa aqui, em vez de sumir sem dizer nada
+if "%COD%"=="1" powershell -NoProfile -WindowStyle Hidden -Command "Add-Type -AssemblyName PresentationFramework; [void][System.Windows.MessageBox]::Show('O Jarvis encontrou um erro e nao conseguiu abrir. Detalhes em: %PASTA%jarvis_log.txt - mande esse arquivo para o suporte ou reinstale o Jarvis.', 'Jarvis', 'OK', 'Error')"
+exit /b
 
+:antiga
 rem Instalacao antiga (Python do sistema + OpenJarvis)
 for /f "delims=" %%i in ('py -3.13 -c "import sys,os;print(os.path.dirname(sys.executable))"') do set "PY=%%i"
 echo python em: %PY% >> "%LOG%"
