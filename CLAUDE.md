@@ -14,13 +14,14 @@ Esses documentos guardam o cronograma oficial. Quando um item for concluído e v
 ## O que o Jarvis já tem
 
 - **Voz:** chamar por "Jarvis" (Whisper local), ditado em qualquer app (Ctrl + Win), microfone aberto por 20 s depois das boas-vindas.
-- **Cérebro (IA):** Gemma local via Ollama (`gemma4:e4b`), ou nuvem: Gemini, ChatGPT ou Claude. O Ollama só sobe quando o cérebro local está em uso.
+- **Cérebro (IA):** Gemma local via Ollama (`gemma4:e4b`), ou nuvem: Gemini, ChatGPT ou Claude. O primeiro uso recomenda o cérebro conforme a memória do PC e pode ligar o **cérebro local como reserva** caso a internet ou a chave falhe (`cerebro_reserva_local`). O Ollama só sobe quando o cérebro local está em uso.
 - **Ilha recolhida:** pílula preta grudada no topo, mascote à esquerda, ponto verde de status, hora e data. Com música tocando, mostra barras verdes de equalizador, título e mini capa.
 - **Ilha expandida:** painéis de música (qualquer áudio do PC via leitura de mídia do Windows, letra sincronizada), notícias (carrossel, Próxima/Pular), hidratação (copos/dia + lembrete), saúde do PC (RAM, CPU, disco, VRAM, alertas, limpeza com Aprovar e Lixeira), clima, foco de 25 min e histórico "Copiados".
 - **Integrações:** Gmail, Todoist (fonte única de tarefas e lembretes), Trello, agenda, notificações do Windows, baterias Bluetooth, WhatsApp (prévia, resposta por voz ou texto com confirmação, abrir conversa) e Claude Code.
 - **Controle do PC:** abrir programas, trocar saída de áudio, volume por programa ("abaixa o Chrome", "Spotify em 40"), atalhos por voz (frases prontas, "aperta ...", atalhos próprios no config) e rotinas de vários passos.
-- **Mascote:** 13 expressões, nível/XP e humores. A cor da barra de tarefas acompanha o robô, e há 4 modelos de ícone nos Ajustes.
-- **Sistema:** some em jogos e vídeos em tela cheia, taxa de quadros adaptativa, atalho na inicialização, atualizador pelo GitHub, instalador (Inno Setup) com tela de boas-vindas.
+- **Mascote:** 13 expressões, nível/XP e humores; 4 modelos de ícone nos Ajustes. Personalidade: sarcástico, amigo ou formal.
+- **Lembretes e alarmes:** lembretes por voz (inclusive remédio) e **alarme de prioridade máxima** ("urgente", "com prioridade máxima"): apita até clicar, no máximo 15 min, e pode ocupar a tela toda (`alarme_tela_cheia`).
+- **Sistema:** some em jogos e vídeos em tela cheia, pode aparecer ou não em prints e lives (Ajustes), avisa "Jarvis atualizado" com o que mudou, não fecha sem microfone (avisa e fica tentando), taxa de quadros adaptativa, atalho na inicialização, atualizador pelo GitHub, instalador (Inno Setup) com telas de boas-vindas antes do download grande ("Preparando seu espaço"). A barra de tarefas personalizada foi retirada na 1.0.7.
 
 ## Regras do projeto
 
@@ -31,14 +32,14 @@ Esses documentos guardam o cronograma oficial. Quando um item for concluído e v
 5. **Desempenho importa:** o Jarvis roda o tempo todo, então evite varreduras pesadas e animações que gastem CPU sem necessidade.
 6. Para mudanças de visual, siga os protótipos do usuário (vídeo e telas) e mostre antes de considerar pronto.
 
-## Pendências atuais (dez/2026)
+## Pendências atuais (atualizado na 1.0.10, 17/12/2026)
 
 **Primeiro uso (instalador)**
 - [ ] Animação do robô igual à do protótipo em vídeo
 - [ ] Logo do Jarvis igual ao do protótipo em todas as etapas
-- [ ] Cérebro: usar dois juntos (ex.: Gemini com o Local de reserva)
-- [ ] Marcar as opções recomendadas em cada etapa
-- [ ] Título da etapa "Sua rotina" quebra em três linhas com nome longo
+- [x] Cérebro: usar dois juntos (nuvem com o Local de reserva); feito na 1.0.10, falta validar no PC
+- [x] Marcar as opções recomendadas em cada etapa (ferramentas e cérebro); falta validar no PC
+- [ ] Título da etapa "Sua rotina" com nome longo: agora tem quebra de linha fixa; conferir no PC se ainda quebra em três linhas
 - [ ] Cadastro com nome, e-mail, data de nascimento e CPF, todos obrigatórios
 - [ ] Login e "Esqueci a senha" com Supabase. O banco já existe (tabela de perfis protegida, CPF validado); falta ligar as telas e configurar o SMTP grátis (Resend) para os e-mails com código
 - [ ] Aceite de privacidade (LGPD) no cadastro
@@ -53,6 +54,7 @@ Esses documentos guardam o cronograma oficial. Quando um item for concluído e v
 - [ ] Borda luminosa fina no vidro e luz do clima na cor do céu
 - [ ] Pomodoro com o ciclo inteiro visível e lembretes suaves
 - [ ] Lembrete antes de cada compromisso da agenda
+- [ ] Validar no PC o alarme de prioridade máxima (apito, tela toda, "Ok, tomei")
 - [ ] Aviso de atualização com progresso na ilha; economia de bateria reagindo ao modo do Windows
 
 **Validar no PC**
@@ -72,7 +74,8 @@ Esses documentos guardam o cronograma oficial. Quando um item for concluído e v
   - `jarvis_voz.py`: núcleo (escuta, cérebro, ações, integrações e argumentos de linha de comando)
   - `jarvis_ilha.py`: interface da ilha, do painel e do robô (arquivo grande; leia por trechos)
   - `jarvis_setup.py`: tela de boas-vindas / primeira configuração
-  - `jarvis_paineis.py`, `jarvis_popups.py`, `jarvis_barra.py`: painéis, cartões e barra de tarefas própria
+  - `jarvis_paineis.py`, `jarvis_popups.py`: painéis e cartões
+  - `jarvis_barra.py`: detecção de tela cheia e restauração da barra do Windows (a barra personalizada saiu na 1.0.7)
   - `jarvis_whatsapp.py`, `jarvis_conexoes.py`, `jarvis_claude.py`, `jarvis_hook.py`: integrações
   - `jarvis_disco.py`, `jarvis_teclas.py`, `jarvis_volapp.py`, `jarvis_midia.py`, `jarvis_habitos.py`: recursos específicos
   - `jarvis_atualizar.py`: atualizador automático
@@ -84,7 +87,7 @@ Esses documentos guardam o cronograma oficial. Quando um item for concluído e v
 
 - Rodar: `jarvis.cmd` (ou `python jarvis_voz.py`). Refazer a configuração: `jarvis.cmd --setup`.
 - Diagnóstico e testes: `jarvis.cmd --diagnostico`, `--testar-bluetooth`, `--testar-notificacoes`.
-- Conectar serviços: `--conectar-trello`, `--conectar-todoist`, `--conectar-gmail`, `--conectar-agenda`, `--conectar-spotify`, `--conectar-claude`.
+- Conectar serviços: pelo botão Conectar nos Ajustes ou pela etapa "Suas ferramentas" do primeiro uso (sem terminal). Pela linha de comando também: `--conectar-trello`, `--conectar-todoist`, `--conectar-gmail`, `--conectar-agenda`, `--conectar-spotify`, `--conectar-claude`.
 - Autotestes offline: `python jarvis_disco.py --autoteste`, `python jarvis_teclas.py --autoteste`, `python jarvis_vozstudio.py --autoteste`, `python jarvis_conexoes.py --autoteste`.
 - Checagem rápida (a mesma da CI): `python -m py_compile jarvis_*.py`.
 - A maior parte do Jarvis (microfone, ilha, Windows APIs) **só roda no Windows**. Fora dele, valide com `py_compile` e autotestes, e deixe o item como "falta validar no PC".
