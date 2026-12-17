@@ -5182,7 +5182,7 @@ class Ilha(QWidget):
         jv = _jv()
         atual = jv.cerebro_atual()
         fase, msg = jv.CEREBRO_ESTADO
-        nomes = {"local": "Gemma 4 local", "gemini": "Gemini", "openai": "ChatGPT", "claude": "Claude"}
+        nomes = {"local": "Gemma 4 local", "gemini": "Gemini", "openai": "ChatGPT", "claude": "Claude", "groq": "Groq"}
         r = QRectF(c.left(), c.top() + 2, c.width() - 6, 44)
         self._cartao(p, r)
         p.setPen(Qt.NoPen)
@@ -5194,15 +5194,16 @@ class Ilha(QWidget):
         p.setPen(QColor(165, 173, 196))
         p.setFont(fonte(8.5))
         det = f"Modelo {getattr(jv, 'MODELO_LLM', '?')} no seu PC, nada sai daqui" if atual == "local" else \
-            "Na nuvem · se cair a internet ou a chave, volta sozinho para o Gemma local"
+            "Na nuvem · se falhar, usa outra IA com chave salva ou o Gemma local"
         p.drawText(QRectF(r.left() + 32, r.top() + 24, r.width() - 44, 16), Qt.AlignVCenter | Qt.AlignLeft,
                    QFontMetrics(p.font()).elidedText(det, Qt.ElideRight, int(r.width() - 44)))
         y = r.bottom() + 10
         y = self._aj_rotulo(p, c, y, "ESCOLHA A IA")
         opcoes = [("local", "Gemma 4 (local)", "Grátis · privado"), ("gemini", "Gemini (Google)", "Grátis com limite diário"),
+                  ("groq", "Groq (Llama)", "Grátis · muito rápido"),
                   ("openai", "ChatGPT (OpenAI)", "Pago por uso"), ("claude", "Claude (Anthropic)", "Pago por uso")]
         for prov, nome, tag in opcoes:
-            rr = QRectF(c.left(), y, c.width() - 6, 30)
+            rr = QRectF(c.left(), y, c.width() - 6, 28)
             sel = prov == atual
             p.setPen(QPen(_ac(150) if (sel or prov == self.cb_sel) else QColor(255, 255, 255, 18), 1))
             p.setBrush(_ac(46) if sel else QColor(255, 255, 255, 9))
@@ -5230,7 +5231,7 @@ class Ilha(QWidget):
                     p.setPen(_ac())
                     p.drawText(QRectF(rr.right() - 120, rr.top(), 108, rr.height()), Qt.AlignVCenter | Qt.AlignRight, "adicionar chave")
             self.alvos.append((rr, lambda pv=prov: self._cb_escolher(pv)))
-            y += 34
+            y += 31
         y += 4
         prov = self.cb_sel
         if prov and not self._cb_tem(prov):
@@ -5245,6 +5246,7 @@ class Ilha(QWidget):
             p.setFont(fonte(8.5))
             dica = {"gemini": "Entre com sua conta Google e clique em Criar chave (grátis)",
                     "openai": "Crie uma chave (precisa de saldo na conta OpenAI)",
+                    "groq": "Entre na Groq (grátis) e clique em Create API Key",
                     "claude": "Crie uma chave (precisa de créditos na Anthropic)"}[prov]
             p.drawText(QRectF(c.left() + 32, y, c.width() - 190, 26), Qt.AlignVCenter | Qt.AlignLeft | Qt.TextWordWrap, dica)
             br = QRectF(c.right() - 148, y, 140, 26)

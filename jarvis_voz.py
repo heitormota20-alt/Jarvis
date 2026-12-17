@@ -1547,12 +1547,9 @@ def _ler_arquivo(caminho: str):
 def _ollama_livre(mensagens, tokens=320):
     _prov = cerebro_atual()
     if _prov != "local":
-        try:
-            r = _chamar_nuvem(_prov, mensagens, tokens, False)
-            if r:
-                return r
-        except Exception as e:  # noqa: BLE001
-            print(f"({_PROVS[_prov]['nome']} indisponivel, usando o Gemma local: {str(e)[:80]})")
+        r = _nuvem_com_reserva(mensagens, tokens, False, _prov)
+        if r:
+            return r
     corpo = {"model": MODELO_LLM, "messages": mensagens, "stream": False, "think": False, "keep_alive": _keep_alive(),
              "options": {"num_ctx": _llm_ctx(), "num_predict": tokens, "temperature": 0.3}}
     req = urllib.request.Request(OLLAMA_URL, data=json.dumps(corpo).encode("utf-8"), headers={"Content-Type": "application/json"})
@@ -4456,10 +4453,37 @@ class Ouvinte:
         self.mostrar = lambda: True     # a ilha so reage quando isto devolve True (depois de ouvir o nome)
         self.ruido = VOLUME_MINIMO
         self._t_reabriu = 0.0
+        self._mudos = 0              # quantas vezes seguidas o microfone voltou mudo depois de reabrir
+        self.dispositivo = None      # None = o microfone padrao do Windows
         self.stream = self._novo_stream()
 
     def _novo_stream(self):
-        return sd.InputStream(samplerate=TAXA, channels=1, dtype="float32", blocksize=int(TAXA * 0.1), callback=self._callback)
+        return sd.InputStream(samplerate=TAXA, channels=1, dtype="float32", blocksize=int(TAXA * 0.1), callback=self._callback,
+                              device=self.dispositivo)
+
+    def _mic_com_sinal(self):
+        """Testa os outros microfones por meio segundo cada e devolve (indice, nome) do primeiro que capta som."""
+        try:
+            atual = sd.query_devices(self.dispositivo, kind="input")["name"] if self.dispositivo is not None else \
+                sd.query_devices(kind="input")["name"]
+        except Exception:  # noqa: BLE001
+            atual = ""
+        vistos = set()
+        for i, d in enumerate(sd.query_devices()):
+            try:
+                nome = str(d.get("name", ""))
+                if d.get("max_input_channels", 0) < 1 or nome == atual or nome in vistos:
+                    continue
+                vistos.add(nome)
+                if re.search(r"(?i)mapeador|mapper|mixagem|stereo mix|primary sound|driver de captura", nome):
+                    continue
+                gravado = sd.rec(int(TAXA * 0.5), samplerate=TAXA, channels=1, dtype="float32", device=i)
+                sd.wait()
+                if float(np.sqrt(np.mean(gravado ** 2))) > 8e-4:     # tem que captar som de verdade, nao so chiado
+                    return i, nome
+            except Exception:  # noqa: BLE001
+                continue
+        return None
 
     def reabrir(self, motivo: str = "") -> None:
         """Fecha e abre o microfone de novo (dispositivo travou, trocou ou ficou mudo). No maximo 1 vez por minuto."""
@@ -4542,7 +4566,24 @@ class Ouvinte:
             NIVEL_MIC[0] = min(1.0, volume / max(limite * 2.5, 1e-6))
             if volume > 3e-4:
                 t_vivo = time.time()
+                self._mudos = 0
             elif time.time() - t_vivo > 25 and not MUDO[0] and not DITANDO[0]:
+                self._mudos += 1
+                achado = None
+                if self._mudos >= 2 and volume < 2e-5 and _config().get("trocar_microfone_sozinho", True) is not False:
+                    try:                       # mudo de novo depois de reabrir: procura outro microfone que esteja captando
+                        self.stream.stop()
+                        self.stream.close()
+                    except Exception:  # noqa: BLE001
+                        pass
+                    achado = self._mic_com_sinal()
+                if achado:
+                    self.dispositivo = achado[0]
+                    self._t_reabriu = 0.0
+                    self._mudos = 0
+                    print(f"   (troquei para o microfone: {achado[1]})")
+                    _ui("resposta", f"Troquei de microfone|||O anterior estava mudo; agora uso: {achado[1]}.|||Jarvis")
+                self._t_reabriu = 0.0 if self._mudos >= 2 else self._t_reabriu
                 self.reabrir("microfone mudo ha 25 s")
                 t_vivo = time.time()
             _medidor(volume, limite, falando)
@@ -4747,6 +4788,7 @@ _PROVS = {
     "gemini": {"nome": "Gemini", "chave": "gemini_api_key", "url": "https://aistudio.google.com/apikey", "prefixo": ("AIza", "AQ.")},
     "openai": {"nome": "ChatGPT", "chave": "openai_api_key", "url": "https://platform.openai.com/api-keys", "prefixo": ("sk-",)},
     "claude": {"nome": "Claude", "chave": "anthropic_api_key", "url": "https://console.anthropic.com/settings/keys", "prefixo": ("sk-ant-",)},
+    "groq": {"nome": "Groq", "chave": "groq_api_key", "url": "https://console.groq.com/keys", "prefixo": ("gsk_",)},
 }
 CEREBRO_ESTADO = ["", ""]      # [fase ("", "conectando", "erro"), mensagem]
 
@@ -4813,9 +4855,17 @@ def _descobrir_modelo(prov: str, chave: str = "") -> str:
                 if mm:
                     cand.append((_versao_num(mm.group(1)), m["id"]))
             return max(cand)[1] if cand else "gpt-4o-mini"
+        if prov == "groq":
+            d = _http_json("https://api.groq.com/openai/v1/models", cab={"Authorization": "Bearer " + chave})
+            ids = [m.get("id", "") for m in d.get("data", [])]
+            for pref in ("llama-3.3-70b-versatile", "openai/gpt-oss-120b", "llama-3.1-8b-instant"):
+                if pref in ids:
+                    return pref
+            llama = sorted(i for i in ids if "llama" in i and "guard" not in i)
+            return llama[-1] if llama else "llama-3.3-70b-versatile"
     except Exception:  # noqa: BLE001
         pass
-    return {"gemini": "gemini-flash-latest", "openai": "gpt-4o-mini"}.get(prov, "")
+    return {"gemini": "gemini-flash-latest", "openai": "gpt-4o-mini", "groq": "llama-3.3-70b-versatile"}.get(prov, "")
 
 
 def _modelo_nuvem(prov: str) -> str:
@@ -4873,7 +4923,49 @@ def _chamar_openai(mensagens, tokens=400, json_modo=True) -> str:
     return ((d.get("choices") or [{}])[0].get("message", {}).get("content") or "").strip()
 
 
+def _chamar_groq(mensagens, tokens=400, json_modo=True) -> str:
+    """Groq: compativel com a API da OpenAI, gratis com limite e muito rapido."""
+    corpo = {"model": _modelo_nuvem("groq"), "messages": mensagens, "max_tokens": tokens + 200, "temperature": 0.3}
+    if json_modo:
+        corpo["response_format"] = {"type": "json_object"}
+    d = _http_json("https://api.groq.com/openai/v1/chat/completions", corpo, {"Authorization": "Bearer " + _chave_prov("groq")})
+    return ((d.get("choices") or [{}])[0].get("message", {}).get("content") or "").strip()
+
+
+_AVISO_TROCA = [0.0]
+
+
+def _nuvens_em_ordem(principal: str) -> list:
+    """O cerebro escolhido primeiro; se ele falhar, as outras IAs com chave salva (troca automatica)."""
+    ordem = [principal] if principal in _PROVS else []
+    if _config().get("trocar_ia_sozinho", True) is not False:
+        ordem += [p for p in ("gemini", "groq", "openai", "claude") if p not in ordem and _chave_prov(p)]
+    return ordem
+
+
+def _nuvem_com_reserva(mensagens, tokens, json_modo, principal: str) -> str:
+    """Tenta as nuvens em ordem; devolve "" se nenhuma respondeu (quem chama cai no Gemma local)."""
+    for p in _nuvens_em_ordem(principal):
+        try:
+            if p == "claude":
+                r = _chamar_claude(mensagens, tokens, None if json_modo else "\n\nResponda em portugues do Brasil, direto ao ponto.")
+            else:
+                r = _chamar_nuvem(p, mensagens, tokens, json_modo)
+            if r:
+                if p != principal and time.time() - _AVISO_TROCA[0] > 600:
+                    _AVISO_TROCA[0] = time.time()
+                    nome = _PROVS.get(principal, {}).get("nome", "Gemma local") if principal else "Gemma local"
+                    print(f"({nome} falhou: respondi com o {_PROVS[p]['nome']})")
+                    _ui("resposta", f"Troquei de IA|||{nome} não respondeu; usei o {_PROVS[p]['nome']}.|||Cérebro")
+                return r
+        except Exception as e:  # noqa: BLE001
+            print(f"({_PROVS[p]['nome']} indisponivel: {str(e)[:80]})")
+    return ""
+
+
 def _chamar_nuvem(prov, mensagens, tokens=400, json_modo=True) -> str:
+    if prov == "groq":
+        return _chamar_groq(mensagens, tokens, json_modo)
     if prov == "gemini":
         return _chamar_gemini(mensagens, tokens, json_modo)
     if prov == "openai":
@@ -5187,22 +5279,21 @@ def _chamar_ollama(mensagens, com_think: bool) -> str:
 
 def perguntar(mensagens) -> str:
     _prov = cerebro_atual()
-    if _prov in ("gemini", "openai"):
+    if _prov != "local":
+        r = _nuvem_com_reserva(mensagens, 400, True, _prov)
+        if r:
+            return r
+    try:
         try:
-            r = _chamar_nuvem(_prov, mensagens, 400, True)
+            return _chamar_ollama(mensagens, com_think=True)
+        except urllib.error.HTTPError:
+            return _chamar_ollama(mensagens, com_think=False)
+    except Exception:  # noqa: BLE001
+        if _prov == "local":            # Gemma fora do ar: tenta as IAs da nuvem que tiverem chave
+            r = _nuvem_com_reserva(mensagens, 400, True, "")
             if r:
                 return r
-        except Exception as e:  # noqa: BLE001
-            print(f"({_PROVS[_prov]['nome']} indisponivel, usando o Gemma local: {str(e)[:80]})")
-    if _usar_claude():
-        try:
-            return _chamar_claude(mensagens)
-        except Exception as e:  # noqa: BLE001
-            print(f"(Claude indisponivel, usando o Gemma local: {e})")
-    try:
-        return _chamar_ollama(mensagens, com_think=True)
-    except urllib.error.HTTPError:
-        return _chamar_ollama(mensagens, com_think=False)
+        raise
 
 
 # ------------------------------------------------ acentuacao (as frases do codigo sao escritas sem acento)
