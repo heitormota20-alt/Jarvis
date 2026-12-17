@@ -92,8 +92,7 @@ $logj = ""
 if (Test-Path $jl) { $logj = Get-Content $jl -Raw -ErrorAction SilentlyContinue }
 Write-Host ($logj -split "`n" | Where-Object { $_ -notmatch "mic \[" } | Select-Object -Last 25 | Out-String)
 Conferir "Jarvis abriu sem erro fatal" ((-not ($logj -match "ERRO FATAL|Traceback \(most recent")) -and ($vivo -or ($logj -match "terminou codigo 0")))
-Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*$app*" -and $_.Name -in @("python.exe", "pythonw.exe", "cmd.exe") } |
-    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $app "fechar_jarvis.ps1") -Pasta $app
 Start-Sleep -Seconds 2
 if (Test-Path $jl) { Copy-Item $jl $diag -Force }
 

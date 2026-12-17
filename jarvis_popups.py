@@ -315,7 +315,7 @@ def _icone_ou_distintivo(p, rect, app, raio=9) -> None:
 
 def _carregar_cache() -> None:
     try:
-        with open(ARQ_APPS, encoding="utf-8") as f:
+        with open(ARQ_APPS, encoding="utf-8-sig") as f:
             d = json.load(f)
         _APPS["lista"], _APPS["t"] = d.get("apps", []), float(d.get("t", 0))
     except Exception:  # noqa: BLE001

@@ -1625,7 +1625,7 @@ def gmail_client():
     try:
         for nome in sorted(os.listdir(PASTA)):
             if re.match(r"(?i)client_secret.*\.json$", nome):
-                with open(os.path.join(PASTA, nome), encoding="utf-8") as f:
+                with open(os.path.join(PASTA, nome), encoding="utf-8-sig") as f:
                     d = json.load(f)
                 d = d.get("installed") or d.get("web") or {}
                 if d.get("client_id") and d.get("client_secret"):
@@ -2229,7 +2229,7 @@ def salvar_nota(texto: str):
 
 def ultimas_notas(n: int = 6):
     try:
-        with open(_arq_notas(), encoding="utf-8") as f:
+        with open(_arq_notas(), encoding="utf-8-sig") as f:
             linhas = [l.strip()[2:] for l in f if l.startswith("- ")]
     except OSError:
         return []
@@ -3201,7 +3201,7 @@ def conectar_claude_code(remover: bool = False) -> None:
     cfg = {}
     if os.path.exists(arq):
         try:
-            with open(arq, encoding="utf-8") as f:
+            with open(arq, encoding="utf-8-sig") as f:
                 cfg = json.load(f)
         except Exception as e:  # noqa: BLE001
             print("Nao consegui ler", arq, "-", e)
@@ -3371,7 +3371,7 @@ def _xp_nivel(xp: int) -> int:
 
 def xp_info() -> dict:
     try:
-        with open(ARQ_XP, encoding="utf-8") as f:
+        with open(ARQ_XP, encoding="utf-8-sig") as f:
             xp = int(json.load(f).get("xp", 0))
     except (OSError, ValueError, TypeError):
         xp = 0
@@ -3431,7 +3431,7 @@ _ROT_INFO_TIPOS = {"clima", "agenda", "noticias", "resumo_dia", "notificacoes", 
 
 def _rot_carregar() -> list:
     try:
-        with open(ARQ_ROTINAS, encoding="utf-8") as f:
+        with open(ARQ_ROTINAS, encoding="utf-8-sig") as f:
             d = json.load(f)
         lista = d.get("rotinas", [])
         if isinstance(lista, list):
@@ -5772,7 +5772,7 @@ FALAR_TEXTO = [True]          # respostas a mensagens digitadas tambem sao falad
 _PROC_LOCK = threading.Lock()
 _HIST = [{"role": "system", "content": SISTEMA}]   # memoria curta da conversa com o cerebro
 try:
-    _CHAT = json.load(open(ARQ_CHAT, encoding="utf-8"))[-200:]
+    _CHAT = json.load(open(ARQ_CHAT, encoding="utf-8-sig"))[-200:]
 except Exception:  # noqa: BLE001
     _CHAT = []
 

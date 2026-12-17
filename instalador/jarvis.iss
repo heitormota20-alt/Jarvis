@@ -48,6 +48,7 @@ Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\jarvis_config.exemplo.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "instalar_dependencias.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "fechar_jarvis.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "uv.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Limpar_instalacao_antiga.ps1"; Flags: dontcopy
 
@@ -61,7 +62,7 @@ Filename: "{sys}\wscript.exe"; Parameters: """{app}\Jarvis.vbs"""; WorkingDir: "
 
 [UninstallRun]
 Filename: "{app}\.venv\Scripts\python.exe"; Parameters: """{app}\jarvis_voz.py"" --desligar-claude-code"; WorkingDir: "{app}"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "TirarClaude"
-Filename: "powershell.exe"; Parameters: "-NoProfile -Command ""Get-CimInstance Win32_Process | Where-Object {{ ($_.Name -in @('python.exe','pythonw.exe','wscript.exe','cmd.exe','uv.exe')) -and $_.CommandLine -like '*{app}*' } | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"""; Flags: runhidden waituntilterminated; RunOnceId: "FecharJarvis"
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\fechar_jarvis.ps1"" -Pasta ""{app}"""; Flags: runhidden waituntilterminated; RunOnceId: "FecharJarvis"
 Filename: "schtasks.exe"; Parameters: "/Delete /TN JarvisReiniciar /F"; Flags: runhidden waituntilterminated; RunOnceId: "TirarTarefa"
 
 [UninstallDelete]

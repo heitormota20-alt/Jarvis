@@ -31,7 +31,7 @@ def _sha_blob(dados: bytes) -> str:
 
 def main() -> None:
     try:
-        with open(os.path.join(PASTA, "jarvis_config.json"), encoding="utf-8") as f:
+        with open(os.path.join(PASTA, "jarvis_config.json"), encoding="utf-8-sig") as f:
             if json.load(f).get("atualizar_sozinho", True) is False:
                 return
     except (OSError, ValueError):
@@ -42,7 +42,7 @@ def main() -> None:
         print("[atualizador] sem acesso ao GitHub agora:", str(e)[:80])
         return
     try:
-        with open(ARQ_VERSAO, encoding="utf-8") as f:
+        with open(ARQ_VERSAO, encoding="utf-8-sig") as f:
             atual = f.read().strip()
     except OSError:
         atual = ""

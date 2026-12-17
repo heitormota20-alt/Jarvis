@@ -109,7 +109,7 @@ def _render_marca(slug):
     rend = None
     if os.path.exists(arq):
         try:
-            txt = open(arq, encoding="utf-8").read()
+            txt = open(arq, encoding="utf-8-sig").read()
             txt = re.sub(r"<title>.*?</title>", "", txt, flags=re.S)
             txt = txt.replace("<svg ", '<svg fill="#ffffff" ', 1)
             r = QSvgRenderer(txt.encode("utf-8"))
@@ -210,7 +210,7 @@ def _config() -> dict:
 def _salvar_config(chave: str, valor) -> None:
     arq = os.path.join(PASTA, "jarvis_config.json")
     try:
-        with open(arq, encoding="utf-8") as f:
+        with open(arq, encoding="utf-8-sig") as f:
             dados = json.load(f)
     except (OSError, ValueError):
         dados = {}
@@ -228,7 +228,7 @@ ARQ_SHELF = os.path.join(PASTA, "shelf_jarvis.json")
 
 def _carregar_shelf() -> list:
     try:
-        with open(ARQ_SHELF, encoding="utf-8") as f:
+        with open(ARQ_SHELF, encoding="utf-8-sig") as f:
             return [c for c in json.load(f) if os.path.exists(c)]
     except (OSError, ValueError):
         return []
@@ -6344,7 +6344,7 @@ def iniciar(funcao_jarvis) -> None:
     # "Jarvis atualizado": ao abrir numa versao nova (atualizou antes de abrir ou reiniciou sozinho), conta o que mudou
     def _novidades():
         try:
-            with open(os.path.join(PASTA, ".jarvis_versao"), encoding="utf-8") as f:
+            with open(os.path.join(PASTA, ".jarvis_versao"), encoding="utf-8-sig") as f:
                 novo = f.read().strip()
         except OSError:
             return

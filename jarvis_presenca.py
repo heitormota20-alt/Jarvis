@@ -141,7 +141,7 @@ class PresenceLayer:
 
     def carregar(self, caminho: str) -> bool:
         try:
-            with open(caminho, encoding="utf-8") as f:
+            with open(caminho, encoding="utf-8-sig") as f:
                 d = json.load(f)
             a, b = d["w_in_hid"], d["w_hid_out"]
             if len(a) == self.n_hidden and len(a[0]) == self.n_in and len(b) == self.n_out and len(b[0]) == self.n_hidden:

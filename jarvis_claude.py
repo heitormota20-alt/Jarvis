@@ -28,7 +28,7 @@ _servidor = None
 def token() -> str:
     """Segredo compartilhado com o hook, guardado no jarvis_config.json."""
     try:
-        with open(ARQ_CONFIG, encoding="utf-8") as f:
+        with open(ARQ_CONFIG, encoding="utf-8-sig") as f:
             cfg = json.load(f)
     except (OSError, ValueError):
         cfg = {}

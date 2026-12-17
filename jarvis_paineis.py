@@ -690,7 +690,7 @@ def pagina_sistema(il, p, area) -> None:
 # =============================================================== foco com tarefas
 def _ler(arq, padrao):
     try:
-        with open(arq, encoding="utf-8") as f:
+        with open(arq, encoding="utf-8-sig") as f:
             return json.load(f)
     except Exception:  # noqa: BLE001
         return padrao

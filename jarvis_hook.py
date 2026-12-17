@@ -11,7 +11,7 @@ PORTA = 47832
 
 def _post(rota: str, corpo: dict, espera: float):
     try:
-        with open(os.path.join(PASTA, "jarvis_config.json"), encoding="utf-8") as f:
+        with open(os.path.join(PASTA, "jarvis_config.json"), encoding="utf-8-sig") as f:
             tok = json.load(f).get("claude_hook_token", "")
         req = urllib.request.Request(
             f"http://127.0.0.1:{PORTA}{rota}", data=json.dumps(corpo).encode("utf-8"),

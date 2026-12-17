@@ -46,7 +46,7 @@ def _padrao() -> dict:
 def _carregar() -> None:
     global D
     try:
-        with open(ARQ, encoding="utf-8") as f:
+        with open(ARQ, encoding="utf-8-sig") as f:
             D = json.load(f)
     except Exception:  # noqa: BLE001
         D = {}
