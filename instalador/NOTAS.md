@@ -1,15 +1,13 @@
-## Novidades da 1.0.12
+## Novidades da 1.0.13
+
+- **WhatsApp pelo WAHA (em teste):** em "Suas ferramentas" (primeiro uso) ou em Ajustes › WhatsApp, o Jarvis instala o Docker e conecta o seu WhatsApp pelo código QR. As mensagens saem sem abrir o WhatsApp nem mexer no teclado, e o card mostra o nome real do contato antes de enviar. Ocupa cerca de 3 GB; na primeira vez o Windows pede permissão de administrador e pode ser preciso reiniciar o PC (depois o Jarvis continua sozinho). O Docker é grátis para uso pessoal e para empresas com menos de 250 pessoas.
+- WhatsApp mais seguro: o "sim" por voz só vale como resposta curta ("sim", "pode mandar"), e uma frase solta da conversa ao lado não confirma mais o envio. Com o WAHA conectado, se o contato não for achado, o Jarvis avisa em vez de abrir o primeiro resultado da busca.
+- Perguntas saem direto para a pessoa: "pergunta pra Júlia se ela vem hoje" vira "Você vem hoje?".
+
+## Da 1.0.12
 
 - Correção: com o Controle Inteligente de Aplicativos do Windows 11 ligado, a ilha não abria depois da instalação.
-- Cérebro obrigatório: sem um cérebro conectado, o Jarvis ouvia e não respondia. Agora a chave da IA é testada na hora, e há um link para pegar a chave grátis do Gemini. O cérebro local só conclui quando o Ollama e o Gemma estão instalados; se falhar, dá para tentar de novo ou escolher um cérebro na nuvem.
-- Quem já usava o Jarvis sem um cérebro funcionando vê só a tela do cérebro ao abrir. O resto da configuração fica como estava.
-
-## Da 1.0.11
-
-- Primeiro uso todo redesenhado: entrar, criar conta, confirmar o e-mail, "Esqueci minha senha", sua rotina, integrações, voz, cérebro e espaço de trabalho.
-- Conta obrigatória: e-mail com código, ou entrar com Google ou GitHub.
-- Lembretes: só vira alarme o que foi criado pelo Jarvis (lembretes antigos do Todoist não tocam mais).
-- Mais leve em PC sem placa de vídeo NVIDIA ou com pouca memória.
+- Cérebro obrigatório: a chave da IA é testada na hora (com link para a chave grátis do Gemini), e o cérebro local só conclui quando o Ollama e o Gemma estão instalados.
 
 ## Como instalar
 
