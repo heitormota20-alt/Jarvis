@@ -1877,7 +1877,7 @@ def executar() -> bool:
             v.addStretch(1)
 
         _FERR = [("agenda", "AG", "rotina"), ("todoist", "TD", "tarefas"), ("gmail", "GM", "mensagens"),
-                 ("spotify", "SP", "foco"), ("trello", "TR", ""), ("obsidian", "OB", "")]
+                 ("whatsapp", "WA", "mensagens"), ("spotify", "SP", "foco"), ("trello", "TR", ""), ("obsidian", "OB", "")]
 
         def _pag_ferramentas(self):
             v = self._pagina(topo=108)
@@ -1906,6 +1906,9 @@ def executar() -> bool:
                 if tipo == "obsidian":
                     c = Cartao(sigla, "Obsidian", "Respostas com o que você já anotou", "Escolher pasta", chave=tipo)
                     c.clicked.connect(self._escolher_vault)
+                elif tipo == "whatsapp":            # janela propria (instala o Docker e mostra o QR): jarvis_waha.py
+                    c = Cartao(sigla, "WhatsApp", "Mandar mensagens, sempre com o seu OK", "Conectar", chave=tipo)
+                    c.clicked.connect(lambda _c=False: self._conectar("whatsapp"))
                 else:
                     info = jarvis_conexoes.FERRAMENTAS[tipo]
                     c = Cartao(sigla, info["nome"], info["desc"], "Conectar", chave=tipo)

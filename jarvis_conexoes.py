@@ -49,6 +49,8 @@ def conectado(tipo: str, cfg: dict | None = None) -> bool:
         return bool(c.get("trello_key") and c.get("trello_token"))
     if tipo == "spotify":
         return bool(str(c.get("spotify_client_id", "")).strip()) and os.path.exists(os.path.join(PASTA, ".spotify_cache"))
+    if tipo == "whatsapp":
+        return bool(c.get("waha_ativo") and c.get("waha_chave"))
     return False
 
 
@@ -363,6 +365,9 @@ FERRAMENTAS = {
 # ------------------------------------------------------------------ janela
 def dialogo(tipo: str, pai=None, escuro: bool = False) -> bool:
     """Abre a janela de conexao. True se conectou (e salvou)."""
+    if tipo == "whatsapp":                      # WAHA: janela propria (Docker + QR), em jarvis_waha.py
+        import jarvis_waha
+        return jarvis_waha.dialogo(pai, escuro=escuro)
     from PySide6.QtCore import Qt, QTimer
     from PySide6.QtGui import QFont
     from PySide6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout)

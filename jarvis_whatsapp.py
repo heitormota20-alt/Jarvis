@@ -1,7 +1,9 @@
 """Jarvis: responder/mandar mensagem no WhatsApp com confirmacao ("posso mandar?").
 
-Gratis e sem API: o Jarvis entende o pedido por voz, mostra o rascunho num card na ilha e so envia depois do "Sim, manda"
-(botao ou voz). O envio usa o WhatsApp Desktop do Windows:
+O Jarvis entende o pedido por voz, mostra o rascunho num card na ilha e so envia depois do "Sim, manda" (botao ou voz).
+Se o WAHA estiver conectado (jarvis_waha.py, Ajustes > WhatsApp), o envio sai por ele: o card ja mostra o nome do
+contato que o WAHA achou, e nada de teclas ou area de transferencia. Sem WAHA (ou se ele nao achar o contato), o envio
+usa o WhatsApp Desktop do Windows, como antes:
   - se o contato estiver em jarvis_config.json -> "contatos_whatsapp": {"jose angelo": "5511999999999"}, abre a conversa
     direto pelo link whatsapp://send?phone=...&text=... e aperta Enter (mais confiavel);
   - senao, busca o nome com Ctrl+F no WhatsApp Desktop, abre o primeiro resultado, cola o texto e aperta Enter.
@@ -19,7 +21,7 @@ import time
 import unicodedata
 import urllib.parse
 
-ESTADO = {"ativo": False, "etapa": "", "contato": "", "texto": "", "erro": "", "gen": 0}
+ESTADO = {"ativo": False, "etapa": "", "contato": "", "texto": "", "erro": "", "gen": 0, "chat_id": ""}
 _CFG = {"ui": None, "config": None, "notifs": None}
 
 
@@ -50,13 +52,20 @@ _PARA = r"(?:pra|para|pro|pra o|para o|pra a|para a|ao|a)"
 _RE_MANDAR = re.compile(
     r"(?:manda|mande|envia|envie|escreve|escreva|manda ai|enviar|mandar)\s+(?:uma?\s+)?(?:mensagem|msg|zap|whats\w*)?\s*"
     r"(?:no\s+(?:zap|whats\w*)\s+)?" + _PARA + r"\s+(?P<c>.+?)\s*(?:no\s+(?:zap|whats\w*)\s*)?"
-    r"(?:,|:|\s)\s*(?:dizendo|falando|escrevendo|perguntando|avisando|que)\s*[:,]?\s+(?P<m>.+)$", re.I)
+    r"(?:,|:|\s)\s*(?P<k>dizendo|falando|escrevendo|perguntando|avisando|que)\s*[:,]?\s+(?P<m>.+)$", re.I)
 _RE_RESPONDER = re.compile(
     r"(?:responde|responda|responder|retruca|manda de volta)\s+(?:a\s+|o\s+)?(?P<c>.+?)?\s*"
     r"(?:dizendo|falando|com|escrevendo)\s*[:,]?\s+(?P<m>.+)$", re.I)
 _RE_AVISAR = re.compile(
-    r"(?:diz|diga|fala|fale|avisa|avise|pergunta|pergunte|manda dizer)\s+(?:pra|para|pro|ao|o|a)\s+(?P<c>[^,:]+?)\s+(?:no\s+(?:zap|whats\w*)\s+)?"
+    r"(?P<v>diz|diga|fala|fale|avisa|avise|pergunta|pergunte|manda dizer)\s+(?:pra|para|pro|ao|o|a)\s+(?P<c>[^,:]+?)\s+(?:no\s+(?:zap|whats\w*)\s+)?"
     r"(?P<w>que|se|o que|como|quando|onde)\s+(?P<m>.+)$", re.I)
+
+
+def _pergunta(palavra: str, resto: str) -> str:
+    """'pergunta pra Julia se ela vem hoje' -> 'Você vem hoje?': a pergunta vai direto para a pessoa (segunda pessoa)."""
+    resto = re.sub(r"(?i)\b(ele|ela)\b", "você", resto.strip(" .!"), count=1)
+    texto = resto if palavra.lower() in ("se", "") else f"{palavra} {resto}"
+    return texto if texto.endswith("?") else texto + "?"
 
 
 def _ultimo_contato() -> str:
@@ -73,10 +82,16 @@ def extrair(fala: str):
     contato = texto = ""
     if m:
         contato, texto = m.group("c"), m.group("m")
+        if m.group("k").lower() == "perguntando":
+            p = re.match(r"(?i)(se|o que|como|quando|onde|que)\s+(.+)$", texto)
+            texto = _pergunta(p.group(1), p.group(2)) if p else _pergunta("", texto)
     elif _RE_AVISAR.search(f):
         m = _RE_AVISAR.search(f)
         contato = m.group("c")
-        texto = (m.group("w") + " " if m.group("w").lower() != "que" else "") + m.group("m")
+        if m.group("v").lower().startswith("pergunt"):
+            texto = _pergunta(m.group("w"), m.group("m"))
+        else:
+            texto = (m.group("w") + " " if m.group("w").lower() != "que" else "") + m.group("m")
     else:
         m = _RE_RESPONDER.search(f)
         if m:
@@ -96,9 +111,35 @@ def extrair(fala: str):
 
 
 # ------------------------------------------------------------------ fluxo: preparar -> confirmar/cancelar
+def _cfg() -> dict:
+    return (_CFG["config"]() if _CFG["config"] else {}) or {}
+
+
+def _waha():
+    """Modulo do WAHA, so se ele estiver ligado no config (senao None e tudo segue pelo WhatsApp Desktop)."""
+    try:
+        import jarvis_waha
+        return jarvis_waha if jarvis_waha.ativo(_cfg()) else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def preparar(contato: str, texto: str):
+    chat_id = ""
+    w = _waha()
+    if w:                                   # com WAHA, o card ja mostra o contato que ele achou ("ze" -> "Ze Angelo")
+        try:
+            if w.pronto(w.config(_cfg())):
+                achado = w.resolver(contato, _fone_do_contato(contato), _cfg())
+                if not achado:
+                    # nao cai na busca as cegas do WhatsApp Desktop: ela abriria o primeiro resultado (pessoa errada)
+                    return False, (f"Não achei {contato} no seu WhatsApp. Fale o nome do jeito que está salvo no celular, "
+                                   "ou mande uma mensagem para a pessoa uma vez para ela aparecer nas conversas.")
+                chat_id, contato = achado[0], achado[1] or contato
+        except Exception:  # noqa: BLE001
+            pass
     ESTADO["gen"] += 1
-    ESTADO.update({"ativo": True, "etapa": "confirmando", "contato": contato, "texto": texto, "erro": ""})
+    ESTADO.update({"ativo": True, "etapa": "confirmando", "contato": contato, "texto": texto, "erro": "", "chat_id": chat_id})
     _ui("zap", json.dumps({"gen": ESTADO["gen"]}))
     return True, f"Mando pro {contato}: {texto}. Posso enviar?"
 
@@ -121,10 +162,10 @@ def confirmar() -> None:
 
 
 def _enviar_thread(gen: int) -> None:
-    contato, texto = ESTADO["contato"], ESTADO["texto"]
+    contato, texto, chat_id = ESTADO["contato"], ESTADO["texto"], ESTADO.get("chat_id", "")
     erro = ""
     try:
-        erro = enviar(contato, texto)
+        erro = enviar(contato, texto, chat_id)
     except Exception as e:  # noqa: BLE001
         erro = f"falhou: {str(e)[:60]}"
     if ESTADO["gen"] != gen:
@@ -199,8 +240,22 @@ def _fone_do_contato(contato: str) -> str:
     return ""
 
 
-def enviar(contato: str, texto: str) -> str:
-    """Devolve "" se enviou, ou a mensagem de erro."""
+def enviar(contato: str, texto: str, chat_id: str = "") -> str:
+    """Devolve "" se enviou, ou a mensagem de erro. Tenta o WAHA primeiro; o WhatsApp Desktop fica de reserva."""
+    erro_waha = ""
+    w = _waha()
+    if w:
+        enviou, erro_waha, reserva = w.enviar(contato, texto, chat_id, _fone_do_contato(contato), _cfg())
+        if enviou:
+            return ""
+        if not reserva:                     # pode ter saido: nao repete pelo Desktop (evita mensagem duplicada)
+            return erro_waha
+    erro = _enviar_desktop(contato, texto)
+    return erro_waha if (erro and erro_waha) else erro
+
+
+def _enviar_desktop(contato: str, texto: str) -> str:
+    """Envio pelo WhatsApp Desktop (teclas). Devolve "" se enviou, ou a mensagem de erro."""
     if os.name != "nt":
         return "so funciona no Windows"
     antigo = ""
@@ -275,7 +330,7 @@ def ultimo_audio() -> str:
 def enviar_agora(contato: str, texto: str) -> None:
     """Resposta digitada pelo proprio usuario: envia direto (sem o 'posso mandar?'), mostrando enviando/enviado no card."""
     ESTADO["gen"] += 1
-    ESTADO.update({"ativo": True, "etapa": "enviando", "contato": contato, "texto": texto, "erro": ""})
+    ESTADO.update({"ativo": True, "etapa": "enviando", "contato": contato, "texto": texto, "erro": "", "chat_id": ""})
     _ui("zap", json.dumps({"gen": ESTADO["gen"]}))
     threading.Thread(target=_enviar_thread, args=(ESTADO["gen"],), daemon=True).start()
 
@@ -326,8 +381,12 @@ def abrir_conversa_async(contato: str) -> None:
 
 
 # ------------------------------------------------------------------ voz: "sim, manda" / "nao"
-_RE_SIM = re.compile(r"^(?:jarvis[, ]*)?(?:sim|pode|pode mandar|pode enviar|manda|manda ai|envia|enviar|confirma|isso|bora|claro|fechou|beleza|ok)\b")
 _RE_NAO = re.compile(r"^(?:jarvis[, ]*)?(?:nao|cancela|cancelar|deixa|deixa quieto|esquece|para|melhor nao)\b")
+# "sim" so vale como resposta curta e inteira ("sim", "pode mandar", "manda ver"): uma frase solta da conversa ao lado
+# que comece com "isso" ou "ok" nao pode confirmar o envio.
+_SIM_COMECO = {"sim", "pode", "manda", "mande", "mandar", "envia", "envie", "enviar", "confirma", "confirmo", "isso", "ok",
+               "okay", "beleza", "claro", "fechou", "bora", "certo", "positivo"}
+_SIM_RESTO = _SIM_COMECO | {"ai", "mesmo", "por", "favor", "ver", "la", "agora", "ja", "jarvis"}
 
 
 def resposta_por_voz(t: str):
@@ -338,6 +397,9 @@ def resposta_por_voz(t: str):
         return None
     if _RE_NAO.match(t):
         return "nao"
-    if _RE_SIM.match(t):
+    palavras = t.split()
+    if palavras and palavras[0] == "jarvis":
+        palavras = palavras[1:]
+    if 0 < len(palavras) <= 4 and palavras[0] in _SIM_COMECO and all(p in _SIM_RESTO for p in palavras):
         return "sim"
     return None

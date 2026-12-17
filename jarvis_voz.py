@@ -6202,6 +6202,10 @@ def main() -> None:
     if "--conectar-todoist" in sys.argv:
         conectar_todoist()
         return
+    if "--conectar-whatsapp" in sys.argv:
+        import jarvis_waha
+        print("WhatsApp conectado pelo WAHA." if jarvis_waha.dialogo() else "WhatsApp não conectado.")
+        return
     if "--ligar-claude-code" in sys.argv:
         conectar_claude_code()
         return
@@ -6461,6 +6465,15 @@ if __name__ == "__main__":
                 raise
             except Exception as e:  # noqa: BLE001
                 print("Tela de configuracao indisponivel:", e)
+            if "--sem-setup" not in sys.argv:
+                try:   # WhatsApp pelo WAHA: continua a conexao que parou para reiniciar o PC, ou deixa o Docker de pe
+                    import jarvis_waha
+                    if jarvis_waha.pendente():
+                        jarvis_waha.dialogo(iniciar=True)
+                    elif jarvis_waha.ativo():
+                        threading.Thread(target=jarvis_waha.manter_ligado, daemon=True).start()
+                except Exception as e:  # noqa: BLE001
+                    print("WhatsApp (WAHA):", e)
             try:
                 import jarvis_ilha
             except ImportError as e:

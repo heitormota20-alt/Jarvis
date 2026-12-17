@@ -4751,7 +4751,7 @@ class Ilha(QWidget):
     # ---- Ajustes: menu proprio por secoes (Geral / Assistente / Conexoes) ----
     _AJ_MENU = [("ASSISTENTE", [("cerebro", "Cérebro (IA)"), ("personalidade", "Personalidade"), ("funcoes", "Funções")]),
                 ("CONEXÕES", [("spotify", "Spotify"), ("agenda", "Agenda"), ("trello", "Trello"),
-                              ("todoist", "Todoist"), ("gmail", "Gmail"), ("celular", "Celular")]),
+                              ("todoist", "Todoist"), ("gmail", "Gmail"), ("whatsapp", "WhatsApp"), ("celular", "Celular")]),
                 ("", [("sobre", "Sobre")])]
 
     def _pagina_ajustes(self, p, area):
@@ -5320,6 +5320,13 @@ class Ilha(QWidget):
         cfg = _config()
         ok = bool(cfg.get("todoist_token") or cfg.get("todoist_ics"))
         self._aj_status(p, c, c.top() + 2, ok, "Todoist", "Ver, criar e concluir tarefas (token da API)", tipo="todoist")
+
+    def _aj_whatsapp(self, p, c):
+        cfg = _config()
+        ok = bool(cfg.get("waha_ativo") and cfg.get("waha_chave"))
+        y = self._aj_status(p, c, c.top() + 2, ok, "WhatsApp (WAHA)", "Enviar mensagens sem abrir o WhatsApp", tipo="whatsapp")
+        self._aj_texto(p, c, y, "O WAHA roda neste PC, dentro do Docker. Sem ele, o Jarvis usa o WhatsApp Desktop. "
+                                "Ele sempre pergunta antes de mandar.", 40, tam=8)
 
     def _interruptor(self, p, rect, ligado, ocupado=False):
         p.setPen(Qt.NoPen)

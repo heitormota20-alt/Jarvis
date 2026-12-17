@@ -32,7 +32,9 @@ Esses documentos guardam o cronograma oficial. Quando um item for concluído e v
 5. **Desempenho importa:** o Jarvis roda o tempo todo, então evite varreduras pesadas e animações que gastem CPU sem necessidade.
 6. Para mudanças de visual, siga os protótipos do usuário (vídeo e telas) e mostre antes de considerar pronto.
 
-## Pendências atuais (atualizado na 1.0.12, 17/12/2026)
+## Pendências atuais (atualizado na 1.0.13, 17/12/2026)
+
+**Próximo:** Google Agenda por "Conectar com Google" (OAuth, só leitura) no lugar do endereço iCal, em modo de teste até a verificação do Google. Gmail continua com senha de app (ler e-mails é escopo restrito, exige auditoria anual paga).
 
 **Primeiro uso (instalador)**
 - [ ] Cérebro obrigatório (1.0.12): a chave é testada de verdade antes de seguir, o cérebro local só conclui com o Ollama e o Gemma prontos, e sem cérebro a ilha não abre (o Jarvis abre direto na tela do cérebro). Feito no código e testado com cliques simulados; falta validar no PC com uma chave real e com a instalação do Ollama
@@ -64,6 +66,13 @@ Esses documentos guardam o cronograma oficial. Quando um item for concluído e v
 - [ ] Uso de CPU no Gerenciador de Tarefas
 - [ ] Mini capa e próxima faixa, hidratação, data, atalhos por voz, 13 expressões, confirmação por voz antes de apagar ou fechar
 - [ ] WhatsApp em outros PCs (versão da Store, contato sem número, outro idioma e tela) e primeiro uso guiado
+- [ ] WhatsApp pelo WAHA (1.0.13, em teste): `jarvis_waha.py`, cartão em "Suas ferramentas", Ajustes > WhatsApp ou `--conectar-whatsapp`.
+  - Como funciona:
+    - A janela instala o WSL, com um pedido de administrador, e o Docker Desktop só para o usuário, sem administrador. Pede para reiniciar quando preciso e continua sozinha quando o Jarvis abre de novo (`waha_pendente`).
+    - Roda o container `jarvis-waha` (motor GOWS, só em 127.0.0.1:3790), mostra o QR e envia com "digitando…".
+    - Com o WAHA conectado, um contato que ele não acha não cai na busca às cegas do WhatsApp Desktop.
+  - Validado no PC em 17/12: a instalação do WSL e do Docker pela janela, até o pedido de reinício.
+  - Falta validar no PC: o Docker ligar depois de reiniciar, a imagem, o QR, um envio real e o fluxo por voz completo.
 - [ ] Ver se a resposta lenta (~20 s) do Gemini é cota estourada
 
 **A definir**
@@ -81,6 +90,7 @@ Esses documentos guardam o cronograma oficial. Quando um item for concluído e v
   - `jarvis_paineis.py`, `jarvis_popups.py`: painéis e cartões
   - `jarvis_barra.py`: detecção de tela cheia e restauração da barra do Windows (a barra personalizada saiu na 1.0.7)
   - `jarvis_whatsapp.py`, `jarvis_conexoes.py`, `jarvis_claude.py`, `jarvis_hook.py`: integrações
+  - `jarvis_waha.py`: WhatsApp pelo WAHA (API local no Docker). Só para mensagens pontuais, nunca disparo em massa
   - `jarvis_disco.py`, `jarvis_teclas.py`, `jarvis_volapp.py`, `jarvis_midia.py`, `jarvis_habitos.py`: recursos específicos
   - `jarvis_atualizar.py`: atualizador automático
 - `instalador/`: instalador Inno Setup (`jarvis.iss`), scripts PowerShell e o arquivo `VERSAO`.
@@ -92,7 +102,7 @@ Esses documentos guardam o cronograma oficial. Quando um item for concluído e v
 - Rodar: `jarvis.cmd` (ou `python jarvis_voz.py`). Refazer a configuração: `jarvis.cmd --setup`.
 - Diagnóstico e testes: `jarvis.cmd --diagnostico`, `--testar-bluetooth`, `--testar-notificacoes`.
 - Conectar serviços: pelo botão Conectar nos Ajustes ou pela etapa "Suas ferramentas" do primeiro uso (sem terminal). Pela linha de comando também: `--conectar-trello`, `--conectar-todoist`, `--conectar-gmail`, `--conectar-agenda`, `--conectar-spotify`, `--conectar-claude`.
-- Autotestes offline: `python jarvis_disco.py --autoteste`, `python jarvis_teclas.py --autoteste`, `python jarvis_vozstudio.py --autoteste`, `python jarvis_conexoes.py --autoteste`.
+- Autotestes offline: `python jarvis_disco.py --autoteste`, `python jarvis_teclas.py --autoteste`, `python jarvis_vozstudio.py --autoteste`, `python jarvis_conexoes.py --autoteste`, `python jarvis_waha.py --autoteste`.
 - Checagem rápida (a mesma da CI): `python -m py_compile jarvis_*.py`.
 - A maior parte do Jarvis (microfone, ilha, Windows APIs) **só roda no Windows**. Fora dele, valide com `py_compile` e autotestes, e deixe o item como "falta validar no PC".
 
