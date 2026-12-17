@@ -3062,9 +3062,12 @@ def _td_lemb_pendentes(todas: bool = False) -> list:
         if not q:
             continue
         nome = str(t.get("content", "")).strip()
+        etiquetas = [str(x).lower() for x in (t.get("labels") or [])]
         out.append({"id": t.get("id"), "nome": nome, "quando": q.isoformat(), "hora": q.strftime("%H:%M"),
                     "recorrente": bool(due.get("is_recurring")), "priority": t.get("priority"),
-                    "remedio": ("remedio" in [str(x).lower() for x in (t.get("labels") or [])])
+                    # criado pelo Jarvis (so estes viram alarme). "remedio" sem "jarvis": lembrete de remedio de versao antiga
+                    "do_jarvis": "jarvis" in etiquetas or "remedio" in etiquetas,
+                    "remedio": ("remedio" in etiquetas)
                                or bool(re.search(r"(?i)\b(rem[eé]dio|comprimido|vitamina|medicamento|p[ií]lula|insulina|suplemento|antibi[oó]tico)\b", nome))})
     return out
 
@@ -4424,8 +4427,22 @@ def gravar() -> np.ndarray:
     return np.concatenate(blocos)[:, 0]
 
 
+def _tem_terminal() -> bool:
+    try:
+        return bool(sys.stdout and sys.stdout.isatty())
+    except (AttributeError, ValueError, OSError):
+        return False
+
+
+# Aberto pelo atalho, a saida vai para o jarvis_log.txt: a barra do microfone gravava no disco 10x por segundo
+# (o log crescia ~2 MB por hora). So desenha a barra quando ha um terminal de verdade.
+_TERMINAL = _tem_terminal()
+
+
 def _medidor(volume: float, limite: float, falando: bool) -> None:
     """Barra ao vivo do microfone. O '|' marca o nivel a partir do qual conta como fala."""
+    if not _TERMINAL:
+        return
     largura = 30
     escala = max(limite * 3, 0.03)  # a barra enche quando o volume e ~3x o limite
     cheio = min(largura, int(volume / escala * largura))
@@ -4605,8 +4622,9 @@ class Ouvinte:
                 fim = 6 if (len(fala) <= 22 and not ativo_ui) else int(SILENCIO_FIM * 10)
                 if silencio >= fim or len(fala) >= FALA_MAXIMA * 10:
                     break
-        sys.stdout.write("\r" + " " * 70 + "\r")  # apaga a barra
-        sys.stdout.flush()
+        if _TERMINAL:
+            sys.stdout.write("\r" + " " * 70 + "\r")  # apaga a barra
+            sys.stdout.flush()
         # fala longa sem estar acordado = conversa/reuniao ao redor: nao gasta CPU transcrevendo
         if not ativo_ui and len(fala) > 110:
             return np.zeros(0, dtype="float32")
@@ -4669,6 +4687,7 @@ def _preparar_cuda() -> None:
 
 def _carregar_stt():
     """Whisper na placa NVIDIA quando possivel (muito mais rapido e alivia a CPU); senao, CPU. Config: stt_dispositivo."""
+    global MODELO_STT
     pref = str(_config().get("stt_dispositivo", "auto")).lower()
     if pref in ("auto", "cuda", "gpu"):
         t0 = time.time()
@@ -4682,7 +4701,59 @@ def _carregar_stt():
         except Exception as e:  # noqa: BLE001
             print(f"   GPU indisponivel ({str(e)[:110]}); usando a CPU")
     DISPOSITIVO[0] = "cpu"
-    return WhisperModel(MODELO_STT, device="cpu", compute_type="int8")
+    padrao, escolhido = MODELO_STT, _modelo_stt_cpu()
+    fios = _fios_stt_cpu()
+    print(f"   voz na CPU: modelo '{escolhido}', {fios} nucleo(s)")
+    try:
+        m = WhisperModel(escolhido, device="cpu", compute_type="int8", cpu_threads=fios)
+    except Exception as e:  # noqa: BLE001
+        if escolhido == padrao:
+            raise
+        # ex.: PC sem internet na primeira vez com o modelo leve: usa o que ja estava baixado
+        print(f"   nao consegui o modelo '{escolhido}' ({str(e)[:90]}); usando '{padrao}'")
+        m, escolhido = WhisperModel(padrao, device="cpu", compute_type="int8", cpu_threads=fios), padrao
+    MODELO_STT = escolhido          # o ditado tambem le este nome para reaproveitar o mesmo modelo
+    return m
+
+
+def _ram_total_gb() -> float:
+    try:
+        import ctypes
+
+        class _Mem(ctypes.Structure):
+            _fields_ = [("len", ctypes.c_ulong), ("carga", ctypes.c_ulong), ("total", ctypes.c_ulonglong),
+                        ("livre", ctypes.c_ulonglong), ("a", ctypes.c_ulonglong), ("b", ctypes.c_ulonglong),
+                        ("c", ctypes.c_ulonglong), ("d", ctypes.c_ulonglong), ("e", ctypes.c_ulonglong)]
+        m = _Mem()
+        m.len = ctypes.sizeof(m)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+        return m.total / 2**30
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+def _modelo_stt_cpu() -> str:
+    """PC fraco sem placa NVIDIA (ate 4 nucleos logicos ou menos de 6 GB de memoria): modelo 'base', ~3x mais leve.
+    Config "stt_modelo" ("tiny", "base", "small"...) escolhe na mao."""
+    escolhido = str(_config().get("stt_modelo") or "").strip()
+    if escolhido:
+        return escolhido
+    ram = _ram_total_gb()
+    if (os.cpu_count() or 4) <= 4 or (0 < ram < 6):
+        return "base"
+    return MODELO_STT
+
+
+def _fios_stt_cpu() -> int:
+    """Quantos nucleos o reconhecimento de voz usa. Antes usava 4 sempre: num PC de 4 nucleos travava tudo
+    enquanto transcrevia. Agora deixa metade livre (no maximo 4). Config "stt_nucleos" muda."""
+    try:
+        n = int(_config().get("stt_nucleos") or 0)
+    except (TypeError, ValueError):
+        n = 0
+    if n > 0:
+        return n
+    return max(1, min(4, (os.cpu_count() or 4) // 2))
 
 
 def transcrever(modelo: WhisperModel, audio: np.ndarray) -> str:
