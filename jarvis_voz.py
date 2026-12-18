@@ -13,6 +13,10 @@ ACOES; ele nao roda comandos livres.
 import base64
 import os
 
+# Memoria: o OpenBLAS do numpy reserva ~30 MB por nucleo logico ao ser importado (16 nucleos = ~490 MB) e o Jarvis
+# nao faz conta pesada no numpy (o Whisper usa o CTranslate2). Precisa vir antes de qualquer import do numpy.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
 # O downloader em Rust do Hugging Face pode derrubar o processo em alguns PCs.
 os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 
