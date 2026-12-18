@@ -18,8 +18,16 @@ if "%ERRORLEVEL%"=="5" (
 "%PASTA%.venv\Scripts\python.exe" -u "%PASTA%jarvis_voz.py" %* >> "%LOG%" 2>&1
 set "COD=%ERRORLEVEL%"
 echo [%date% %time%] terminou codigo %COD% >> "%LOG%"
-rem 0 = fechou normal; 3 = erro ja mostrado na tela. Qualquer outro codigo (1, ou o Python fechando de repente): avisa aqui, em vez de sumir sem dizer nada
-if not "%COD%"=="0" if not "%COD%"=="3" powershell -NoProfile -WindowStyle Hidden -Command "Add-Type -AssemblyName PresentationFramework; [void][System.Windows.MessageBox]::Show('O Jarvis encontrou um erro e nao conseguiu abrir. Detalhes em: %PASTA%jarvis_log.txt - mande esse arquivo para o suporte ou reinstale o Jarvis.', 'Jarvis', 'OK', 'Error')"
+rem 0 = fechou normal; 3 = erro ja mostrado na tela.
+rem 1 sem erro no log = alguem fechou o Jarvis (Gerenciador de Tarefas, reinicio, atualizacao): nao e erro, nao avisa.
+rem 1 com erro do Python no log, ou outro codigo (o Python caindo de repente): avisa, em vez de sumir sem dizer nada
+set "AVISAR=1"
+if "%COD%"=="0" set "AVISAR=0"
+if "%COD%"=="3" set "AVISAR=0"
+if "%COD%"=="1" (
+  findstr /C:"Traceback" "%LOG%" >nul 2>&1 || set "AVISAR=0"
+)
+if "%AVISAR%"=="1" powershell -NoProfile -WindowStyle Hidden -Command "Add-Type -AssemblyName PresentationFramework; [void][System.Windows.MessageBox]::Show('O Jarvis encontrou um erro e nao conseguiu abrir. Detalhes em: %PASTA%jarvis_log.txt - mande esse arquivo para o suporte ou reinstale o Jarvis.', 'Jarvis', 'OK', 'Error')"
 exit /b
 
 :antiga
