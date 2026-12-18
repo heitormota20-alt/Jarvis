@@ -61,6 +61,14 @@ _RE_AVISAR = re.compile(
     r"(?P<w>que|se|o que|como|quando|onde)\s+(?P<m>.+)$", re.I)
 
 
+# mensagem para a propria pessoa ("manda pra mim dizendo...", "me manda uma mensagem dizendo..."): vai para o
+# "Voce" do WhatsApp (a conversa consigo mesmo), achado pelo WAHA
+EU = "você mesmo"
+_RE_EU = re.compile(r"(?i)(mim|eu|voce mesmo|você mesmo|(?:mim|eu) mesm[oa]|meu (?:numero|número|whats\w*|zap|celular))")
+_RE_ME_MANDA = re.compile(r"(?i)^(?:jarvis[, ]*)?me\s+(?:manda|mande|envia|envie|escreve|escreva)\s+(?:uma\s+)?(?:mensagem|msg|lembrete)?\s*"
+                          r"(?:no\s+(?:zap|whats\w*)\s+)?(?:dizendo|falando|escrevendo|com|que)\s+(?P<m>.+)$")
+
+
 def _pergunta(palavra: str, resto: str) -> str:
     """'pergunta pra Julia se ela vem hoje' -> 'Você vem hoje?': a pergunta vai direto para a pessoa (segunda pessoa)."""
     resto = re.sub(r"(?i)\b(ele|ela)\b", "você", resto.strip(" .!"), count=1)
@@ -93,13 +101,19 @@ def extrair(fala: str):
         else:
             texto = (m.group("w") + " " if m.group("w").lower() != "que" else "") + m.group("m")
     else:
-        m = _RE_RESPONDER.search(f)
+        m = _RE_ME_MANDA.search(f)
         if m:
-            contato, texto = (m.group("c") or ""), m.group("m")
+            contato, texto = EU, m.group("m")
+        else:
+            m = _RE_RESPONDER.search(f)
+            if m:
+                contato, texto = (m.group("c") or ""), m.group("m")
     if not texto:
         return None
     contato = re.sub(r"(?i)\b(no|pelo|via)\s+(zap|whats\w*)\b", "", contato).strip(" ,.")
     contato = re.sub(r"(?i)^(a|o|ao|pra|para|pro)\s+", "", contato).strip()
+    if _RE_EU.fullmatch(contato):
+        contato = EU
     if not contato or re.fullmatch(r"(?i)(ele|ela|esse cara|essa pessoa|la|ai|isso)", contato):
         contato = _ultimo_contato()
     if not contato:
@@ -127,6 +141,21 @@ def _waha():
 def preparar(contato: str, texto: str):
     chat_id = ""
     w = _waha()
+    if contato == EU or _RE_EU.fullmatch(contato.strip()):
+        try:
+            c = w.config(_cfg()) if w else None
+            eu = w.eu(c) if (w and w.pronto(c)) else {}
+        except Exception:  # noqa: BLE001
+            eu = {}
+        if not eu.get("id"):
+            return False, ("Para mandar mensagem para você mesmo, o WhatsApp precisa estar conectado pelo WAHA "
+                           "(Ajustes › WhatsApp). Agora ele não respondeu.")
+        ESTADO["gen"] += 1
+        ESTADO.update({"ativo": True, "etapa": "confirmando", "contato": "Você", "texto": texto, "erro": "",
+                       "chat_id": str(eu["id"]), "foto": None, "eu": True})
+        _ui("zap", json.dumps({"gen": ESTADO["gen"]}))
+        _buscar_foto(w, str(eu["id"]), ESTADO["gen"])
+        return True, f"Mando para você mesmo: {texto}. Posso enviar?"
     if w:                                   # com WAHA, o card ja mostra o contato que ele achou ("ze" -> "Ze Angelo")
         try:
             if w.pronto(w.config(_cfg())):
@@ -140,7 +169,7 @@ def preparar(contato: str, texto: str):
             pass
     ESTADO["gen"] += 1
     ESTADO.update({"ativo": True, "etapa": "confirmando", "contato": contato, "texto": texto, "erro": "", "chat_id": chat_id,
-                   "foto": None})
+                   "foto": None, "eu": False})
     _ui("zap", json.dumps({"gen": ESTADO["gen"]}))
     if chat_id and w:
         _buscar_foto(w, chat_id, ESTADO["gen"])
@@ -286,7 +315,7 @@ def enviar(contato: str, texto: str, chat_id: str = "") -> str:
         enviou, erro_waha, reserva = w.enviar(contato, texto, chat_id, _fone_do_contato(contato), _cfg())
         if enviou:
             return ""
-        if not reserva:                     # pode ter saido: nao repete pelo Desktop (evita mensagem duplicada)
+        if not reserva or ESTADO.get("eu"):  # pode ter saido (nao duplica) / "para mim" so existe pelo WAHA
             return erro_waha
     erro = _enviar_desktop(contato, texto)
     return erro_waha if (erro and erro_waha) else erro
@@ -368,7 +397,7 @@ def ultimo_audio() -> str:
 def enviar_agora(contato: str, texto: str) -> None:
     """Resposta digitada pelo proprio usuario: envia direto (sem o 'posso mandar?'), mostrando enviando/enviado no card."""
     ESTADO["gen"] += 1
-    ESTADO.update({"ativo": True, "etapa": "enviando", "contato": contato, "texto": texto, "erro": "", "chat_id": "", "foto": None})
+    ESTADO.update({"ativo": True, "etapa": "enviando", "contato": contato, "texto": texto, "erro": "", "chat_id": "", "foto": None, "eu": False})
     _ui("zap", json.dumps({"gen": ESTADO["gen"]}))
     threading.Thread(target=_enviar_thread, args=(ESTADO["gen"],), daemon=True).start()
 
