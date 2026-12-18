@@ -49,10 +49,15 @@ def _sem_acento(s: str) -> str:
 
 # ------------------------------------------------------------------ entender o pedido
 _PARA = r"(?:pra|para|pro|pra o|para o|pra a|para a|ao|a)"
+_COM_TEXTO = r"com\s+(?:o\s+|a\s+|um\s+|uma\s+)?(?:l?embrete|recado|texto|aviso|mensagem)(?:\s+(?:de|que|dizendo))?"
 _RE_MANDAR = re.compile(
     r"(?:manda|mande|envia|envie|escreve|escreva|manda ai|enviar|mandar)\s+(?:uma?\s+)?(?:mensagem|msg|zap|whats\w*)?\s*"
     r"(?:no\s+(?:zap|whats\w*)\s+)?" + _PARA + r"\s+(?P<c>.+?)\s*(?:no\s+(?:zap|whats\w*)\s*)?"
-    r"(?:,|:|\s)\s*(?P<k>dizendo|falando|escrevendo|perguntando|avisando|que)\s*[:,]?\s+(?P<m>.+)$", re.I)
+    r"(?:,|:|\s)\s*(?P<k>dizendo|falando|escrevendo|perguntando|avisando|que|" + _COM_TEXTO + r")\s*[:,]?\s+(?P<m>.+)$", re.I)
+# sem o texto ("quero mandar uma mensagem pra mim"): o Jarvis pergunta o que escrever
+_RE_SO_CONTATO = re.compile(
+    r"(?:manda|mande|envia|envie|escreve|escreva|enviar|mandar)\s+(?:uma?\s+)?(?:mensagem|msg|zap|whats\w*)\s*"
+    r"(?:no\s+(?:zap|whats\w*)\s+)?" + _PARA + r"\s+(?P<c>[^,.!?]{1,40}?)\s*(?:no\s+(?:zap|whats\w*))?\s*[.!?]*$", re.I)
 _RE_RESPONDER = re.compile(
     r"(?:responde|responda|responder|retruca|manda de volta)\s+(?:a\s+|o\s+)?(?P<c>.+?)?\s*"
     r"(?:dizendo|falando|com|escrevendo)\s*[:,]?\s+(?P<m>.+)$", re.I)
@@ -64,7 +69,7 @@ _RE_AVISAR = re.compile(
 # mensagem para a propria pessoa ("manda pra mim dizendo...", "me manda uma mensagem dizendo..."): vai para o
 # "Voce" do WhatsApp (a conversa consigo mesmo), achado pelo WAHA
 EU = "você mesmo"
-_RE_EU = re.compile(r"(?i)(mim|eu|voce mesmo|você mesmo|(?:mim|eu) mesm[oa]|meu (?:numero|número|whats\w*|zap|celular))")
+_RE_EU = re.compile(r"(?i)(mim|eu|voce|você|voce mesmo|você mesmo|(?:mim|eu) mesm[oa]|meu (?:numero|número|whats\w*|zap|celular))")
 _RE_ME_MANDA = re.compile(r"(?i)^(?:jarvis[, ]*)?me\s+(?:manda|mande|envia|envie|escreve|escreva)\s+(?:uma\s+)?(?:mensagem|msg|lembrete)?\s*"
                           r"(?:no\s+(?:zap|whats\w*)\s+)?(?:dizendo|falando|escrevendo|com|que)\s+(?P<m>.+)$")
 
@@ -109,7 +114,10 @@ def extrair(fala: str):
             if m:
                 contato, texto = (m.group("c") or ""), m.group("m")
     if not texto:
-        return None
+        m = _RE_SO_CONTATO.search(f)
+        if not m:
+            return None
+        contato, texto = m.group("c"), ""
     contato = re.sub(r"(?i)\b(no|pelo|via)\s+(zap|whats\w*)\b", "", contato).strip(" ,.")
     contato = re.sub(r"(?i)^(a|o|ao|pra|para|pro)\s+", "", contato).strip()
     if _RE_EU.fullmatch(contato):
@@ -138,8 +146,24 @@ def _waha():
         return None
 
 
+PEDINDO_TEXTO = {"contato": "", "t": 0.0}   # "o que eu escrevo?": a proxima fala vira a mensagem
+
+
+def esperando_texto() -> str:
+    """Contato que esta esperando o texto da mensagem (ate 60 s depois da pergunta), ou ""."""
+    if PEDINDO_TEXTO["contato"] and time.time() - PEDINDO_TEXTO["t"] < 60:
+        return PEDINDO_TEXTO["contato"]
+    PEDINDO_TEXTO["contato"] = ""
+    return ""
+
+
 def preparar(contato: str, texto: str):
     chat_id = ""
+    PEDINDO_TEXTO["contato"] = ""
+    if not str(texto or "").strip():
+        eu_mesmo = contato == EU or bool(_RE_EU.fullmatch(contato.strip()))
+        PEDINDO_TEXTO.update({"contato": EU if eu_mesmo else contato, "t": time.time()})
+        return True, "O que eu escrevo na mensagem para você?" if eu_mesmo else f"O que eu escrevo para {contato}?"
     w = _waha()
     if contato == EU or _RE_EU.fullmatch(contato.strip()):
         try:

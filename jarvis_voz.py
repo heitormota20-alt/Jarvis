@@ -509,7 +509,7 @@ Quando o usuario pedir algo que uma acao resolve, preencha "acao". As acoes poss
 16. {"tipo":"habito","op":"agua_add"(ml)|"agua_status"|"foco_iniciar"(min)|"foco_parar"|"lembrete_criar"(fala)|"lembretes"|"tomei"} - agua (copos/litros), modo foco (25 min), lembretes em horario fixo (remedios) e confirmar remedio tomado.
 12. {"tipo":"trocar_voz","modo":"nome","nome":"dora ciborgue" ou "alex" ou "feminina" ou "padrao"...} - troca a VOZ do Jarvis pelo nome (Dora, Alex, Santa, Thalita, Antonio, Francisca; efeitos ciborgue, jarvis, natural). {"tipo":"trocar_voz","modo":"listar"} diz quais vozes existem.
 11b. {"tipo":"todoist","op":"ver","quando":"hoje" ou "amanha" ou "semana" ou "atrasadas"} / {"tipo":"todoist","op":"criar","titulo":"...","prazo":"amanha","urgente":false} / {"tipo":"todoist","op":"concluir","nome":"..."} - quando ele disser a palavra Todoist OU 'minha lista' (ex.: 'adiciona na minha lista comprar leite para amanha'); 'urgente' vira urgente:true.
-17. {"tipo":"whatsapp","contato":"nome de quem recebe (vazio = quem mandou a ultima mensagem)","texto":"a mensagem a enviar"} - manda/responde mensagem no WhatsApp: o Jarvis mostra o rascunho na ilha e so envia depois do "sim". Use para "manda mensagem pro Fulano dizendo ...", "responde dizendo ...", "avisa o Fulano que ...". Em "fala" diga so "Beleza.".
+17. {"tipo":"whatsapp","contato":"nome de quem recebe (vazio = quem mandou a ultima mensagem)","texto":"a mensagem a enviar"} - manda/responde mensagem no WhatsApp: o Jarvis mostra o rascunho na ilha e so envia depois do "sim". Use para "manda mensagem pro Fulano dizendo ...", "responde dizendo ...", "avisa o Fulano que ...". Mandar para o PROPRIO @NOME@ ("pra mim", "me manda") FUNCIONA: use "contato":"eu" (vai para a conversa "Voce" do WhatsApp dele); nunca diga que nao da. Sem o texto da mensagem, use "texto":"" (o Jarvis pergunta o que escrever). Em "fala" diga so "Beleza.".
 19. {"tipo":"calc","pergunta":"100 dolares em reais" ou "quanto ta o euro" ou "23 vezes 47" ou "15% de 200"} - contas e COTACAO DE MOEDAS EM TEMPO REAL (dolar, euro, libra, iene, peso argentino, bitcoin). Voce CONSEGUE ver a cotacao atual por esta acao: nunca diga que nao tem acesso. Reescreva o pedido do jeito mais simples (numero + moeda + "em" + moeda). Em "fala" diga so "Um instante.".
 18. {"tipo":"volume_app","app":"chrome" ou "spotify" ou "discord" ou "youtube"...,"nivel":0 a 100 ou "delta":-15/+15 ou "mudo":true/false} - volume so de UM programa (nao o volume geral). Use para "abaixa o Chrome", "Spotify em 40", "muta o Discord". Para o volume geral do PC continue usando a acao 4.
 Fechar programas e apertar atalhos de teclado sao feitos fora de voce (com confirmacao); se chegar um pedido de fechar programa ou de atalho aqui, diga que nao reconheceu esse programa ou atalho, nunca diga que fechou ou apertou.
@@ -4271,6 +4271,12 @@ def atalho_direto(fala: str):
                 return "Beleza, não mandei.", {"tipo": "nada"}
             if len(t.split()) <= 3:   # resposta curta que nao e sim nem nao: pergunta de novo (nao vira mensagem nova)
                 return "Não entendi. Posso mandar? Diga sim ou não.", {"tipo": "nada"}
+        quem = z.esperando_texto()     # "o que eu escrevo?": esta fala e o texto da mensagem
+        if quem:
+            z.PEDINDO_TEXTO["contato"] = ""
+            if re.fullmatch(r"(nada|deixa|deixa pra la|esquece|cancela|cancelar|nao|nao precisa)", t.strip(" .!")):
+                return "Beleza, não mando.", {"tipo": "nada"}
+            return f"{ok}", {"tipo": "whatsapp", "contato": quem, "texto": fala.strip()[:1].upper() + fala.strip()[1:]}
         m_ab = re.match(r"^(?:jarvis[, ]*)?(?:abre|abrir|abra|mostra|mostrar|me leva (?:pra|para))\s+(?:o\s+|a\s+|esse\s+|essa\s+|ultimo\s+|ultima\s+)*(conversa|chat|audio|audios|zap|whatsapp)\b\s*(?:do|da|de|com|dele|dela)?\s*(?P<c>.*)$", t)
         if m_ab and m_ab.group(1) in ("conversa", "chat", "audio", "audios") or (m_ab and m_ab.group("c")):
             alvo = (m_ab.group("c") or "").strip()
@@ -4279,7 +4285,9 @@ def atalho_direto(fala: str):
             if alvo:
                 z.abrir_conversa_async(alvo)
                 return f"{ok} Abrindo a conversa com {alvo}.", {"tipo": "nada"}
-        if re.search(r"\b(manda|mande|envia|envie|responde|responda|escreve|escreva|diz|diga|avisa|avise|pergunta|pergunte|fala|fale)\b", t) and re.search(r"\b(dizendo|falando|escrevendo|perguntando|avisando|que|com|se|como|quando|onde)\b", t):
+        if (re.search(r"\b(manda|mande|mandar|envia|envie|enviar|responde|responda|escreve|escreva|diz|diga|avisa|avise|pergunta|pergunte|fala|fale)\b", t)
+                and (re.search(r"\b(dizendo|falando|escrevendo|perguntando|avisando|que|com|se|como|quando|onde)\b", t)
+                     or re.search(r"\b(mensagem|msg|zap|whatsapp)\b", t))):
             pedido = z.extrair(fala)
             if pedido:
                 return f"{ok}", {"tipo": "whatsapp", "contato": pedido[0], "texto": pedido[1]}
