@@ -14,12 +14,26 @@ from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QLineEdit, QWidget
 
-W, H = 1000, 660
-NAV_W = 218
-BRANCO, CINZA, CINZA2 = QColor(245, 247, 255), QColor(150, 158, 182), QColor(112, 120, 144)
+W, H = 1080, 700
+NAV_W = 232
+# identidade do Figma "JARVIS" (mesma da tela Espaco de trabalho do primeiro uso): lateral escura, conteudo claro
+BRANCO = QColor("#141C13")         # titulos e textos principais (o nome ficou do tempo do tema escuro)
+CINZA, CINZA2 = QColor("#495445"), QColor("#6E7A69")
+TINTA2 = QColor("#2A3327")
+MUSGO = QColor("#42563A")
+LIMA = QColor("#C6FA33")
+LIMA_FORTE = QColor(166, 222, 30)  # botoes, selecao e chips ligados
+VERDE = QColor("#567425")
+ERRO = QColor("#B42318")
+AVISO = QColor("#8A5A00")
+LINHA = QColor("#D8E0D0")
+CARTAO = QColor("#F6F8F3")
+FUNDO = QColor("#FCFCFC")
+LATERAL = QColor("#191D18")
+LAT_TEXTO, LAT_APOIO, LAT_ATIVO = QColor("#F2F5EC"), QColor("#A7B39E"), QColor("#323C29")
 
-NAV = [("inicio", "Início", "início"), ("atalhos", "Atalhos", "atalhos"), ("visual", "Visual", "visual"), ("comportamento", "Comportamento", ""),
-       ("cerebro", "Cérebro", ""), ("voz", "Voz", ""), ("rotinas", "Rotinas", "")]
+NAV = [("inicio", "Início", "◈"), ("atalhos", "Atalhos", "⊞"), ("visual", "Visual", "◐"), ("comportamento", "Comportamento", "◉"),
+       ("cerebro", "Cérebro", "✦"), ("voz", "Voz", "♪"), ("rotinas", "Rotinas", "↻")]
 PAGINA_ILHA = {}
 
 TOGGLES = [("ilha_esconder_tela_cheia", True, "Esconder a ilha e a barra em tela cheia de verdade"),
@@ -39,6 +53,46 @@ def _f(tam, peso=QFont.Normal):
     f.setPointSizeF(tam)
     f.setWeight(peso)
     return f
+
+
+_RESERVA = {"inter": ["Segoe UI", "Arial"], "grotesk": ["Segoe UI Semibold", "Segoe UI", "Arial"],
+            "mono": ["Cascadia Mono", "Consolas", "Courier New"]}
+
+
+def _fm(px, peso=400, tipo="inter", track=0.0):
+    """Fonte da marca em pixels (Inter, Space Grotesk, IBM Plex Mono); sem elas, a reserva do Windows."""
+    try:
+        import jarvis_marca
+        fams = jarvis_marca.carregar_fontes().get(tipo, {})
+    except Exception:  # noqa: BLE001
+        fams = {}
+    fam = fams.get(peso) or (next(iter(fams.values())) if fams else None)
+    f = QFont()
+    f.setFamilies(([fam] if fam else []) + _RESERVA[tipo])
+    f.setPixelSize(max(1, int(round(px))))
+    f.setWeight(QFont.Weight(peso))
+    if track:
+        f.setLetterSpacing(QFont.AbsoluteSpacing, track)
+    return f
+
+
+def _robo(p, t) -> None:
+    """Robo do Jarvis (268 x 220 na origem, igual ao do primeiro uso) com o visor em onda."""
+    import math
+    preto = QColor("#0D100A")
+    p.setPen(Qt.NoPen)
+    p.setBrush(preto)
+    p.drawRoundedRect(QRectF(128, 19, 12, 70), 6, 6)
+    p.drawEllipse(QPointF(134, 20), 20, 20)
+    p.drawRoundedRect(QRectF(0, 120, 40, 68), 15, 15)
+    p.drawRoundedRect(QRectF(228, 120, 40, 68), 15, 15)
+    p.drawRoundedRect(QRectF(26, 70, 216, 150), 53, 53)
+    p.setBrush(LIMA)
+    p.drawRoundedRect(QRectF(50, 95, 168, 100), 32, 32)
+    p.setBrush(preto)
+    for i, (x, h) in enumerate(((16, 17), (29, 35), (42, 26), (55, 13), (85, 13), (98, 26), (111, 35), (124, 18))):
+        hh = max(8.0, h * (0.55 + 0.45 * abs(math.sin(t * 3.1 + i * 0.85))))
+        p.drawRoundedRect(QRectF(60 + x, 142 - hh / 2, 8, hh), 4, 4)
 
 
 def _jv():
@@ -94,14 +148,14 @@ class Central(QWidget):
         self.busca = QLineEdit(self)
         self.busca.setPlaceholderText("Buscar entre os apps do seu PC…")
         self.busca.setStyleSheet(
-            "QLineEdit{background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);border-radius:17px;"
-            "color:#EEF1FA;padding:0 14px;font-family:'Segoe UI';font-size:10pt;}"
-            "QLineEdit:focus{border:1px solid rgba(255,255,255,0.30);}")
+            "QLineEdit{background:#FFFFFF;border:1px solid #D8E0D0;border-radius:17px;"
+            "color:#141C13;padding:0 14px;font-family:'Segoe UI';font-size:10pt;}"
+            "QLineEdit:focus{border:1px solid #567425;}")
         self.busca.textChanged.connect(lambda _t: self._refiltrar())
         self.busca.hide()
-        estilo = ("QLineEdit{background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);border-radius:12px;"
-                  "color:#EEF1FA;padding:0 12px;font-family:'Segoe UI';font-size:10pt;}"
-                  "QLineEdit:focus{border:1px solid rgba(255,255,255,0.30);}")
+        estilo = ("QLineEdit{background:#FFFFFF;border:1px solid #D8E0D0;border-radius:10px;"
+                  "color:#141C13;padding:0 12px;font-family:'Segoe UI';font-size:10pt;}"
+                  "QLineEdit:focus{border:1px solid #567425;}")
         self.cb_chave = QLineEdit(self)
         self.cb_chave.setPlaceholderText("Cole aqui a chave")
         self.cb_chave.setEchoMode(QLineEdit.Password)
@@ -117,9 +171,26 @@ class Central(QWidget):
         self.cb_sel = ""
         self._rot_cache = None
         self._filtrados: list = []
+        self._t0 = time.time()
         self._t = QTimer(self)
-        self._t.timeout.connect(self.update)
+        self._t.timeout.connect(self._tique)
         self._t.start(1000)
+
+    def _tique(self) -> None:
+        """No Inicio o robo mexe (60 ms, so a area dele); nas outras paginas, 1 vez por segundo. Escondida, nada."""
+        if not self.isVisible():
+            return
+        if self.pagina == "inicio" and not self.isMinimized():
+            if self._t.interval() != 60:
+                self._t.setInterval(60)
+            if getattr(self, "_r_robo", None) is not None:
+                self.update(self._r_robo.toAlignedRect())
+                if time.time() - getattr(self, "_ult_total", 0.0) < 1.0:
+                    return
+            self._ult_total = time.time()
+        elif self._t.interval() != 1000:
+            self._t.setInterval(1000)
+        self.update()
 
     # ------------------------------------------------------------------ abrir
     def mostrar(self, pagina: str = "inicio") -> None:
@@ -165,10 +236,7 @@ class Central(QWidget):
             pass
 
     def _acento(self) -> QColor:
-        try:
-            return _jl()._acento_base()
-        except Exception:  # noqa: BLE001
-            return QColor(61, 220, 151)
+        return QColor(LIMA_FORTE)
 
     # ------------------------------------------------------------------ dados
     def _refiltrar(self) -> None:
@@ -223,18 +291,19 @@ class Central(QWidget):
         self.update()
 
     # ------------------------------------------------------------------ desenho (helpers)
-    def _texto(self, p, rect, txt, tam, cor, peso=QFont.Normal, alin=Qt.AlignLeft | Qt.AlignVCenter, elide=True):
-        f = _f(tam, peso)
+    def _texto(self, p, rect, txt, tam, cor, peso=QFont.Normal, alin=Qt.AlignLeft | Qt.AlignVCenter, elide=True, fonte=None):
+        # titulos de pagina (grandes e em negrito) saem na Space Grotesk, como no Figma
+        f = fonte or (_fm(tam * 1.42, 700, "grotesk", -0.4) if tam >= 15 and peso in (QFont.Bold, QFont.ExtraBold, QFont.Black) else _f(tam, peso))
         p.setFont(f)
         p.setPen(cor)
         if elide:
             txt = QFontMetrics(f).elidedText(str(txt), Qt.ElideRight, int(rect.width()))
         p.drawText(rect, alin, txt)
 
-    def _cartao(self, p, r, raio=14, forte=False):
-        p.setPen(QPen(QColor(255, 255, 255, 30 if forte else 24), 1))
-        p.setBrush(QColor(255, 255, 255, 20 if forte else 12))
-        p.drawRoundedRect(r, raio, raio)
+    def _cartao(self, p, r, raio=12, forte=False):
+        p.setPen(QPen(QColor("#B9C7AC") if forte else LINHA, 1))
+        p.setBrush(QColor("#EEF3E6") if forte else CARTAO)
+        p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), min(raio, 12), min(raio, 12))
 
     def _sob(self, r) -> bool:
         return self.sobre is not None and self.sobre.toRect() == r.toRect()
@@ -244,11 +313,12 @@ class Central(QWidget):
         frac = 0.0 if hi == lo else max(0.0, min(1.0, (valor - lo) / (hi - lo)))
         ac = self._acento()
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, 255, 255, 30))
+        p.setBrush(QColor(20, 28, 19, 30))
         p.drawRoundedRect(trilho, 3, 3)
         p.setBrush(QColor(ac.red(), ac.green(), ac.blue(), 210))
         p.drawRoundedRect(QRectF(trilho.left(), trilho.top(), max(6.0, trilho.width() * frac), 6), 3, 3)
-        p.setBrush(QColor(245, 247, 252))
+        p.setPen(QPen(QColor("#869571"), 1))
+        p.setBrush(QColor("#FFFFFF"))
         p.drawEllipse(QPointF(trilho.left() + trilho.width() * frac, rect.center().y()), 8, 8)
         self.sliders.append((rect, lo, hi, aplicar, chave))
 
@@ -276,24 +346,38 @@ class Central(QWidget):
         ac = self._acento()
         cam = QPainterPath()
         cam.addRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 20, 20)
-        p.fillPath(cam, QColor(10, 10, 14, 252))
-        p.setPen(QPen(QColor(255, 255, 255, 36), 1))
-        p.drawPath(cam)
+        p.fillPath(cam, FUNDO)
         p.save()
         p.setClipPath(cam)
-        p.fillRect(QRectF(0, 0, NAV_W, self.height()), QColor(255, 255, 255, 7))
+        p.fillRect(QRectF(0, 0, NAV_W, self.height()), LATERAL)
         p.restore()
+        p.setPen(QPen(QColor(0, 0, 0, 60), 1))
+        p.setBrush(Qt.NoBrush)
+        p.drawPath(cam)
         self._lateral(p, ac)
-        # fechar / minimizar
-        for i, (nome, rot) in enumerate((("min", "–"), ("fechar", "✕"))):
-            r = QRectF(self.width() - 14 - 30 * (2 - i) - 4 * (1 - i), 12, 30, 26)
+        # topo: caminho em mono, nome da pessoa e minimizar / fechar
+        rotulo = next((r for c, r, _i in NAV if c == self.pagina), "Início")
+        self._texto(p, QRectF(NAV_W + 38, 30, 520, 26), f"JARVIS / CONFIGURAÇÕES / {rotulo.upper()}", 0, MUSGO,
+                    fonte=_fm(11, 500, "mono", 1.05))
+        x = self.width() - 16
+        for nome, rot in (("fechar", "✕"), ("min", "–")):
+            r = QRectF(x - 30, 30, 30, 26)
             if self._sob(r):
                 p.setPen(Qt.NoPen)
-                p.setBrush(QColor(255, 80, 90, 120) if nome == "fechar" else QColor(255, 255, 255, 26))
+                p.setBrush(QColor(180, 35, 24, 40) if nome == "fechar" else QColor(20, 28, 19, 18))
                 p.drawRoundedRect(r, 8, 8)
-            self._texto(p, r, rot, 10, QColor(210, 215, 230), QFont.DemiBold, Qt.AlignCenter)
+            self._texto(p, r, rot, 10, CINZA, QFont.DemiBold, Qt.AlignCenter)
             self.alvos.append((r, self.showMinimized if nome == "min" else self.close))
-        area = QRectF(NAV_W + 26, 58, self.width() - NAV_W - 52, self.height() - 58 - 24)
+            x -= 34
+        fp = _fm(10, 500, "mono", 0.6)
+        sessao = self._nome_usuario().upper()[:24]
+        wp = QFontMetrics(fp).horizontalAdvance(sessao) + 22
+        pil = QRectF(x - 10 - wp, 30, wp, 26)
+        p.setPen(QPen(LINHA, 1))
+        p.setBrush(QColor("#F0F4EA"))
+        p.drawRoundedRect(pil.adjusted(0.5, 0.5, -0.5, -0.5), 13, 13)
+        self._texto(p, pil, sessao, 0, MUSGO, alin=Qt.AlignCenter, fonte=fp)
+        area = QRectF(NAV_W + 38, 78, self.width() - NAV_W - 38 - 36, self.height() - 78 - 26)
         if self.pagina == "atalhos":
             self._pg_atalhos(p, area, ac)
         elif self.pagina == "visual":
@@ -311,29 +395,38 @@ class Central(QWidget):
         p.end()
 
     def _lateral(self, p, ac) -> None:
-        try:
-            _jl().desenhar_mascote(p, 44, 44, 40, "ocioso", time.time(), ac)
-        except Exception:  # noqa: BLE001
-            pass
-        self._texto(p, QRectF(72, 24, 140, 22), "Jarvis", 14, BRANCO, QFont.Bold)
-        self._texto(p, QRectF(72, 46, 140, 16), "Pronto", 8.5, QColor(ac.red(), ac.green(), ac.blue(), 230))
-        y = 92.0
-        for chave, rot, tipo in NAV:
-            r = QRectF(12, y, NAV_W - 24, 38)
+        # logo: ponto verde-limao + "Jarvis" (igual a tela Espaco de trabalho)
+        p.setPen(Qt.NoPen)
+        p.setBrush(LIMA)
+        p.drawEllipse(QRectF(20, 42.5, 9, 9))
+        self._texto(p, QRectF(38, 30, NAV_W - 50, 34), "Jarvis", 0, FUNDO, fonte=_fm(29, 700, "grotesk", -1))
+        self._texto(p, QRectF(20, 89, NAV_W - 40, 16), "CONFIGURAÇÕES", 0, LAT_APOIO, fonte=_fm(10, 500, "mono", 0.9))
+        y = 112.0
+        fi = QFont()
+        fi.setFamilies(["Segoe UI Symbol", "Segoe UI"])
+        for chave, rot, icone in NAV:
+            r = QRectF(20, y, NAV_W - 40, 42)
             ativo = chave == self.pagina
             if ativo or self._sob(r):
                 p.setPen(Qt.NoPen)
-                p.setBrush(QColor(255, 255, 255, 30 if ativo else 16))
-                p.drawRoundedRect(r, 11, 11)
-            if ativo:
-                p.setBrush(ac)
-                p.drawRoundedRect(QRectF(r.left() + 3, r.center().y() - 9, 3.4, 18), 1.7, 1.7)
-            self._texto(p, QRectF(r.left() + 18, r.top(), r.width() - 70, r.height()), rot, 10, BRANCO if ativo else QColor(205, 210, 226), QFont.DemiBold)
+                p.setBrush(LAT_ATIVO if ativo else QColor(20, 28, 19, 14))
+                p.drawRoundedRect(r, 8, 8)
+            fi.setPixelSize(15 if ativo else 14)
+            self._texto(p, QRectF(r.left() + 10, r.top(), 20, r.height()), icone, 0, LIMA if ativo else LAT_APOIO,
+                        alin=Qt.AlignCenter, elide=False, fonte=fi)
+            self._texto(p, QRectF(r.left() + 37, r.top(), r.width() - 45, r.height()), rot, 0, LAT_TEXTO,
+                        fonte=_fm(13, 600))
             self.alvos.append((r, lambda c=chave: self.ir(c)))
-            y += 42
-        self._texto(p, QRectF(18, self.height() - 40, NAV_W - 30, 20), "Ajustes avançados na ilha ↗", 8, CINZA)
-        r = QRectF(12, self.height() - 44, NAV_W - 24, 28)
+            y += 49
+        r = QRectF(20, self.height() - 76, NAV_W - 40, 30)
+        if self._sob(r):
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(20, 28, 19, 14))
+            p.drawRoundedRect(r, 8, 8)
+        self._texto(p, r.adjusted(10, 0, 0, 0), "Ajustes avançados na ilha ↗", 0, LAT_APOIO, fonte=_fm(12, 500))
         self.alvos.append((r, lambda: self._abrir_na_ilha(10)))
+        self._texto(p, QRectF(20, self.height() - 38, NAV_W - 40, 15), "JARVIS DESKTOP", 0, LAT_APOIO,
+                    fonte=_fm(9, 500, "mono", 0.85))
 
     # --- Inicio
     def _saudacao(self) -> str:
@@ -366,41 +459,76 @@ class Central(QWidget):
         except Exception:  # noqa: BLE001
             n_at = 0
         esc = float(cfg.get("escala", 1.0) or 1.0)
-        return [("Cérebro", cerebro, "cerebro", QColor(150, 120, 255)), ("Voz", voz, "voz", QColor(255, 110, 140)),
-                ("Atalhos", f"{n_at} no Início da ilha", "atalhos", QColor(255, 180, 80)),
-                ("Visual", f"Tamanho {esc * 100:.0f}%", "visual", QColor(90, 200, 255)),
-                ("Rotinas", f"{self._n_rotinas()} salvas", "rotinas", QColor(255, 205, 90)),
-                ("Alertas", "Saúde do PC e limpeza", "comportamento", QColor(255, 140, 90)),
-                ("Celular", "Em breve", None, QColor(120, 130, 160))]
+        return [("Cérebro", cerebro, "Quem entende e responde", "cerebro"),
+                ("Voz", voz, "Como o Jarvis fala com você", "voz"),
+                ("Atalhos", f"{n_at} no Início da ilha", "Programas e sites com um clique", "atalhos"),
+                ("Visual", f"Tamanho {esc * 100:.0f}%", "Modo, tamanho e brilho da ilha", "visual"),
+                ("Rotinas", f"{self._n_rotinas()} salvas", "Vários passos com um comando", "rotinas"),
+                ("Alertas", "Saúde do PC", "Avisos, limpeza e o que ele faz sozinho", "comportamento"),
+                ("Celular", "Em breve", "Controle o Jarvis pelo celular", None)]
 
     def _pg_inicio(self, p, area, ac) -> None:
-        self._texto(p, QRectF(area.left(), area.top(), area.width(), 34), f"{self._saudacao()}, {self._nome_usuario()}!", 20, BRANCO, QFont.Bold)
-        self._texto(p, QRectF(area.left(), area.top() + 36, area.width(), 20),
-                    "Diga \"Jarvis\" e peça o que precisar. Aqui você ajusta como ele se comporta.", 9.5, CINZA)
+        # boas-vindas: cartao verde-limao com o robo (igual ao Espaco de trabalho)
+        hero = QRectF(area.left(), area.top(), area.width(), 196)
+        p.setPen(QPen(QColor("#A9DA1C"), 1))
+        p.setBrush(LIMA)
+        p.drawRoundedRect(hero.adjusted(0.5, 0.5, -0.5, -0.5), 16, 16)
+        tx = hero.left() + 28
+        larg_txt = hero.width() - 28 - 230
+        self._texto(p, QRectF(tx, hero.top() + 40, larg_txt, 17), "SEU ASSISTENTE PESSOAL", 0, QColor("#35451E"),
+                    fonte=_fm(11, 500, "mono", 1.0))
+        titulo = f"{self._saudacao()}, {self._nome_usuario()}."
+        tam = 42
+        while tam > 26 and QFontMetrics(_fm(tam, 700, "grotesk", -1.7 * tam / 46)).horizontalAdvance(titulo) > larg_txt:
+            tam -= 1
+        self._texto(p, QRectF(tx, hero.top() + 66, larg_txt, 50), titulo, 0, QColor("#141C13"),
+                    fonte=_fm(tam, 700, "grotesk", -1.7 * tam / 46))
+        for i, ln in enumerate(("Diga “Jarvis” e peça o que precisar.", "Aqui você ajusta como ele se comporta.")):
+            self._texto(p, QRectF(tx, hero.top() + 124 + i * 22, larg_txt, 22), ln, 0, QColor("#263819"), fonte=_fm(15))
+        t = time.time() - self._t0
+        import math
+        self._r_robo = QRectF(hero.right() - 222, hero.top() + 14, 200, 170)
+        p.save()
+        p.setClipRect(hero)
+        p.translate(hero.right() - 212, hero.top() + 22 + math.sin(t * 1.3) * 2.5)
+        p.scale(0.66, 0.66)
+        _robo(p, t)
+        p.restore()
+        # suas configuracoes
+        y = hero.bottom() + 26
+        self._texto(p, QRectF(area.left(), y, 400, 30), "Suas configurações", 0, BRANCO, fonte=_fm(24, 700, "grotesk", -0.6))
         cols, gap = 4, 14.0
         cw = (area.width() - gap * (cols - 1)) / cols
-        ch = 132.0
-        y0 = area.top() + 84
-        for i, (tit, sub, destino, cor) in enumerate(self._resumo()):
+        ch = 104.0
+        y0 = y + 42
+        for i, (tit, valor, desc, destino) in enumerate(self._resumo()):
             r = QRectF(area.left() + (i % cols) * (cw + gap), y0 + (i // cols) * (ch + gap), cw, ch)
-            self._cartao(p, r, 16, forte=self._sob(r) and destino is not None)
-            ic = QRectF(r.left() + 16, r.top() + 16, 38, 38)
-            p.setPen(Qt.NoPen)
-            p.setBrush(QColor(cor.red(), cor.green(), cor.blue(), 70))
-            p.drawRoundedRect(ic, 12, 12)
-            self._texto(p, ic, tit[:1], 13, cor.lighter(140), QFont.Bold, Qt.AlignCenter)
-            self._texto(p, QRectF(r.left() + 16, r.top() + 66, r.width() - 32, 22), tit, 11.5, BRANCO, QFont.DemiBold)
-            self._texto(p, QRectF(r.left() + 16, r.top() + 88, r.width() - 32, 32), sub, 8.5, CINZA)
+            self._cartao(p, r, 12, forte=self._sob(r) and destino is not None)
+            self._texto(p, QRectF(r.left() + 16, r.top() + 14, r.width() - 32, 16), f"{i + 1:02d} / {tit.upper()}", 0, MUSGO,
+                        fonte=_fm(10, 500, "mono", 0.8))
+            self._texto(p, QRectF(r.left() + 16, r.top() + 38, r.width() - 32, 22), valor, 0, BRANCO, fonte=_fm(16, 600))
+            self._texto(p, QRectF(r.left() + 16, r.top() + 64, r.width() - 32, 34), desc, 0, CINZA,
+                        alin=Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False, fonte=_fm(12))
             if destino:
                 self.alvos.append((r, lambda d=destino: self.ir(d)))
-        yf = y0 + 2 * (ch + gap) + 6
-        self._texto(p, QRectF(area.left(), yf, 300, 18), "Experimente dizer", 9, QColor(200, 206, 224), QFont.DemiBold)
-        x = area.left()
-        for frase in ("Jarvis, abre o Chrome", "Jarvis, toca minhas favoritas", "Jarvis, timer de 10 minutos", "Jarvis, como está meu PC?"):
-            w = QFontMetrics(_f(8.5)).horizontalAdvance(frase) + 26
-            r = QRectF(x, yf + 24, w, 28)
-            self._cartao(p, r, 14)
-            self._texto(p, r, frase, 8.5, QColor(205, 210, 226), QFont.Normal, Qt.AlignCenter)
+        # experimente dizer (faixa igual a do atalho no Espaco de trabalho)
+        yf = y0 + 2 * ch + gap + 22
+        faixa = QRectF(area.left(), yf, area.width(), 56)
+        p.setPen(QPen(LINHA, 1))
+        p.setBrush(CARTAO)
+        p.drawRoundedRect(faixa.adjusted(0.5, 0.5, -0.5, -0.5), 10, 10)
+        self._texto(p, QRectF(faixa.left() + 16, faixa.top(), 130, faixa.height()), "Experimente dizer", 0, CINZA, fonte=_fm(13))
+        fc = _fm(11, 500, "mono")
+        x = faixa.left() + 152
+        for frase in ("Jarvis, abre o Chrome", "Jarvis, timer de 10 minutos", "Jarvis, como está meu PC?"):
+            w = QFontMetrics(fc).horizontalAdvance(frase) + 18
+            if x + w > faixa.right() - 12:
+                break
+            chip = QRectF(x, faixa.top() + 15.5, w, 25)
+            p.setPen(QPen(LINHA, 1))
+            p.setBrush(FUNDO)
+            p.drawRoundedRect(chip, 5, 5)
+            self._texto(p, chip, frase, 0, MUSGO, alin=Qt.AlignCenter, elide=False, fonte=fc)
             x += w + 8
 
     # --- Visual: modos da ilha + previa ao vivo + ajustes
@@ -536,14 +664,14 @@ class Central(QWidget):
         yy = card.top() + 12
         for rot, val, lo, hi, ap, chave, fmt in linhas:
             val = self.pend.get(chave, val)
-            self._texto(p, QRectF(card.left() + 22, yy, 170, 30), rot, 10, QColor(215, 220, 236), QFont.DemiBold)
+            self._texto(p, QRectF(card.left() + 22, yy, 170, 30), rot, 10, TINTA2, QFont.DemiBold)
             lw = card.width() - 22 - 190 - 110
             self._slider(p, QRectF(card.left() + 200, yy + 3, lw, 24), val, lo, hi, ap, chave)
             self._texto(p, QRectF(card.left() + 200 + lw + 14, yy, 80, 30), fmt(val), 10, BRANCO, QFont.DemiBold)
             yy += 34
         r = QRectF(card.left() + 22, card.bottom() - 38, 150, 28)
         self._cartao(p, r, 14, forte=self._sob(r))
-        self._texto(p, r, "Restaurar padrão", 9, QColor(225, 229, 242), QFont.DemiBold, Qt.AlignCenter)
+        self._texto(p, r, "Restaurar padrão", 9, TINTA2, QFont.DemiBold, Qt.AlignCenter)
         self.alvos.append((r, self._restaurar))
 
     # --- helpers de chips
@@ -556,10 +684,10 @@ class Central(QWidget):
                 x, y = x0, y + 36
             r = QRectF(x, y, w, 28)
             on = ativo(v)
-            p.setPen(QPen(QColor(ac.red(), ac.green(), ac.blue(), 190) if on else QColor(255, 255, 255, 30), 1))
-            p.setBrush(QColor(ac.red(), ac.green(), ac.blue(), 80) if on else QColor(255, 255, 255, 12))
+            p.setPen(QPen(QColor(ac.red(), ac.green(), ac.blue(), 190) if on else QColor(20, 28, 19, 30), 1))
+            p.setBrush(QColor(ac.red(), ac.green(), ac.blue(), 80) if on else QColor(20, 28, 19, 12))
             p.drawRoundedRect(r, 14, 14)
-            self._texto(p, r, nome, 9, BRANCO if on else QColor(190, 196, 214), QFont.DemiBold, Qt.AlignCenter)
+            self._texto(p, r, nome, 9, BRANCO if on else TINTA2, QFont.DemiBold, Qt.AlignCenter)
             self.alvos.append((r, lambda f=fn, v=v: f(v)))
             x += w + 8
         return y + 36
@@ -629,14 +757,14 @@ class Central(QWidget):
         r = QRectF(area.left(), area.top() + 62, area.width(), 64)
         self._cartao(p, r, 16, forte=True)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(61, 220, 151))
+        p.setBrush(LIMA_FORTE)
         p.drawEllipse(QPointF(r.left() + 24, r.center().y()), 5, 5)
         self._texto(p, QRectF(r.left() + 42, r.top() + 10, r.width() - 60, 22), "Usando agora: " + nomes.get(atual, atual), 11.5, BRANCO, QFont.DemiBold)
         det = (f"Modelo {getattr(jv, 'MODELO_LLM', '?')} no seu PC, nada sai daqui" if atual == "local"
                else "Na nuvem. Se cair a internet ou a chave, volta sozinho para o Gemma local")
         self._texto(p, QRectF(r.left() + 42, r.top() + 34, r.width() - 60, 20), det, 9, CINZA)
         y = r.bottom() + 20
-        self._texto(p, QRectF(area.left(), y, 300, 18), "Escolha a IA", 10, QColor(200, 206, 224), QFont.DemiBold)
+        self._texto(p, QRectF(area.left(), y, 300, 18), "Escolha a IA", 10, TINTA2, QFont.DemiBold)
         y += 26
         opcoes = [("local", "Gemma 4 (local)", "Grátis · privado"), ("gemini", "Gemini (Google)", "Grátis com limite diário"),
                   ("openai", "ChatGPT (OpenAI)", "Pago por uso"), ("claude", "Claude (Anthropic)", "Pago por uso")]
@@ -648,8 +776,8 @@ class Central(QWidget):
                 p.setPen(QPen(QColor(ac.red(), ac.green(), ac.blue(), 190), 1.4))
                 p.setBrush(Qt.NoBrush)
                 p.drawRoundedRect(rr, 14, 14)
-            p.setPen(QPen(QColor(200, 206, 224), 1.5))
-            p.setBrush(QColor(61, 220, 151) if sel else Qt.NoBrush)
+            p.setPen(QPen(TINTA2, 1.5))
+            p.setBrush(LIMA_FORTE if sel else Qt.NoBrush)
             p.drawEllipse(QPointF(rr.left() + 24, rr.center().y()), 7, 7)
             self._texto(p, QRectF(rr.left() + 46, rr.top(), 220, rr.height()), nome, 10.5, BRANCO, QFont.DemiBold)
             self._texto(p, QRectF(rr.left() + 270, rr.top(), 240, rr.height()), tag, 9, CINZA)
@@ -657,12 +785,12 @@ class Central(QWidget):
             if prov != "local":
                 if tem:
                     self._texto(p, QRectF(rr.right() - 230, rr.top(), 110, rr.height()), "ativo" if sel else "chave salva", 9,
-                                QColor(61, 220, 151), QFont.DemiBold, Qt.AlignRight | Qt.AlignVCenter)
+                                VERDE, QFont.DemiBold, Qt.AlignRight | Qt.AlignVCenter)
                     br = QRectF(rr.right() - 104, rr.top() + 9, 88, rr.height() - 18)
-                    self._texto(p, br, "remover", 9, QColor(255, 150, 130), QFont.DemiBold, Qt.AlignCenter)
+                    self._texto(p, br, "remover", 9, ERRO, QFont.DemiBold, Qt.AlignCenter)
                     self.alvos.append((br, lambda pv=prov: self._cb_remover(pv)))
                 else:
-                    self._texto(p, QRectF(rr.right() - 200, rr.top(), 180, rr.height()), "adicionar chave", 9, ac, QFont.DemiBold, Qt.AlignRight | Qt.AlignVCenter)
+                    self._texto(p, QRectF(rr.right() - 200, rr.top(), 180, rr.height()), "adicionar chave", 9, VERDE, QFont.DemiBold, Qt.AlignRight | Qt.AlignVCenter)
             self.alvos.append((rr, lambda pv=prov: self._cb_escolher(pv)))
             y += 54
         y += 6
@@ -674,26 +802,26 @@ class Central(QWidget):
                     "claude": "Crie uma chave (precisa de créditos na Anthropic)"}[prov]
             box = QRectF(area.left(), y, area.width(), 128)
             self._cartao(p, box, 14)
-            self._texto(p, QRectF(box.left() + 16, box.top() + 10, box.width() - 200, 26), "1.  " + dica, 9.5, QColor(235, 239, 250))
+            self._texto(p, QRectF(box.left() + 16, box.top() + 10, box.width() - 200, 26), "1.  " + dica, 9.5, TINTA2)
             br = QRectF(box.right() - 176, box.top() + 10, 160, 28)
             p.setPen(QPen(QColor(ac.red(), ac.green(), ac.blue(), 190), 1))
             p.setBrush(QColor(ac.red(), ac.green(), ac.blue(), 90))
             p.drawRoundedRect(br, 14, 14)
             self._texto(p, br, "Abrir no navegador", 9, BRANCO, QFont.DemiBold, Qt.AlignCenter)
             self.alvos.append((br, self._cb_abrir))
-            self._texto(p, QRectF(box.left() + 16, box.top() + 48, 30, 30), "2.", 9.5, QColor(235, 239, 250))
+            self._texto(p, QRectF(box.left() + 16, box.top() + 48, 30, 30), "2.", 9.5, TINTA2)
             self.cb_chave.setGeometry(int(box.left() + 44), int(box.top() + 46), int(box.width() - 44 - 130), 32)
             if not self.cb_chave.isVisible():
                 self.cb_chave.show()
             bc = QRectF(box.right() - 106, box.top() + 46, 92, 32)
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(61, 220, 151) if self.cb_chave.text().strip() else QColor(61, 220, 151, 110))
+            p.setBrush(LIMA_FORTE if self.cb_chave.text().strip() else QColor(166, 222, 30, 110))
             p.drawRoundedRect(bc, 16, 16)
-            self._texto(p, bc, "Conectar", 9.5, QColor(10, 30, 22), QFont.DemiBold, Qt.AlignCenter)
+            self._texto(p, bc, "Conectar", 9.5, BRANCO, QFont.DemiBold, Qt.AlignCenter)
             self.alvos.append((bc, self._cb_ok))
             if fase in ("conectando", "erro"):
                 self._texto(p, QRectF(box.left() + 16, box.top() + 88, box.width() - 32, 30), msg, 9,
-                            QColor(255, 196, 92) if fase == "conectando" else QColor(255, 140, 120), QFont.Normal, Qt.AlignLeft | Qt.AlignTop, elide=False)
+                            AVISO if fase == "conectando" else ERRO, QFont.Normal, Qt.AlignLeft | Qt.AlignTop, elide=False)
             else:
                 self._texto(p, QRectF(box.left() + 16, box.top() + 88, box.width() - 32, 34),
                             "Na nuvem, o que você pede (inclusive e-mails que ele resume) vai para esse serviço. A chave fica só neste PC.",
@@ -751,7 +879,7 @@ class Central(QWidget):
             self._texto(p, QRectF(r.left() + 14, r.top() + 25, r.width() - 24, 16), "Local" if d[1] == "kokoro" else "Microsoft", 8, CINZA2)
             self.alvos.append((r, lambda c=chave: self._set_voz(c)))
         y += ((len(vozes) + cols - 1) // cols) * 54 + 12
-        self._texto(p, QRectF(area.left(), y, 300, 18), "Ajuste fino", 10, QColor(200, 206, 224), QFont.DemiBold)
+        self._texto(p, QRectF(area.left(), y, 300, 18), "Ajuste fino", 10, TINTA2, QFont.DemiBold)
         y += 26
         y = self._chips(p, area.left(), y, [("Mais grave", "grave"), ("Mais aguda", "aguda"), ("Mais rápida", "rapida"), ("Mais lenta", "lenta"),
                                             ("Efeito +", "efeito_mais"), ("Efeito −", "efeito_menos")], lambda v: False, self._ajuste_voz, area.width(), ac)
@@ -818,7 +946,7 @@ class Central(QWidget):
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(ac.red(), ac.green(), ac.blue(), 210))
         p.drawRoundedRect(bs, 15, 15)
-        self._texto(p, bs, "Salvar rotina", 9, QColor(10, 14, 22), QFont.DemiBold, Qt.AlignCenter)
+        self._texto(p, bs, "Salvar rotina", 9, BRANCO, QFont.DemiBold, Qt.AlignCenter)
         self.alvos.append((bs, self._rot_salvar))
         lista = self._rotinas()
         grade = QRectF(area.left(), form.bottom() + 14, area.width(), area.bottom() - (form.bottom() + 14))
@@ -840,13 +968,13 @@ class Central(QWidget):
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(ac.red(), ac.green(), ac.blue(), 190))
             p.drawRoundedRect(bx, 15, 15)
-            self._texto(p, bx, "▶  Executar", 9, QColor(10, 14, 22), QFont.DemiBold, Qt.AlignCenter)
+            self._texto(p, bx, "▶  Executar", 9, BRANCO, QFont.DemiBold, Qt.AlignCenter)
             self.alvos.append((bx.intersected(grade), lambda n=rt["nome"]: self._rot_rodar(n)))
             xr = QRectF(r.right() - 46, r.center().y() - 14, 28, 28)
-            p.setPen(QPen(QColor(255, 255, 255, 40), 1))
-            p.setBrush(QColor(255, 255, 255, 12))
+            p.setPen(QPen(QColor(20, 28, 19, 40), 1))
+            p.setBrush(QColor(20, 28, 19, 12))
             p.drawEllipse(xr)
-            self._texto(p, xr, "✕", 8.5, QColor(220, 200, 205), QFont.Normal, Qt.AlignCenter)
+            self._texto(p, xr, "✕", 8.5, CINZA, QFont.Normal, Qt.AlignCenter)
             self.alvos.append((xr.intersected(grade), lambda n=rt["nome"]: self._rot_apagar(n)))
         p.restore()
 
@@ -860,12 +988,12 @@ class Central(QWidget):
             on = cfg.get(chave, padrao) is not False and bool(cfg.get(chave, padrao))
             r = QRectF(area.left(), y, area.width(), 44)
             self._cartao(p, r, 12, forte=self._sob(r))
-            self._texto(p, QRectF(r.left() + 16, r.top(), r.width() - 90, r.height()), rot, 9.5, QColor(225, 229, 242))
+            self._texto(p, QRectF(r.left() + 16, r.top(), r.width() - 90, r.height()), rot, 9.5, TINTA2)
             tr = QRectF(r.right() - 58, r.center().y() - 10, 40, 20)
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(ac.red(), ac.green(), ac.blue(), 210) if on else QColor(255, 255, 255, 38))
+            p.setBrush(QColor(ac.red(), ac.green(), ac.blue(), 210) if on else QColor(20, 28, 19, 38))
             p.drawRoundedRect(tr, 10, 10)
-            p.setBrush(QColor(250, 251, 255))
+            p.setBrush(QColor("#FFFFFF"))
             p.drawEllipse(QPointF(tr.right() - 10 if on else tr.left() + 10, tr.center().y()), 7.5, 7.5)
             self.alvos.append((r, lambda c=chave, v=not on: (_salvar(c, v), self.update())))
             y += 52
@@ -906,7 +1034,7 @@ class Central(QWidget):
                 p.drawPixmap(QRectF(r.left() + 8, r.center().y() - 10, 20, 20).toRect(), pm.scaled(40, 40, Qt.KeepAspectRatio, Qt.SmoothTransformation))
             self._texto(p, QRectF(r.left() + 34, r.top(), w - 62, r.height()), nome, 9, BRANCO, QFont.DemiBold)
             rx = QRectF(r.right() - 26, r.top() + 4, 22, 24)
-            self._texto(p, rx, "✕", 8.5, QColor(200, 206, 224), QFont.Normal, Qt.AlignCenter)
+            self._texto(p, rx, "✕", 8.5, TINTA2, QFont.Normal, Qt.AlignCenter)
             idx = self._indice_bruto(brutos, nome, tipo, alvo)
             self.alvos.append((rx, lambda k=idx: self._remover_indice(k)))
             x += w + 8
@@ -914,7 +1042,7 @@ class Central(QWidget):
             self._texto(p, QRectF(area.left(), y, area.width(), 30), "Nenhum atalho escolhido. Clique nos programas abaixo.", 9, CINZA2)
         ytop = y + 48
         # sites
-        self._texto(p, QRectF(area.left(), ytop, 300, 18), "Sites e serviços", 9.5, QColor(200, 206, 224), QFont.DemiBold)
+        self._texto(p, QRectF(area.left(), ytop, 300, 18), "Sites e serviços", 9.5, TINTA2, QFont.DemiBold)
         x, y2 = area.left(), ytop + 24
         for nome, tipo, alvo in N.PRESETS:
             if tipo != "site":
@@ -924,10 +1052,10 @@ class Central(QWidget):
             if x + w > area.right():
                 x, y2 = area.left(), y2 + 36
             r = QRectF(x, y2, w, 28)
-            p.setPen(QPen(QColor(ac.red(), ac.green(), ac.blue(), 190) if on else QColor(255, 255, 255, 30), 1))
-            p.setBrush(QColor(ac.red(), ac.green(), ac.blue(), 80) if on else QColor(255, 255, 255, 12))
+            p.setPen(QPen(QColor(ac.red(), ac.green(), ac.blue(), 190) if on else QColor(20, 28, 19, 30), 1))
+            p.setBrush(QColor(ac.red(), ac.green(), ac.blue(), 80) if on else QColor(20, 28, 19, 12))
             p.drawRoundedRect(r, 14, 14)
-            self._texto(p, r, nome, 9, BRANCO if on else QColor(190, 196, 214), QFont.DemiBold, Qt.AlignCenter)
+            self._texto(p, r, nome, 9, BRANCO if on else TINTA2, QFont.DemiBold, Qt.AlignCenter)
             self.alvos.append((r, lambda n=nome: self._alternar_preset(n)))
             x += w + 8
         # busca + grade de apps
@@ -966,7 +1094,7 @@ class Central(QWidget):
                     pop._distintivo(p, ic, a["nome"], raio=9)
                 except Exception:  # noqa: BLE001
                     pass
-            self._texto(p, QRectF(r.left() + 52, r.top(), r.width() - 90, r.height()), a["nome"], 9.5, QColor(232, 235, 246))
+            self._texto(p, QRectF(r.left() + 52, r.top(), r.width() - 90, r.height()), a["nome"], 9.5, TINTA2)
             if on:
                 p.setPen(QPen(ac, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
                 cx, cy = r.right() - 22, r.center().y()
