@@ -81,7 +81,7 @@ No código:
 - No PC do trabalho, o push só passa pelo Git Credential Manager: `git -c credential.https://github.com.helper= -c credential.https://github.com.helper=manager push origin main`.
 - Autor dos commits: `Heitor Mota <heitormota20-alt@users.noreply.github.com>`.
 
-## Pendências atuais (atualizado na 1.0.14, 17/12/2026)
+## Pendências atuais (atualizado na 1.0.15, 18/12/2026)
 
 **Próximo:** publicar o app no Google (páginas públicas + "Publicar app") para qualquer e-mail conseguir entrar; depois a instalação do zero com a 1.0.14 e o teste do WAHA. Veja "Onde paramos" acima.
 
@@ -100,14 +100,14 @@ No código:
 - [x] README atualizado com o cadastro e o novo fluxo do primeiro uso
 
 **Ferramentas rápidas (inspiradas no Nusa)**
-- [ ] Calculadora e câmbio na ilha e por voz ("quanto é 100 dólares em reais"), com cotação de fonte gratuita
+- [ ] Calculadora e câmbio por voz (`jarvis_calc.py`, cotação da AwesomeAPI, 1.0.15): feito e com a cotação real conferida no PC (18/12); falta a calculadora visual na ilha
 - [ ] Atalho de pergunta rápida: caixa na ilha, resposta escrita
 - [ ] OCR de tela por atalho (OCR nativo do Windows, offline)
 - [ ] Tradução lado a lado com detecção de idioma (PT, EN, ES)
 - [ ] Páginas da ilha reordenáveis e ocultáveis nos Ajustes
 - [ ] Borda luminosa fina no vidro e luz do clima na cor do céu
 - [ ] Pomodoro com o ciclo inteiro visível e lembretes suaves
-- [ ] Lembrete antes de cada compromisso da agenda
+- [ ] Lembrete 10 min antes de cada compromisso da agenda (`_vigia_agenda`, config `agenda_lembrete_min`, 0 desliga; 1.0.15): feito no código, falta validar no PC com um compromisso real
 - [ ] Validar no PC o alarme de prioridade máxima (apito, tela toda, "Ok, tomei")
 - [ ] Aviso de atualização com progresso na ilha; economia de bateria reagindo ao modo do Windows
 
@@ -126,7 +126,7 @@ No código:
 - [ ] Ver se a resposta lenta (~20 s) do Gemini é cota estourada
 
 **A definir**
-- Rotina de mensagem no WhatsApp (agendada ou como passo de rotina)
+- Rotinas no modelo da Alexa (`jarvis_rotinas.py` + Central > Rotinas, 1.0.15): Quando (frase, horário com dias, ao ligar o PC) + 16 blocos. Passo de WhatsApp espera o sim/não e interrompe a rotina se cancelar. Rotinas sincronizam com a conta (tabela `public.rotinas` no Supabase, criada em 18/12; a cópia mais nova ganha). Falta validar no PC: frase, horário, ao ligar, WhatsApp real e login em outra máquina
 - Identidade visual e motion design do Jarvis (bloco de 17/12)
 - OpenRouter como cérebro (ideia guardada em 17/12): uma conta para todas as IAs, botão "Conectar" sem colar chave, tempo de cada pedido no log. Começar com cada pessoa conectando a própria conta; depois, se o Jarvis for vendido pronto, chaves por usuário criadas pelo Supabase com limite de gasto
 

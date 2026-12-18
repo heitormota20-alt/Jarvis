@@ -1,4 +1,14 @@
-## Novidades da 1.0.14
+## Novidades da 1.0.15
+
+- **Rotinas novas, no estilo da Alexa:** em Configurações › Rotinas, escolha **Quando** (uma frase sua, como "Jarvis, cheguei", um horário com os dias da semana, ou ao ligar o PC) e o que **o Jarvis vai** fazer, numa grade de 16 ações prontas (bom dia completo, clima, agenda, tarefas, música, volume de um programa, abrir app ou site, foco, WhatsApp, esperar...).
+- **Rotinas na sua conta:** entre com a mesma conta em outro computador e suas rotinas aparecem lá.
+- **WhatsApp em rotina com confirmação:** o Jarvis pergunta antes de enviar, diz se a mensagem foi enviada e, se você cancelar, avisa "rotina interrompida".
+- **Calculadora e câmbio por voz:** "quanto é 100 dólares em reais", "quanto tá o euro", "23 vezes 47", "15% de 200". Cotação em tempo real (dólar, euro, libra, iene, peso argentino, bitcoin).
+- **Aviso antes dos compromissos:** 10 minutos antes de cada compromisso da agenda, o Jarvis avisa por voz e na ilha.
+- Menos memória (cerca de 500 MB a menos em PCs com muitos núcleos), ícone do Jarvis na barra de tarefas, capa da música sem achatar, e fechar o Jarvis não mostra mais aviso de erro à toa.
+- Instalador: não trava mais em "Preparando seu espaço" quando o Ollama já está instalado e desligado.
+
+## Da 1.0.14
 
 - **Conectar com Google:** um clique e o Google pergunta se o Jarvis pode ver a sua agenda e os seus e-mails. Sem copiar endereço iCal nem criar senha de app. Quem entra com o Google já recebe essa tela logo depois do login. Em "Suas ferramentas", a Agenda e o Gmail viraram um cartão só. A agenda é só leitura, lê todas as agendas marcadas na sua lista, e o acesso fica guardado só no seu PC.
 - Enquanto o Google analisa o app, ele mostra o aviso "O Google não verificou este app". Clique em **Continuar**.
