@@ -296,16 +296,21 @@ if ($ok -and $Ollama -and $ramGB -gt 0 -and $ramGB -lt 12) {
     for ($k = 0; $k -lt 50; $k++) { Start-Sleep -Milliseconds 100; Pump }
 }
 
+function Ollama-Responde {
+    # pergunta direto ao servidor, sem rodar "ollama list": com o servidor desligado, o ollama.exe abre o
+    # "ollama app.exe" sozinho, e o app herda a saida capturada (2>&1): o PowerShell esperava para sempre
+    try { $null = Invoke-WebRequest "http://127.0.0.1:11434/api/version" -UseBasicParsing -TimeoutSec 2; return $true } catch { return $false }
+}
+
 function Ligar-Ollama($exe) {
     # o download do modelo so funciona com o servidor do Ollama ligado
-    $null = & $exe list 2>&1
-    if ($LASTEXITCODE -eq 0) { "servidor do Ollama ligado (ja estava)" | Out-File $log -Append -Encoding utf8; return $true }
+    if (Ollama-Responde) { "servidor do Ollama ligado (ja estava)" | Out-File $log -Append -Encoding utf8; return $true }
     $app = Join-Path (Split-Path -Parent $exe) "ollama app.exe"
     if (Test-Path $app) { Start-Process -FilePath $app -WindowStyle Hidden } else { Start-Process -FilePath $exe -ArgumentList "serve" -WindowStyle Hidden }
-    for ($k = 0; $k -lt 60; $k++) {
+    $limite = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $limite) {
         for ($j = 0; $j -lt 5; $j++) { Start-Sleep -Milliseconds 100; Pump }
-        $null = & $exe list 2>&1
-        if ($LASTEXITCODE -eq 0) { "servidor do Ollama ligado" | Out-File $log -Append -Encoding utf8; return $true }
+        if (Ollama-Responde) { "servidor do Ollama ligado" | Out-File $log -Append -Encoding utf8; return $true }
     }
     "servidor do Ollama nao ligou em 30 s" | Out-File $log -Append -Encoding utf8
     return $false
