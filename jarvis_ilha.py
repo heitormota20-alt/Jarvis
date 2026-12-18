@@ -1202,6 +1202,14 @@ class Ilha(QWidget):
         if estado == "alarme":
             self.empurrar_aviso({"app": "Timer", "titulo": "Timer", "texto": texto, "tipo": "notif", "dur": 12.0})
             return
+        if estado == "agenda_aviso":               # compromisso da agenda comecando em poucos minutos
+            try:
+                d = json.loads(texto)
+            except ValueError:
+                d = {"titulo": "Agenda", "texto": texto}
+            self.empurrar_aviso({"app": "Agenda", "titulo": d.get("titulo", "Agenda"), "texto": d.get("texto", ""),
+                                 "tipo": "notif", "dur": 15.0})
+            return
         if self.estado == "falando" and estado == "ocioso":
             self.humor, self.humor_ate = "feliz", time.time() + 2.4
         if estado != self.estado:

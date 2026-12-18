@@ -88,6 +88,11 @@ except Exception as _e:  # noqa: BLE001
     ROT = None
     print("(criador de rotinas indisponivel:", _e, ")")
 try:
+    import jarvis_calc as CALC
+except Exception as _e:  # noqa: BLE001
+    CALC = None
+    print("(calculadora indisponivel:", _e, ")")
+try:
     import jarvis_habitos as HAB
 except Exception as _e:  # noqa: BLE001
     HAB = None
@@ -1243,6 +1248,44 @@ def obter_eventos(dias: int = 7, url: str = ""):
 
 def _hora_falada(d) -> str:
     return f"{d.hour} horas" if d.minute == 0 else f"{d.hour} e {d.minute:02d}"
+
+
+def agenda_proximos_avisos(eventos: list, agora, antes_min: int, avisados: set) -> list:
+    """Compromissos (com hora) que comecam daqui a no maximo `antes_min` minutos e ainda nao foram avisados."""
+    saida = []
+    for e in eventos:
+        if e.get("dia_inteiro"):
+            continue
+        falta = (e["inicio"] - agora).total_seconds()
+        chave = f"{e['titulo']}|{e['inicio'].isoformat()}"
+        if 0 < falta <= antes_min * 60 + 30 and chave not in avisados:
+            saida.append((e, max(1, round(falta / 60)), chave))
+    return saida
+
+
+def _vigia_agenda() -> None:
+    """Avisa (fala + cartao na ilha) X minutos antes de cada compromisso. Ajustes: agenda_lembrete_min (0 desliga)."""
+    import datetime as dt
+
+    avisados: set = set()
+    time.sleep(30)
+    while True:
+        try:
+            antes = int(_config().get("agenda_lembrete_min", 10) or 0)
+            if antes > 0 and agenda_conectada():
+                ok, ev = obter_eventos(1)
+                if ok:
+                    agora = dt.datetime.now().astimezone()
+                    for e, mins, chave in agenda_proximos_avisos(ev, agora, antes, avisados):
+                        avisados.add(chave)
+                        quando = "em 1 minuto" if mins == 1 else f"em {mins} minutos"
+                        local = f", em {e['local']}" if e.get("local") else ""
+                        _ui("agenda_aviso", json.dumps({"titulo": e["titulo"], "texto": f"Começa {quando} · {e['inicio'].strftime('%H:%M')}{local}"},
+                                                       ensure_ascii=False))
+                        falar(f"{'Ei' if _tom() == 'amigo' else NOME}, {e['titulo']} começa {quando}{local}.")
+        except Exception as ex:  # noqa: BLE001
+            print("aviso da agenda:", str(ex)[:100])
+        time.sleep(60)
 
 
 def falar_agenda(quando: str = "hoje"):
@@ -3820,6 +3863,17 @@ def atalho_direto(fala: str):
         for r in _rot_carregar():
             if ROT.frase_bate(r, t):
                 return f"{ok}", {"tipo": "rotina", "op": "executar", "nome": r["nome"]}
+
+    # calculadora e cambio ("quanto e 100 dolares em reais", "quanto ta o dolar", "23 vezes 47", "15% de 200")
+    if CALC is not None and len(t) < 90 and not re.search(
+            r"\b(manda\w*|envia\w*|responde\w*|avisa\w*|lembr\w*|anota\w*|escreve\w*|dizendo|pesquis\w*|procura\w*)\b", t):
+        try:
+            r_calc = CALC.responder(t)
+        except Exception:  # noqa: BLE001
+            r_calc = None
+        if r_calc:
+            _ui("ok", "Calculado")
+            return r_calc, {"tipo": "nada"}
 
     # criar evento na Agenda do Google: ainda nao da (so leitura). Avisa em vez de virar lembrete com a frase inteira
     if _RE_AGENDA.search(t) and _RE_CRIAR_EVENTO.search(t) and not _RE_RECADO.search(t):
@@ -6460,6 +6514,7 @@ def main() -> None:
             _ui("ok", "Rotina")
             print(rotina_executar(nome))
         ROT.iniciar_agendador(_rot_carregar, _rot_auto)
+    threading.Thread(target=_vigia_agenda, daemon=True).start()
     falar(saudacao())
     def _pre_gerar():
         """Deixa no disco/memoria as frases curtas que mais se repetem: depois disso elas saem na hora."""

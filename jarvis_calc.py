@@ -1,0 +1,227 @@
+"""Calculadora e cambio por voz.
+
+    responder(fala) -> str | None     resposta falada, ou None se a fala nao e conta nem cambio
+
+Exemplos: "quanto e 100 dolares em reais", "converte 50 euros pra reais", "quanto ta o dolar",
+"quanto e 23 vezes 47", "15 por cento de 200", "raiz quadrada de 144", "2 elevado a 10".
+Cotacao: AwesomeAPI (economia.awesomeapi.com.br), gratis e sem chave; guarda por 10 min.
+Teste offline: python jarvis_calc.py --autoteste
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+import sys
+import time
+import unicodedata
+import urllib.request
+
+MOEDAS = {   # codigo: (palavras que a pessoa fala, nome no singular, nome no plural)
+    "USD": (r"dolar(?:es)?|dolares americanos|usd|us\$", "dólar", "dólares"),
+    "EUR": (r"euros?|eur", "euro", "euros"),
+    "BRL": (r"reais|real|brl|r\$", "real", "reais"),
+    "GBP": (r"libras?(?: esterlinas?)?|gbp", "libra", "libras"),
+    "JPY": (r"ienes?|yens?|jpy", "iene", "ienes"),
+    "ARS": (r"pesos? argentinos?|ars", "peso argentino", "pesos argentinos"),
+    "CAD": (r"dolar(?:es)? canadenses?|cad", "dólar canadense", "dólares canadenses"),
+    "BTC": (r"bitcoins?|btc", "bitcoin", "bitcoins"),
+}
+_ORDEM = ["CAD", "ARS", "USD", "EUR", "BRL", "GBP", "JPY", "BTC"]   # canadense antes de dolar
+_CACHE: dict = {}
+_BAIXAR = [None]       # o autoteste troca por uma funcao falsa
+
+
+def _norm(t: str) -> str:
+    t = unicodedata.normalize("NFKD", str(t)).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _num(txt: str) -> float | None:
+    """'1.500,50' / '1500.5' / '2,5' / '100' -> float."""
+    s = txt.strip()
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?", s):
+        s = s.replace(".", "").replace(",", ".")
+    elif "," in s:
+        s = s.replace(".", "").replace(",", ".")
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+_RE_N = r"\d[\d.,]*"
+_MIL = {"mil": 1e3, "milhao": 1e6, "milhoes": 1e6, "bilhao": 1e9, "bilhoes": 1e9}
+
+
+def _fmt(v: float, casas: int = 2) -> str:
+    if abs(v - round(v)) < 1e-9 and abs(v) < 1e15:
+        s = f"{int(round(v)):,}"
+    else:
+        s = f"{v:,.{casas}f}".rstrip("0").rstrip(".")
+    return s.replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _moeda(trecho: str) -> str | None:
+    for cod in _ORDEM:
+        if re.search(rf"\b(?:{MOEDAS[cod][0]})(?=\W|$)", trecho):
+            return cod
+    return None
+
+
+def cotacao(de: str, para: str) -> float:
+    """Quanto vale 1 'de' em 'para'. Levanta excecao se nao conseguir."""
+    if de == para:
+        return 1.0
+    chave = f"{de}-{para}"
+    c = _CACHE.get(chave)
+    if c and time.time() - c[0] < 600:
+        return c[1]
+    baixar = _BAIXAR[0] or _baixar
+    try:
+        d = baixar(f"https://economia.awesomeapi.com.br/json/last/{chave}")
+        v = float(d[chave.replace("-", "")]["bid"])
+    except Exception:  # noqa: BLE001
+        if "BRL" in (de, para):     # par direto nao existe: tenta o inverso
+            inv = f"{para}-{de}"
+            d = baixar(f"https://economia.awesomeapi.com.br/json/last/{inv}")
+            v = 1.0 / float(d[inv.replace("-", "")]["bid"])
+        else:                        # cruza pelo real: EUR->USD = EUR->BRL / USD->BRL
+            v = cotacao(de, "BRL") / cotacao(para, "BRL")
+    _CACHE[chave] = (time.time(), v)
+    return v
+
+
+def _baixar(url: str) -> dict:
+    req = urllib.request.Request(url, headers={"User-Agent": "Jarvis"})
+    with urllib.request.urlopen(req, timeout=8) as r:   # noqa: S310
+        return json.loads(r.read().decode("utf-8"))
+
+
+def _nome(cod: str, v: float) -> str:
+    return MOEDAS[cod][1] if abs(v - 1) < 1e-9 else MOEDAS[cod][2]
+
+
+def _cambio(t: str) -> str | None:
+    # "quanto ta o dolar" / "cotacao do euro" / "quanto vale o bitcoin"
+    m = re.search(r"\b(?:quanto (?:ta|esta|e|custa|vale)|cotacao|preco|valor)\b(?: (?:o|a|do|da|de|hoje))* (?P<m>[a-z$ ]+?)(?: hoje| agora)?\??$", t)
+    if m and not re.search(r"\d", t):
+        cod = _moeda(m.group("m"))
+        if cod and cod != "BRL":
+            v = cotacao(cod, "BRL")
+            return f"Um {MOEDAS[cod][1]} está valendo R$ {_fmt(v, 2 if v >= 0.1 else 4)}."
+    # "100 dolares em reais" / "converte 50 euros pra dolar"
+    m = re.search(rf"(?P<n>{_RE_N})\s*(?P<mil>mil|milhoes|milhao|bilhoes|bilhao)?\s*(?:de\s+)?(?P<a>[a-z$ ]+?)\s+(?:em|para|pra|pro|no|na|ao)\s+(?P<b>[a-z$ ]+?)\??$", t)
+    if not m:
+        return None
+    de, para = _moeda(m.group("a")), _moeda(m.group("b"))
+    n = _num(m.group("n"))
+    if not de or not para or n is None:
+        return None
+    n *= _MIL.get(m.group("mil") or "", 1)
+    total = n * cotacao(de, para)
+    simb = "R$ " if para == "BRL" else ""
+    fim = "" if para == "BRL" else " " + _nome(para, total)
+    return f"{_fmt(n)} {_nome(de, n)} dão {simb}{_fmt(total)}{fim}."
+
+
+_OPS = [(r"\bmais\b|\+", "+"), (r"\bmenos\b|(?<=\d)\s*-\s*(?=\d)", "-"), (r"\bvezes\b|\bx\b|\*|×", "*"),
+        (r"\bdividido (?:por|pra)\b|/|÷", "/"), (r"\belevado (?:a|ao)\b|\^", "**")]
+
+
+def _conta(t: str) -> str | None:
+    t = re.sub(r"^(?:jarvis,? )?(?:quanto (?:e|da|fica|sao)|calcula|calcule|faz a conta|qual (?:e )?o resultado de)\s*", "", t).strip(" ?=")
+    # porcentagem: "15 por cento de 200" / "15% de 200"
+    m = re.fullmatch(rf"(?P<p>{_RE_N})\s*(?:%|por cento)\s+de\s+(?P<v>{_RE_N})", t)
+    if m:
+        p, v = _num(m.group("p")), _num(m.group("v"))
+        if p is not None and v is not None:
+            return f"{_fmt(p)}% de {_fmt(v)} é {_fmt(p * v / 100)}."
+    m = re.fullmatch(rf"raiz quadrada de (?P<v>{_RE_N})", t)
+    if m:
+        v = _num(m.group("v"))
+        if v is not None and v >= 0:
+            return f"A raiz quadrada de {_fmt(v)} é {_fmt(math.sqrt(v), 4)}."
+    expr = t
+    for pad, op in _OPS:
+        expr = re.sub(pad, f" {op} ", expr)
+    toks = expr.split()
+    if len(toks) < 3 or not any(x in toks for x in ("+", "-", "*", "/", "**")):
+        return None
+    saida = []
+    for x in toks:
+        if x in ("+", "-", "*", "/", "**", "(", ")"):
+            saida.append(x)
+            continue
+        n = _num(x)
+        if n is None:
+            return None              # tem palavra no meio: nao e conta
+        saida.append(repr(n))
+    if "**" in saida:
+        i = saida.index("**")
+        if i + 1 < len(saida) and abs(float(saida[i + 1])) > 100:
+            return None
+    try:
+        v = eval(" ".join(saida), {"__builtins__": {}}, {})   # noqa: S307 (so numeros e + - * / **)
+    except (ZeroDivisionError, OverflowError):
+        return "Essa conta não dá: divisão por zero."
+    except Exception:  # noqa: BLE001
+        return None
+    return f"Dá {_fmt(v, 4)}."
+
+
+def responder(fala: str) -> str | None:
+    t = _norm(fala).rstrip(".!")
+    t = re.sub(r"^jarvis[, ]+", "", t)
+    try:
+        r = _cambio(t)
+        if r:
+            return r
+    except Exception:  # noqa: BLE001
+        return "Não consegui pegar a cotação agora. Confere a internet e tenta de novo."
+    return _conta(t)
+
+
+def _autoteste() -> int:
+    falso = {"USDBRL": 5.0, "EURBRL": 6.0, "BTCBRL": 500000.0}
+
+    def baixar(url):
+        par = url.rsplit("/", 1)[1].replace("-", "")
+        if par not in falso:
+            raise KeyError(par)
+        return {par: {"bid": str(falso[par])}}
+    _BAIXAR[0] = baixar
+    casos = [
+        ("Jarvis, quanto é 100 dólares em reais?", "100 dólares dão R$ 500."),
+        ("converte 50 euros pra reais", "50 euros dão R$ 300."),
+        ("quanto é 1.000 reais em dólares", "1.000 reais dão 200 dólares."),
+        ("quanto é 60 euros em dólares", "60 euros dão 72 dólares."),
+        ("2 mil dólares em reais", "2.000 dólares dão R$ 10.000."),
+        ("quanto tá o dólar?", "Um dólar está valendo R$ 5."),
+        ("cotação do bitcoin", "Um bitcoin está valendo R$ 500.000."),
+        ("quanto é 23 vezes 47", "Dá 1.081."),
+        ("quanto é 10 dividido por 4", "Dá 2,5."),
+        ("15 por cento de 200", "15% de 200 é 30."),
+        ("quanto é 15% de 80", "15% de 80 é 12."),
+        ("raiz quadrada de 144", "A raiz quadrada de 144 é 12."),
+        ("2 elevado a 10", "Dá 1.024."),
+        ("quanto é 7 mais 8 menos 3", "Dá 12."),
+        ("10 dividido por 0", "Essa conta não dá: divisão por zero."),
+        ("abre o chrome", None),
+        ("quanto é a passagem para são paulo", None),
+        ("toca 2 músicas do queen", None),
+    ]
+    falhas = 0
+    for fala, esperado in casos:
+        r = responder(fala)
+        ok = r == esperado
+        falhas += not ok
+        print(("ok   " if ok else "FALHA"), fala, "->", r)
+    print("tudo certo" if not falhas else f"{falhas} falha(s)")
+    return 1 if falhas else 0
+
+
+if __name__ == "__main__":
+    if "--autoteste" in sys.argv:
+        sys.exit(_autoteste())
+    print(responder(" ".join(sys.argv[1:]) or "quanto ta o dolar"))
