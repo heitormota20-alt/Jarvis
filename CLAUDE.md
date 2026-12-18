@@ -121,6 +121,7 @@ No código:
     - Com o WAHA conectado, um contato que ele não acha não cai na busca às cegas do WhatsApp Desktop.
   - Validado no PC em 17/12: a instalação do WSL e do Docker pela janela, até o pedido de reinício.
   - Falta validar no PC: o Docker ligar depois de reiniciar, a imagem, o QR, um envio real e o fluxo por voz completo.
+  - Melhoria a fazer: detectar `hypervisorlaunchtype Off` (bcdedit) e oferecer ligar com um pedido de administrador. No PC de casa (17/12) o Docker parou em "Windows hypervisor is not running" por isso, mesmo com a virtualização ligada no BIOS e o WSL ativo; o Claude corrigiu com `bcdedit /set {current} hypervisorlaunchtype auto` + reinício.
 - [ ] Ver se a resposta lenta (~20 s) do Gemini é cota estourada
 
 **A definir**
