@@ -2,6 +2,9 @@
 
 - **O Jarvis tem nome próprio no Gerenciador de Tarefas:** aparece como "Jarvis", com o ícone do robô, num processo só (antes eram dois "Python"). Ele fica em "Processos em segundo plano", porque a ilha não tem botão na barra de tarefas.
 - **Capa da música maior e nítida** na ilha recolhida: quase da altura da ilha, com cantos arredondados.
+- **WhatsApp com a foto do contato:** com o WhatsApp conectado pelo WAHA, o card de envio mostra a foto de perfil de quem vai receber.
+- **Mensagem para você mesmo:** "manda mensagem pra mim dizendo...", "me manda uma mensagem com o lembrete de..." vai para a sua conversa "Você" no WhatsApp (pelo WAHA). Se você não disser o texto, o Jarvis pergunta o que escrever.
+- WhatsApp por voz mais esperto: entende quando o reconhecimento escreve "enviu" ou "envio", e "mensagem com o lembrete de..." não vira mais um lembrete do Jarvis.
 
 ## Da 1.0.15
 
