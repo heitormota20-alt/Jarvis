@@ -103,13 +103,30 @@ def _nome(cod: str, v: float) -> str:
 
 
 def _cambio(t: str) -> str | None:
-    # "quanto ta o dolar" / "cotacao do euro" / "quanto vale o bitcoin"
-    m = re.search(r"\b(?:quanto (?:ta|esta|e|custa|vale)|cotacao|preco|valor)\b(?: (?:o|a|do|da|de|hoje))* (?P<m>[a-z$ ]+?)(?: hoje| agora)?\??$", t)
-    if m and not re.search(r"\d", t):
-        cod = _moeda(m.group("m"))
-        if cod and cod != "BRL":
-            v = cotacao(cod, "BRL")
-            return f"Um {MOEDAS[cod][1]} está valendo R$ {_fmt(v, 2 if v >= 0.1 else 4)}."
+    # sem numero: "quanto ta o dolar", "quantos sao os dolares em reais", "cotacao do euro", "dolar hoje",
+    # "como ta o bitcoin", "quanto vale o euro em dolar"
+    if not re.search(r"\d", t) and re.search(
+            r"\b(quant[oa]s?|cotac\w*|cambio|preco|valor|vale|valendo|custa|como (?:ta|esta)|hoje|agora|em (?:reais|real))\b", t):
+        achadas = []
+        for cod in _ORDEM:
+            m = re.search(rf"\b(?:{MOEDAS[cod][0]})(?=\W|$)", t)
+            if m and not any(a[1] <= m.start() < a[2] for a in achadas):
+                achadas.append((cod, m.start(), m.end()))
+        achadas.sort(key=lambda a: a[1])
+        cods = [a[0] for a in achadas]
+        if len(cods) == 1 and cods[0] != "BRL":
+            de, para = cods[0], "BRL"
+        elif len(cods) == 2 and cods[0] != cods[1]:
+            de, para = cods
+            if de == "BRL" and not re.search(r"\b(?:em|para|pra|no|na)\s+\S+$", t):
+                de, para = para, de          # "quantos reais e o dolar" -> dolar em reais
+        else:
+            de = para = ""
+        if de:
+            v = cotacao(de, para)
+            if para == "BRL":
+                return f"Um {MOEDAS[de][1]} está valendo R$ {_fmt(v, 2 if v >= 0.1 else 4)}."
+            return f"Um {MOEDAS[de][1]} está valendo {_fmt(v, 2 if v >= 0.1 else 6)} {_nome(para, v)}."
     # "100 dolares em reais" / "converte 50 euros pra dolar"
     m = re.search(rf"(?P<n>{_RE_N})\s*(?P<mil>mil|milhoes|milhao|bilhoes|bilhao)?\s*(?:de\s+)?(?P<a>[a-z$ ]+?)\s+(?:em|para|pra|pro|no|na|ao)\s+(?P<b>[a-z$ ]+?)\??$", t)
     if not m:
@@ -199,6 +216,13 @@ def _autoteste() -> int:
         ("2 mil dólares em reais", "2.000 dólares dão R$ 10.000."),
         ("quanto tá o dólar?", "Um dólar está valendo R$ 5."),
         ("cotação do bitcoin", "Um bitcoin está valendo R$ 500.000."),
+        ("quantos são os dólares em reais", "Um dólar está valendo R$ 5."),
+        ("quanto tá o dólar hoje", "Um dólar está valendo R$ 5."),
+        ("dólar hoje", "Um dólar está valendo R$ 5."),
+        ("como tá o euro?", "Um euro está valendo R$ 6."),
+        ("qual o valor do euro em dólar", "Um euro está valendo 1,2 dólares."),
+        ("quantos reais vale um dólar", "Um dólar está valendo R$ 5."),
+        ("toca a música real love", None),
         ("quanto é 23 vezes 47", "Dá 1.081."),
         ("quanto é 10 dividido por 4", "Dá 2,5."),
         ("15 por cento de 200", "15% de 200 é 30."),
