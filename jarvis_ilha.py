@@ -242,6 +242,13 @@ def _salvar_shelf(lista: list) -> None:
         pass
 
 
+def _recorte_quadrado(pm) -> QRectF:
+    """Quadrado central da imagem: miniatura de video (16:9) vira capa quadrada sem achatar."""
+    w, h = pm.width(), pm.height()
+    lado = min(w, h)
+    return QRectF((w - lado) / 2, (h - lado) / 2, lado, lado)
+
+
 def _cor_dominante(pm) -> QColor:
     """Cor do album: media das cores, favorecendo as saturadas, escurecida para servir de fundo."""
     if pm is None or pm.isNull():
@@ -2339,7 +2346,7 @@ class Ilha(QWidget):
                 caminho.addRoundedRect(QRectF(r.left() + 44, cy - 8, 16, 16), 4, 4)
                 p.save()
                 p.setClipPath(caminho)
-                p.drawPixmap(QRectF(r.left() + 44, cy - 8, 16, 16), self.capa, QRectF(self.capa.rect()))
+                p.drawPixmap(QRectF(r.left() + 44, cy - 8, 16, 16), self.capa, _recorte_quadrado(self.capa))
                 p.restore()
                 p.setBrush(verde)
             else:
@@ -5504,7 +5511,7 @@ class Ilha(QWidget):
             caminho.addRoundedRect(QRectF(cx0, cy0, capa, capa), 9, 9)
             p.save()
             p.setClipPath(caminho)
-            p.drawPixmap(QRectF(cx0, cy0, capa, capa), self.capa, QRectF(self.capa.rect()))
+            p.drawPixmap(QRectF(cx0, cy0, capa, capa), self.capa, _recorte_quadrado(self.capa))
             p.restore()
         else:
             p.setPen(Qt.NoPen)
