@@ -27,9 +27,12 @@ import urllib.request
 PASTA = os.path.dirname(os.path.abspath(__file__))
 ARQ_CONFIG = os.path.join(PASTA, "jarvis_config.json")
 
-# O ID e o segredo do cliente "App para computador" ficam em jarvis_google_cliente.json (fora do git:
-# o GitHub bloqueia o push de chaves). Formato: {"installed": {"client_id": "...", "client_secret": "..."}},
-# o mesmo JSON que o Google Cloud baixa. Sem ele, o Jarvis usa o jeito antigo (iCal e senha de app).
+# ID e segredo do cliente "App para computador" do projeto do Jarvis (heitor458-efc12). O Google trata o
+# segredo desse tipo de cliente como nao confidencial (vai dentro de todo app instalado), entao ele fica no
+# codigo, e a atualizacao automatica tambem leva o Google. Para trocar sem mexer no codigo, um
+# jarvis_google_cliente.json na pasta (fora do git; o mesmo JSON que o Google Cloud baixa) tem prioridade.
+_CLIENTE_EMBUTIDO = ("845117823268-nlq6lmtnk5ephk7flm3njdfk40cj566s.apps.googleusercontent.com",
+                     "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")
 ARQ_CLIENTE = os.path.join(PASTA, "jarvis_google_cliente.json")
 
 
@@ -38,9 +41,12 @@ def _cliente() -> tuple[str, str]:
         with open(ARQ_CLIENTE, encoding="utf-8-sig") as f:
             d = json.load(f)
         d = d.get("installed") or d
-        return str(d.get("client_id", "")), str(d.get("client_secret", ""))
+        cid, seg = str(d.get("client_id", "")), str(d.get("client_secret", ""))
+        if cid and seg:
+            return cid, seg
     except (OSError, ValueError, AttributeError):
-        return "", ""
+        pass
+    return _CLIENTE_EMBUTIDO
 
 
 CLIENTE_ID, CLIENTE_SEGREDO = _cliente()
