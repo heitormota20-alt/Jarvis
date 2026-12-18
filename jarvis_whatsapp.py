@@ -148,7 +148,27 @@ def aguardando() -> bool:
     return bool(ESTADO["ativo"] and ESTADO["etapa"] == "confirmando")
 
 
+RESULTADO: dict = {}   # gen -> "enviado" | "cancelado" | "erro: ..." (as rotinas esperam por isso)
+
+
+def esperar_resultado(gen: int, limite: float = 180.0) -> str:
+    """Espera o "sim"/"nao" do rascunho `gen`. Devolve "enviado", "cancelado", "sem_resposta" ou "erro: ..."."""
+    fim = time.time() + limite
+    while time.time() < fim:
+        if gen in RESULTADO:
+            return RESULTADO.pop(gen)
+        if ESTADO["gen"] != gen:          # outro rascunho tomou o lugar deste: este nao foi enviado
+            return RESULTADO.pop(gen, "cancelado")
+        time.sleep(0.3)
+    if ESTADO["gen"] == gen and aguardando():
+        cancelar()
+    RESULTADO.pop(gen, None)
+    return "sem_resposta"
+
+
 def cancelar() -> None:
+    if aguardando():
+        RESULTADO[ESTADO["gen"]] = "cancelado"
     ESTADO["gen"] += 1
     ESTADO.update({"ativo": False, "etapa": ""})
 
@@ -168,6 +188,9 @@ def _enviar_thread(gen: int) -> None:
         erro = enviar(contato, texto, chat_id)
     except Exception as e:  # noqa: BLE001
         erro = f"falhou: {str(e)[:60]}"
+    RESULTADO[gen] = f"erro: {erro}" if erro else "enviado"
+    for g in [g for g in RESULTADO if g < gen - 20]:
+        RESULTADO.pop(g, None)
     if ESTADO["gen"] != gen:
         return
     if erro:

@@ -3586,6 +3586,25 @@ def rotina_executar(nome: str) -> str:
         return "Ja estou executando uma rotina."
     passos = ROT.passos_da_rotina(r) if ROT is not None else [{"frase": p} for p in r["passos"]]
 
+    def zap_esperar(acao: dict, texto: str):
+        """Passo de WhatsApp: pergunta, espera o sim/nao e diz o que aconteceu. Devolve False se a rotina deve parar."""
+        z = _zap()
+        gen = z.ESTADO["gen"]
+        contato = z.ESTADO.get("contato") or acao.get("contato", "")
+        if texto:
+            falar(texto)
+        res = z.esperar_resultado(gen)
+        if res == "enviado":
+            falar(f"Mensagem enviada para {contato}.")
+            return True
+        if res == "cancelado":
+            falar(f"A mensagem para {contato} não foi enviada. Rotina {r['nome']} interrompida pelo usuário.")
+        elif res == "sem_resposta":
+            falar(f"Fiquei sem resposta, então não mandei a mensagem para {contato}. Rotina {r['nome']} interrompida.")
+        else:
+            falar(f"Não consegui enviar a mensagem para {contato}. Rotina {r['nome']} interrompida.")
+        return False
+
     def rodar():
         _ROT_RODANDO[0] = True
         try:
@@ -3612,6 +3631,13 @@ def rotina_executar(nome: str) -> str:
                         ok, det = executar_acao(acao)
                         texto = aplicar_resultado(acao, ok, det, texto)
                         tipo = acao.get("tipo")
+                        if tipo == "whatsapp":
+                            if not ok:
+                                falar(f"A mensagem não foi enviada: {det} Rotina {r['nome']} interrompida.")
+                                return
+                            if not zap_esperar(acao, str(det or texto)):
+                                return
+                            continue
                         falar_isto = (not ok) or tipo in _ROT_INFO_TIPOS or (
                             tipo in ("trello", "todoist") and acao.get("op") in ("resumo", "lista", "ver")) or (
                             tipo == "habito" and acao.get("op") in ("agua_status", "foco_status", "lembretes"))
