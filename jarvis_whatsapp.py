@@ -139,9 +139,24 @@ def preparar(contato: str, texto: str):
         except Exception:  # noqa: BLE001
             pass
     ESTADO["gen"] += 1
-    ESTADO.update({"ativo": True, "etapa": "confirmando", "contato": contato, "texto": texto, "erro": "", "chat_id": chat_id})
+    ESTADO.update({"ativo": True, "etapa": "confirmando", "contato": contato, "texto": texto, "erro": "", "chat_id": chat_id,
+                   "foto": None})
     _ui("zap", json.dumps({"gen": ESTADO["gen"]}))
+    if chat_id and w:
+        _buscar_foto(w, chat_id, ESTADO["gen"])
     return True, f"Mando pro {contato}: {texto}. Posso enviar?"
+
+
+def _buscar_foto(w, chat_id: str, gen: int) -> None:
+    """Foto do contato para o card (pelo WAHA), sem atrasar o card: chega e a ilha desenha no lugar da letra."""
+    def tarefa():
+        try:
+            dados = w.foto(chat_id, _cfg())
+        except Exception:  # noqa: BLE001
+            dados = None
+        if dados and ESTADO["gen"] == gen:
+            ESTADO["foto"] = dados
+    threading.Thread(target=tarefa, daemon=True).start()
 
 
 def aguardando() -> bool:
@@ -353,7 +368,7 @@ def ultimo_audio() -> str:
 def enviar_agora(contato: str, texto: str) -> None:
     """Resposta digitada pelo proprio usuario: envia direto (sem o 'posso mandar?'), mostrando enviando/enviado no card."""
     ESTADO["gen"] += 1
-    ESTADO.update({"ativo": True, "etapa": "enviando", "contato": contato, "texto": texto, "erro": "", "chat_id": ""})
+    ESTADO.update({"ativo": True, "etapa": "enviando", "contato": contato, "texto": texto, "erro": "", "chat_id": "", "foto": None})
     _ui("zap", json.dumps({"gen": ESTADO["gen"]}))
     threading.Thread(target=_enviar_thread, args=(ESTADO["gen"],), daemon=True).start()
 

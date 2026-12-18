@@ -2746,6 +2746,24 @@ class Ilha(QWidget):
             p.drawText(QRectF(cr.left() + 4, cr.top() + 31, cr.width() - 8, fmj.lineSpacing() * 2 + 2), Qt.AlignLeft | Qt.TextWordWrap, tj)
             self.alvos_aviso.append((cr, (lambda jj=j: _jv().noticias_ir(jj))))
 
+    def _foto_zap(self, dados):
+        """bytes da foto -> QPixmap quadrado de 36 px (na densidade da tela), guardado ate a foto mudar."""
+        if not dados:
+            return None
+        c = getattr(self, "_foto_zap_cache", None)
+        if c and c[0] is dados:
+            return c[1]
+        pm = QPixmap()
+        if not pm.loadFromData(dados):
+            self._foto_zap_cache = (dados, None)
+            return None
+        dpr = max(1.0, float(self.devicePixelRatioF()))
+        px = max(1, int(round(36 * dpr)))
+        pm = pm.copy(_recorte_quadrado(pm).toRect()).scaled(px, px, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        pm.setDevicePixelRatio(dpr)
+        self._foto_zap_cache = (dados, pm)
+        return pm
+
     def _aviso_zap(self, p, r, av, t):
         """Card do WhatsApp: contato, rascunho em balao e botoes Nao / Sim, manda (depois: enviando... / enviado)."""
         z = _zapmod().ESTADO
@@ -2753,11 +2771,20 @@ class Ilha(QWidget):
         nome, texto, etapa = z.get("contato", ""), z.get("texto", ""), z.get("etapa", "")
         esq, topo = r.left() + 16, r.top() + 14
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, 255, 255, 30))
-        p.drawEllipse(QRectF(esq, topo, 36, 36))
-        p.setPen(QColor(240, 243, 250))
-        p.setFont(fonte(13, QFont.DemiBold))
-        p.drawText(QRectF(esq, topo, 36, 36), Qt.AlignCenter, (nome[:1] or "?").upper())
+        foto = self._foto_zap(z.get("foto"))
+        if foto is not None:                       # foto de perfil do contato (WAHA)
+            circulo = QPainterPath()
+            circulo.addEllipse(QRectF(esq, topo, 36, 36))
+            p.save()
+            p.setClipPath(circulo)
+            p.drawPixmap(QRectF(esq, topo, 36, 36), foto, QRectF())
+            p.restore()
+        else:
+            p.setBrush(QColor(255, 255, 255, 30))
+            p.drawEllipse(QRectF(esq, topo, 36, 36))
+            p.setPen(QColor(240, 243, 250))
+            p.setFont(fonte(13, QFont.DemiBold))
+            p.drawText(QRectF(esq, topo, 36, 36), Qt.AlignCenter, (nome[:1] or "?").upper())
         x0 = esq + 46
         p.setPen(QColor(247, 249, 253))
         p.setFont(fonte(10.5, QFont.Bold))

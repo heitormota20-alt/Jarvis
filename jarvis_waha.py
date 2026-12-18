@@ -215,6 +215,45 @@ def _agenda(c: dict) -> list:
     return lista
 
 
+_SEM_FOTO: dict = {}      # chat_id -> quando soubemos que nao tem foto (nao pergunta de novo por 6 h)
+
+
+def foto(chat_id: str, cfg: dict | None = None) -> bytes | None:
+    """Foto de perfil do contato (bytes JPG) ou None. Guarda no PC por 1 dia (pasta .fotos_zap, fora do git)."""
+    if not chat_id:
+        return None
+    import hashlib
+    pasta = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".fotos_zap")
+    arq = os.path.join(pasta, hashlib.sha1(chat_id.encode("utf-8")).hexdigest()[:16] + ".jpg")
+    try:
+        if time.time() - os.path.getmtime(arq) < 86400:
+            with open(arq, "rb") as f:
+                return f.read()
+    except OSError:
+        pass
+    if time.time() - _SEM_FOTO.get(chat_id, 0.0) < 6 * 3600:
+        return None
+    c = config(cfg)
+    if not ativo(cfg) or not pronto(c):
+        return None
+    try:
+        r = _chamar(c, "GET", "/api/contacts/profile-picture", consulta={"contactId": chat_id, "session": c["sessao"]}, tempo=8.0)
+        url = str((r or {}).get("profilePictureURL") or "")
+        if not url.startswith("https://"):
+            _SEM_FOTO[chat_id] = time.time()
+            return None
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Jarvis"}), timeout=8) as resp:  # noqa: S310
+            dados = resp.read(2_000_000)
+        if not dados:
+            return None
+        os.makedirs(pasta, exist_ok=True)
+        with open(arq, "wb") as f:
+            f.write(dados)
+        return dados
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def resolver(contato: str, fone: str = "", cfg: dict | None = None):
     """(chat_id, nome) do contato pelo WAHA, ou None. Com telefone (contatos_whatsapp no config), confere o numero."""
     c = config(cfg)

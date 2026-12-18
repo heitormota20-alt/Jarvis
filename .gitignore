@@ -17,3 +17,6 @@ instalador/uv.exe
 instalador/saida/
 jarvis_google_cliente.json
 jarvis_rotinas_estado.json
+
+# fotos de perfil do WhatsApp (cache local do card)
+.fotos_zap/
