@@ -6442,8 +6442,13 @@ def iniciar(funcao_jarvis) -> None:
         pass
     threading.Thread(target=baixar_icones, daemon=True).start()
     jv = _jv()
+    try:     # sem isso o Windows agrupa as janelas sob o python.exe e a barra mostra um icone generico
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Jarvis.Assistente")
+    except Exception:  # noqa: BLE001
+        pass
     app = QApplication.instance() or QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
+    app.setWindowIcon(_icone())         # vale para toda janela (Central, chat...) que nao defina a sua
     ponte = Ponte()
     ilha = Ilha(ponte)
     ilha.show()
