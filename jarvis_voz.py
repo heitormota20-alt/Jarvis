@@ -5022,6 +5022,11 @@ def _modelo_nuvem(prov: str) -> str:
     return m
 
 
+_GEMINI_ESPERA = 15                       # s; o Gemini normal responde em 1-3 s
+_GEMINI_LEVE = "gemini-flash-lite-latest"  # reserva quando o modelo principal esta lotado
+_GEMINI_LOTADO_ATE = [0.0]                 # ate quando pular o principal (lotou ha menos de 10 min)
+
+
 def _chamar_gemini(mensagens, tokens=400, json_modo=True) -> str:
     sistema = "\n".join(m["content"] for m in mensagens if m["role"] == "system")
     conteudo = [{"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]}
@@ -5032,16 +5037,39 @@ def _chamar_gemini(mensagens, tokens=400, json_modo=True) -> str:
     corpo = {"contents": conteudo, "generationConfig": ger}
     if sistema:
         corpo["system_instruction"] = {"parts": [{"text": sistema}]}
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{_modelo_nuvem('gemini')}:generateContent"
     cab = {"x-goog-api-key": _chave_prov("gemini")}
-    try:   # tenta sem "pensar" (rapido); se o modelo nao aceitar, repete normal
+
+    def pedir(modelo):
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
         ger["thinkingConfig"] = {"thinkingBudget": 0}
-        d = _http_json(url, corpo, cab)
-    except RuntimeError as e:
-        if "HTTP 400" not in str(e):
+        try:   # tenta sem "pensar" (rapido); se o modelo nao aceitar, repete normal
+            return _http_json(url, corpo, cab, timeout=_GEMINI_ESPERA)
+        except RuntimeError as e:
+            if "HTTP 400" not in str(e):
+                raise
+            ger.pop("thinkingConfig", None)
+            return _http_json(url, corpo, cab, timeout=_GEMINI_ESPERA)
+
+    principal = _modelo_nuvem("gemini")
+    if time.time() < _GEMINI_LOTADO_ATE[0] and principal != _GEMINI_LEVE:
+        try:   # o principal lotou ha pouco: vai direto no leve, sem esperar 15 s de novo
+            d = pedir(_GEMINI_LEVE)
+            partes = (((d.get("candidates") or [{}])[0].get("content") or {}).get("parts")) or []
+            return "".join(x.get("text", "") for x in partes if not x.get("thought")).strip()
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        d = pedir(principal)
+        _GEMINI_LOTADO_ATE[0] = 0.0
+    except Exception as e:  # noqa: BLE001
+        # modelo lotado ("high demand", 503/429) ou sem resposta: o Flash-Lite costuma seguir rapido.
+        # Melhor que cair direto no Gemma local, que leva quase um minuto.
+        lotado = isinstance(e, (TimeoutError, OSError)) or any(f"HTTP {c}" in str(e) for c in (429, 500, 503, 504))
+        if not lotado or principal == _GEMINI_LEVE:
             raise
-        ger.pop("thinkingConfig", None)
-        d = _http_json(url, corpo, cab)
+        print(f"(Gemini {principal} lotado ou lento: {str(e)[:60]}; tentando o {_GEMINI_LEVE})")
+        _GEMINI_LOTADO_ATE[0] = time.time() + 600
+        d = pedir(_GEMINI_LEVE)
     partes = (((d.get("candidates") or [{}])[0].get("content") or {}).get("parts")) or []
     return "".join(x.get("text", "") for x in partes if not x.get("thought")).strip()
 
@@ -6362,6 +6390,9 @@ def main() -> None:
                 audio = gravar() if modo_enter else OUVINTE.frase()
             except (KeyboardInterrupt, EOFError):
                 break
+            # quando a fala COMECOU: uma frase longa que comecou dentro da janela sem "Jarvis" vale,
+            # mesmo terminando depois (antes a mensagem ditada era descartada como "nao era comigo")
+            inicio_fala = time.time() - (getattr(audio, "size", 0) or 0) / TAXA
             if CANCELAR[0]:            # clicou no X da ilha: esquece que estava esperando o pedido
                 esperando_ate = conversa_ate = 0.0
                 CANCELAR[0] = False
@@ -6377,7 +6408,7 @@ def main() -> None:
 
             if not modo_enter:
                 ouviu, resto = tirar_chamado(fala)
-                ativo = ouviu or time.time() < max(esperando_ate, conversa_ate)
+                ativo = ouviu or inicio_fala < max(esperando_ate, conversa_ate)
                 if not ativo:
                     print(f"   (ouvi, mas nao era comigo: {fala})")
                     continue
