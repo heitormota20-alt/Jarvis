@@ -7,6 +7,7 @@ Aberta por `ilha.abrir_central("pagina")` (engrenagem e "Personalizar").
 from __future__ import annotations
 
 import datetime as dt
+import re
 import sys
 import time
 
@@ -164,10 +165,20 @@ class Central(QWidget):
         self.rot_nome.setPlaceholderText("Nome (ex.: Modo estudo)")
         self.rot_passos = QLineEdit(self)
         self.rot_passos.setPlaceholderText("Passos separados por ;  (ex.: abrir o Chrome; tocar lofi; iniciar foco de 25 minutos)")
-        self.rot_passos.returnPressed.connect(self._rot_salvar)
-        for c in (self.cb_chave, self.rot_nome, self.rot_passos):
+        self.rot_frase = QLineEdit(self)
+        self.rot_frase.setPlaceholderText("bom dia")
+        self.rot_hora = QLineEdit(self)
+        self.rot_hora.setPlaceholderText("07:30")
+        self.rot_hora.setMaxLength(5)
+        self.rot_a = QLineEdit(self)
+        self.rot_b = QLineEdit(self)
+        self.rot_a.returnPressed.connect(lambda: self.rot_b.setFocus() if self.rot_b.isVisible() else self._rot_bloco_ok())
+        self.rot_b.returnPressed.connect(self._rot_bloco_ok)
+        self.rot_frase.textChanged.connect(lambda _t: self.update())     # a dica "Diga: Jarvis, ..." acompanha
+        for c in (self.cb_chave, self.rot_nome, self.rot_passos, self.rot_frase, self.rot_hora, self.rot_a, self.rot_b):
             c.setStyleSheet(estilo)
             c.hide()
+        self.rot_ed = None          # criador de rotinas aberto: {"antigo", "quando", "blocos", "escolher", "novo", "erro"}
         self.cb_sel = ""
         self._rot_cache = None
         self._filtrados: list = []
@@ -217,8 +228,8 @@ class Central(QWidget):
         self.rolagem = 0.0
         self.busca.setVisible(pagina == "atalhos")
         self.cb_chave.setVisible(False)
-        self.rot_nome.setVisible(pagina == "rotinas")
-        self.rot_passos.setVisible(pagina == "rotinas")
+        self.rot_ed = None
+        self._rot_widgets()
         self._rot_cache = None
         if pagina == "atalhos":
             self.busca.clear()
@@ -886,7 +897,7 @@ class Central(QWidget):
         self._texto(p, QRectF(area.left(), y + 4, area.width(), 34), "Por voz: \"Jarvis, troca a voz\" ou \"quais vozes você tem?\".", 8.5, CINZA2,
                     QFont.Normal, Qt.AlignLeft | Qt.AlignTop, elide=False)
 
-    # --- Rotinas
+    # --- Rotinas (criador no modelo da Alexa: QUANDO + O QUE o Jarvis faz)
     def _rotinas(self) -> list:
         c = self._rot_cache
         if not c or time.time() - c[0] > 1.2:
@@ -903,23 +914,166 @@ class Central(QWidget):
         except Exception:  # noqa: BLE001
             return 0
 
-    def _rot_salvar(self) -> None:
-        nome = self.rot_nome.text().strip()
-        passos = [t.strip() for t in self.rot_passos.text().replace("\n", ";").split(";") if t.strip()]
-        if not nome:
-            self.rot_nome.setFocus()
-            return
-        if not passos:
-            self.rot_passos.setFocus()
-            return
-        try:
-            _jv().rotina_criar(nome, passos)
-        except Exception:  # noqa: BLE001
-            return
-        self.rot_nome.clear()
-        self.rot_passos.clear()
-        self._rot_cache = None
+    @staticmethod
+    def _rm():
+        import jarvis_rotinas
+        return jarvis_rotinas
+
+    def _rot_widgets(self) -> None:
+        """Mostra so os campos de texto que a tela atual do criador usa."""
+        ed = self.rot_ed if self.pagina == "rotinas" else None
+        tipo = ((ed or {}).get("quando") or {}).get("tipo")
+        novo = (ed or {}).get("novo")
+        campos = []
+        if novo:
+            c = self._rm().info(novo["tipo"])
+            campos = c[3] if c else []
+        self.rot_nome.setVisible(ed is not None)
+        self.rot_frase.setVisible(ed is not None and tipo == "voz")
+        self.rot_hora.setVisible(ed is not None and tipo == "horario")
+        self.rot_a.setVisible(bool(novo) and len(campos) >= 1)
+        self.rot_b.setVisible(bool(novo) and len(campos) >= 2)
+        self.rot_passos.hide()
+
+    def _rot_novo(self, rotina=None) -> None:
+        r = rotina or {}
+        self.rot_ed = {"antigo": r.get("nome", ""), "quando": dict(r.get("quando") or {"tipo": "voz", "frase": ""}),
+                       "blocos": [dict(b) for b in (r.get("blocos") or [])], "escolher": False, "novo": None, "erro": ""}
+        if rotina and not rotina.get("blocos"):          # rotina antiga (passos em texto): cada passo vira "Pedido livre"
+            self.rot_ed["blocos"] = [{"tipo": "comando", "texto": str(p)} for p in rotina.get("passos") or []]
+        q = self.rot_ed["quando"]
+        self.rot_nome.setText(r.get("nome", ""))
+        self.rot_frase.setText(str(q.get("frase", "")))
+        self.rot_hora.setText(str(q.get("hora", "")))
+        if not rotina:
+            self.rot_ed["escolher"] = False
+        self.rolagem = 0.0
+        self._rot_widgets()
+        self.rot_nome.setFocus()
         self.update()
+
+    def _rot_fechar(self) -> None:
+        self.rot_ed = None
+        self.rolagem = 0.0
+        self._rot_cache = None
+        self._rot_widgets()
+        self.update()
+
+    def _rot_quando(self, tipo) -> None:
+        q = self.rot_ed["quando"]
+        q["tipo"] = tipo
+        if tipo == "horario" and not q.get("dias"):
+            q["dias"] = [0, 1, 2, 3, 4]
+        self.rot_ed["erro"] = ""
+        self._rot_widgets()
+        (self.rot_frase if tipo == "voz" else self.rot_hora).setFocus()
+        self.update()
+
+    def _rot_dia(self, d) -> None:
+        q = self.rot_ed["quando"]
+        dias = set(q.get("dias") or [])
+        dias.symmetric_difference_update({d})
+        q["dias"] = sorted(dias)
+        self.update()
+
+    def _rot_dias(self, dias) -> None:
+        self.rot_ed["quando"]["dias"] = list(dias)
+        self.update()
+
+    def _rot_escolher(self, on=True) -> None:
+        self.rot_ed["escolher"] = on
+        self.rot_ed["novo"] = None
+        self._rot_widgets()
+        self.update()
+
+    def _rot_tile(self, tipo, idx=None) -> None:
+        """Escolheu um bloco: sem campos entra direto; com campos abre o mini formulario."""
+        c = self._rm().info(tipo)
+        if not c:
+            return
+        if not c[3] and idx is None:
+            self.rot_ed["blocos"].append({"tipo": tipo})
+            self._rot_escolher(False)
+            return
+        if not c[3]:
+            return
+        self.rot_ed["novo"] = {"tipo": tipo, "idx": idx}
+        b = self.rot_ed["blocos"][idx] if idx is not None else {}
+        for ed, campo in zip((self.rot_a, self.rot_b), c[3]):
+            ed.setPlaceholderText(campo[1])
+            ed.setText(str(b.get(campo[0], "")))
+        self._rot_widgets()
+        self.rot_a.setFocus()
+        self.update()
+
+    def _rot_bloco_ok(self) -> None:
+        ed = self.rot_ed
+        if not ed or not ed.get("novo"):
+            return
+        c = self._rm().info(ed["novo"]["tipo"])
+        b = {"tipo": c[0]}
+        for w, campo in zip((self.rot_a, self.rot_b), c[3]):
+            v = w.text().strip()
+            if not v:
+                w.setFocus()
+                return
+            b[campo[0]] = v
+        idx = ed["novo"].get("idx")
+        if idx is None:
+            ed["blocos"].append(b)
+        else:
+            ed["blocos"][idx] = b
+        self._rot_escolher(False)
+
+    def _rot_bloco_tirar(self, i) -> None:
+        self.rot_ed["blocos"].pop(i)
+        self.update()
+
+    def _rot_bloco_subir(self, i) -> None:
+        bl = self.rot_ed["blocos"]
+        if i > 0:
+            bl[i - 1], bl[i] = bl[i], bl[i - 1]
+        self.update()
+
+    def _rot_bloco_editar(self, i) -> None:
+        self.rot_ed["escolher"] = True
+        self._rot_tile(self.rot_ed["blocos"][i]["tipo"], i)
+
+    def _rot_salvar(self) -> None:
+        ed = self.rot_ed
+        if not ed:
+            return
+        R = self._rm()
+        nome = self.rot_nome.text().strip()
+        q = dict(ed["quando"])
+        erro = ""
+        if not nome:
+            erro, foco = "Dê um nome para a rotina.", self.rot_nome
+        elif q.get("tipo") == "horario" and not R.hora_valida(self.rot_hora.text()):
+            erro, foco = "Escreva o horário assim: 07:30.", self.rot_hora
+        elif q.get("tipo") == "horario" and not q.get("dias"):
+            erro, foco = "Escolha pelo menos um dia.", None
+        elif not ed["blocos"]:
+            erro, foco = "Adicione pelo menos uma ação.", None
+        if erro:
+            ed["erro"] = erro
+            if foco is not None:
+                foco.setFocus()
+            self.update()
+            return
+        if q.get("tipo") == "voz":
+            q = {"tipo": "voz", "frase": re.sub(r"^\s*jarvis[,\s]*", "", self.rot_frase.text().strip(), flags=re.I)}
+        elif q.get("tipo") == "horario":
+            q = {"tipo": "horario", "hora": R.hora_valida(self.rot_hora.text()), "dias": sorted(q.get("dias") or [])}
+        else:
+            q = {"tipo": "ligar"}
+        try:
+            _jv().rotina_salvar_completa({"nome": nome, "quando": q, "blocos": ed["blocos"]}, ed.get("antigo", ""))
+        except Exception as e:  # noqa: BLE001
+            ed["erro"] = f"Não consegui salvar: {str(e)[:60]}"
+            self.update()
+            return
+        self._rot_fechar()
 
     def _rot_rodar(self, nome) -> None:
         import threading
@@ -933,50 +1087,232 @@ class Central(QWidget):
         self._rot_cache = None
         self.update()
 
+    def _rotulo_mono(self, p, x, y, txt) -> None:
+        self._texto(p, QRectF(x, y, 300, 16), txt, 0, MUSGO, fonte=_fm(10, 500, "mono", 0.9))
+
+    def _botao(self, p, r, txt, fn, forte=True) -> None:
+        p.setPen(Qt.NoPen if forte else QPen(LINHA, 1))
+        p.setBrush(QColor(LIMA) if forte else (QColor("#EEF3E6") if self._sob(r) else QColor("#FFFFFF")))
+        if forte and self._sob(r):
+            p.setBrush(QColor(LIMA_FORTE))
+        p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), r.height() / 2, r.height() / 2)
+        self._texto(p, r, txt, 9, BRANCO, QFont.DemiBold, Qt.AlignCenter)
+        self.alvos.append((r, fn))
+
     def _pg_rotinas(self, p, area, ac) -> None:
-        self._texto(p, QRectF(area.left(), area.top(), area.width(), 30), "Rotinas", 16, BRANCO, QFont.Bold)
-        self._texto(p, QRectF(area.left(), area.top() + 32, area.width(), 18),
-                    "Vários passos com um comando: \"Jarvis, ativa o modo trabalho\".", 9, CINZA)
-        form = QRectF(area.left(), area.top() + 62, area.width(), 112)
-        self._cartao(p, form, 16)
-        self._texto(p, QRectF(form.left() + 16, form.top() + 8, 200, 18), "Nova rotina", 10, BRANCO, QFont.DemiBold)
-        self.rot_nome.setGeometry(int(form.left() + 16), int(form.top() + 30), int(form.width() - 32), 30)
-        self.rot_passos.setGeometry(int(form.left() + 16), int(form.top() + 68), int(form.width() - 32 - 130), 30)
-        bs = QRectF(form.right() - 130, form.top() + 68, 114, 30)
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(ac.red(), ac.green(), ac.blue(), 210))
-        p.drawRoundedRect(bs, 15, 15)
-        self._texto(p, bs, "Salvar rotina", 9, BRANCO, QFont.DemiBold, Qt.AlignCenter)
-        self.alvos.append((bs, self._rot_salvar))
+        try:
+            self._rm()
+        except Exception as e:  # noqa: BLE001
+            self._texto(p, area, f"Criador de rotinas indisponível: {str(e)[:80]}", 10, ERRO, alin=Qt.AlignCenter)
+            return
+        if self.rot_ed is not None:
+            return self._pg_rotina_editor(p, area, ac)
+        R = self._rm()
+        self._texto(p, QRectF(area.left(), area.top(), area.width() - 180, 30), "Rotinas", 16, BRANCO, QFont.Bold)
+        self._texto(p, QRectF(area.left(), area.top() + 32, area.width() - 180, 18),
+                    "Escolha quando acontece e o que o Jarvis faz. Sem digitar comando.", 9, CINZA)
+        self._botao(p, QRectF(area.right() - 160, area.top() + 6, 160, 36), "+  Nova rotina", lambda: self._rot_novo())
         lista = self._rotinas()
-        grade = QRectF(area.left(), form.bottom() + 14, area.width(), area.bottom() - (form.bottom() + 14))
+        grade = QRectF(area.left(), area.top() + 66, area.width(), area.height() - 66)
         if not lista:
-            self._texto(p, grade, "Nenhuma rotina ainda. Crie uma acima ou diga ao Jarvis.", 10, CINZA, QFont.Normal, Qt.AlignCenter)
+            self._texto(p, grade, "Nenhuma rotina ainda. Clique em \"Nova rotina\".", 10, CINZA, QFont.Normal, Qt.AlignCenter)
             return
         p.save()
         p.setClipRect(grade)
-        ch = 62.0
-        self.rolagem = max(0.0, min(self.rolagem, max(0.0, len(lista) * (ch + 8) - grade.height())))
+        ch = 84.0
+        self.rolagem = max(0.0, min(self.rolagem, max(0.0, len(lista) * (ch + 10) - grade.height())))
+        fi = QFont()
+        fi.setFamilies(["Segoe UI Symbol", "Segoe UI Emoji", "Segoe UI"])
+        fi.setPixelSize(13)
         for i, rt in enumerate(lista):
-            r = QRectF(grade.left(), grade.top() + i * (ch + 8) - self.rolagem, grade.width(), ch)
+            r = QRectF(grade.left(), grade.top() + i * (ch + 10) - self.rolagem, grade.width(), ch)
             if r.bottom() < grade.top() or r.top() > grade.bottom():
                 continue
             self._cartao(p, r, 14, forte=self._sob(r))
-            self._texto(p, QRectF(r.left() + 16, r.top() + 8, r.width() - 220, 22), rt["nome"], 10.5, BRANCO, QFont.DemiBold)
-            self._texto(p, QRectF(r.left() + 16, r.top() + 32, r.width() - 220, 20), f"{len(rt['passos'])} passos: " + "  →  ".join(rt["passos"]), 8.5, CINZA)
-            bx = QRectF(r.right() - 160, r.center().y() - 15, 100, 30)
+            larg = r.width() - 290
+            self._texto(p, QRectF(r.left() + 18, r.top() + 12, larg, 22), rt["nome"], 11, BRANCO, QFont.DemiBold)
+            q = (rt.get("quando") or {}).get("tipo") or "voz"
+            ic = {"voz": "🗣", "horario": "⏰", "ligar": "⏻"}.get(q, "🗣")
+            quando = R.quando_texto(rt)
+            fq = _fm(11, 500, "mono", 0.3)
+            wq = min(larg, QFontMetrics(fq).horizontalAdvance(quando) + 44)
+            pq = QRectF(r.left() + 18, r.top() + 38, wq, 22)
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(ac.red(), ac.green(), ac.blue(), 190))
-            p.drawRoundedRect(bx, 15, 15)
-            self._texto(p, bx, "▶  Executar", 9, BRANCO, QFont.DemiBold, Qt.AlignCenter)
-            self.alvos.append((bx.intersected(grade), lambda n=rt["nome"]: self._rot_rodar(n)))
-            xr = QRectF(r.right() - 46, r.center().y() - 14, 28, 28)
-            p.setPen(QPen(QColor(20, 28, 19, 40), 1))
-            p.setBrush(QColor(20, 28, 19, 12))
+            p.setBrush(QColor(198, 250, 51, 90))
+            p.drawRoundedRect(pq, 11, 11)
+            self._texto(p, QRectF(pq.left() + 8, pq.top(), 18, pq.height()), ic, 0, BRANCO, alin=Qt.AlignCenter, elide=False, fonte=fi)
+            self._texto(p, QRectF(pq.left() + 28, pq.top(), pq.width() - 34, pq.height()), quando, 0, BRANCO, fonte=fq)
+            passos = rt.get("passos") or []
+            self._texto(p, QRectF(r.left() + 18, r.top() + 62, larg, 16),
+                        f"{len(passos)} {'ação' if len(passos) == 1 else 'ações'}: " + "  →  ".join(str(x) for x in passos), 8.5, CINZA)
+            bx = QRectF(r.right() - 270, r.center().y() - 16, 106, 32)
+            self._botao(p, bx, "▶  Executar", lambda n=rt["nome"]: self._rot_rodar(n))
+            be = QRectF(r.right() - 156, r.center().y() - 16, 86, 32)
+            self._botao(p, be, "Editar", lambda x=rt: self._rot_novo(x), forte=False)
+            xr = QRectF(r.right() - 54, r.center().y() - 16, 32, 32)
+            p.setPen(QPen(LINHA, 1))
+            p.setBrush(QColor(180, 35, 24, 30) if self._sob(xr) else QColor("#FFFFFF"))
             p.drawEllipse(xr)
-            self._texto(p, xr, "✕", 8.5, CINZA, QFont.Normal, Qt.AlignCenter)
+            self._texto(p, xr, "✕", 9, CINZA, QFont.Normal, Qt.AlignCenter)
             self.alvos.append((xr.intersected(grade), lambda n=rt["nome"]: self._rot_apagar(n)))
         p.restore()
+
+    def _pg_rotina_editor(self, p, area, ac) -> None:
+        R = self._rm()
+        ed = self.rot_ed
+        self._texto(p, QRectF(area.left(), area.top(), 400, 30), "Editar rotina" if ed.get("antigo") else "Nova rotina", 16, BRANCO, QFont.Bold)
+        self._botao(p, QRectF(area.right() - 150, area.top() + 2, 150, 36), "Salvar rotina", self._rot_salvar)
+        self._botao(p, QRectF(area.right() - 262, area.top() + 2, 102, 36), "Cancelar", self._rot_fechar, forte=False)
+        if ed.get("erro"):
+            self._texto(p, QRectF(area.left(), area.top() + 32, area.width() - 280, 18), ed["erro"], 9, ERRO, QFont.DemiBold)
+        y0 = area.top() + 58
+        esq = QRectF(area.left(), y0, 330, area.bottom() - y0)
+        # NOME
+        c1 = QRectF(esq.left(), esq.top(), esq.width(), 84)
+        self._cartao(p, c1, 14)
+        self._rotulo_mono(p, c1.left() + 16, c1.top() + 12, "NOME")
+        self.rot_nome.setGeometry(int(c1.left() + 16), int(c1.top() + 36), int(c1.width() - 32), 34)
+        # QUANDO
+        c2 = QRectF(esq.left(), c1.bottom() + 12, esq.width(), esq.bottom() - c1.bottom() - 12)
+        self._cartao(p, c2, 14)
+        self._rotulo_mono(p, c2.left() + 16, c2.top() + 12, "QUANDO")
+        q = ed["quando"]
+        tipo = q.get("tipo") or "voz"
+        opcoes = (("voz", "🗣", "Quando eu disser uma frase"), ("horario", "⏰", "Num horário"), ("ligar", "⏻", "Ao ligar o PC"))
+        fi = QFont()
+        fi.setFamilies(["Segoe UI Symbol", "Segoe UI Emoji", "Segoe UI"])
+        fi.setPixelSize(14)
+        y = c2.top() + 38
+        for chave, ic, rot in opcoes:
+            r = QRectF(c2.left() + 14, y, c2.width() - 28, 40)
+            on = chave == tipo
+            p.setPen(QPen(QColor(LIMA_FORTE) if on else LINHA, 1.5 if on else 1))
+            p.setBrush(QColor(198, 250, 51, 70) if on else (QColor("#EEF3E6") if self._sob(r) else QColor("#FFFFFF")))
+            p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), 10, 10)
+            self._texto(p, QRectF(r.left() + 10, r.top(), 22, r.height()), ic, 0, BRANCO, alin=Qt.AlignCenter, elide=False, fonte=fi)
+            self._texto(p, QRectF(r.left() + 40, r.top(), r.width() - 70, r.height()), rot, 9.5, BRANCO, QFont.DemiBold if on else QFont.Normal)
+            cc = QPointF(r.right() - 18, r.center().y())     # bolinha de radio
+            p.setPen(QPen(QColor(MUSGO) if on else QColor("#B9C7AC"), 1.5))
+            p.setBrush(Qt.NoBrush)
+            p.drawEllipse(cc, 7, 7)
+            if on:
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(MUSGO))
+                p.drawEllipse(cc, 3.5, 3.5)
+            self.alvos.append((r, lambda c=chave: self._rot_quando(c)))
+            y += 46
+        y += 8
+        x = c2.left() + 16
+        lw = c2.width() - 32
+        if tipo == "voz":
+            self._texto(p, QRectF(x, y, 60, 34), "Jarvis,", 10, BRANCO, QFont.DemiBold)
+            self.rot_frase.setGeometry(int(x + 56), int(y), int(lw - 56), 34)
+            dica = self.rot_frase.text().strip() or "…"
+            self._texto(p, QRectF(x, y + 42, lw, 34), f"Diga \"Jarvis, {dica}\" e a rotina roda. Em branco, vale \"Jarvis, rotina {self.rot_nome.text().strip() or 'nome'}\".",
+                        8.5, CINZA, alin=Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
+        elif tipo == "horario":
+            self._texto(p, QRectF(x, y, 60, 34), "Às", 10, BRANCO, QFont.DemiBold)
+            self.rot_hora.setGeometry(int(x + 30), int(y), 84, 34)
+            y += 46
+            dias = set(q.get("dias") or [])
+            dx = x
+            for i, nd in enumerate(R.DIAS):
+                r = QRectF(dx, y, 38, 30)
+                on = i in dias
+                p.setPen(QPen(QColor(LIMA_FORTE) if on else LINHA, 1))
+                p.setBrush(QColor(198, 250, 51, 120) if on else QColor("#FFFFFF"))
+                p.drawRoundedRect(r, 8, 8)
+                self._texto(p, r, nd, 8, BRANCO if on else CINZA, QFont.DemiBold, Qt.AlignCenter)
+                self.alvos.append((r, lambda d=i: self._rot_dia(d)))
+                dx += 42
+            y += 38
+            self._chips(p, x, y, [("Todo dia", tuple(range(7))), ("Seg a Sex", (0, 1, 2, 3, 4)), ("Fim de semana", (5, 6))],
+                        lambda v: sorted(dias) == list(v), self._rot_dias, lw, ac)
+        else:
+            self._texto(p, QRectF(x, y, lw, 52), "Roda uma vez por dia, quando o Jarvis abre junto com o PC (uns 40 segundos depois).",
+                        8.5, CINZA, alin=Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
+        # O JARVIS VAI
+        dir_ = QRectF(esq.right() + 16, y0, area.right() - esq.right() - 16, area.bottom() - y0)
+        self._cartao(p, dir_, 14)
+        self._rotulo_mono(p, dir_.left() + 16, dir_.top() + 12, "O JARVIS VAI")
+        corpo = QRectF(dir_.left() + 14, dir_.top() + 38, dir_.width() - 28, dir_.height() - 50)
+        if ed.get("novo"):
+            return self._rot_form_bloco(p, corpo)
+        if ed.get("escolher"):
+            return self._rot_grade_blocos(p, corpo, fi)
+        blocos = ed["blocos"]
+        p.save()
+        p.setClipRect(corpo)
+        lh = 44.0
+        total = len(blocos) * (lh + 6) + 50
+        self.rolagem = max(0.0, min(self.rolagem, max(0.0, total - corpo.height())))
+        yy = corpo.top() - self.rolagem
+        if not blocos:
+            self._texto(p, QRectF(corpo.left(), yy, corpo.width(), 40), "Nenhuma ação ainda. Adicione a primeira abaixo.", 9, CINZA)
+            yy += 46
+        for i, b in enumerate(blocos):
+            r = QRectF(corpo.left(), yy, corpo.width(), lh)
+            c = R.info(b.get("tipo", "")) or ("", "", "•", [])
+            p.setPen(QPen(LINHA, 1))
+            p.setBrush(QColor("#EEF3E6") if self._sob(r) else QColor("#FFFFFF"))
+            p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), 10, 10)
+            self._texto(p, QRectF(r.left() + 10, r.top(), 20, lh), str(i + 1), 0, MUSGO, alin=Qt.AlignCenter, fonte=_fm(11, 500, "mono"))
+            self._texto(p, QRectF(r.left() + 32, r.top(), 22, lh), c[2], 0, BRANCO, alin=Qt.AlignCenter, elide=False, fonte=fi)
+            self._texto(p, QRectF(r.left() + 60, r.top(), r.width() - 140, lh), R.rotulo(b), 9.5, BRANCO)
+            if c[3]:
+                self.alvos.append((r.intersected(corpo), lambda k=i: self._rot_bloco_editar(k)))
+            for j, (txt, fn) in enumerate((("↑", lambda k=i: self._rot_bloco_subir(k)), ("✕", lambda k=i: self._rot_bloco_tirar(k)))):
+                br = QRectF(r.right() - 70 + j * 34, r.center().y() - 13, 26, 26)
+                if i == 0 and txt == "↑":
+                    continue
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(20, 28, 19, 22) if self._sob(br) else QColor(20, 28, 19, 8))
+                p.drawEllipse(br)
+                self._texto(p, br, txt, 9, CINZA, QFont.DemiBold, Qt.AlignCenter)
+                self.alvos.append((br.intersected(corpo), fn))
+            yy += lh + 6
+        ra = QRectF(corpo.left(), yy + 2, corpo.width(), 40)
+        pen = QPen(QColor(MUSGO) if self._sob(ra) else QColor("#9FB08F"), 1.2)
+        pen.setStyle(Qt.DashLine)
+        p.setPen(pen)
+        p.setBrush(QColor(198, 250, 51, 40) if self._sob(ra) else Qt.NoBrush)
+        p.drawRoundedRect(ra.adjusted(0.5, 0.5, -0.5, -0.5), 10, 10)
+        self._texto(p, ra, "+  Adicionar ação", 9.5, MUSGO, QFont.DemiBold, Qt.AlignCenter)
+        self.alvos.append((ra.intersected(corpo), lambda: self._rot_escolher(True)))
+        p.restore()
+
+    def _rot_grade_blocos(self, p, corpo, fi) -> None:
+        R = self._rm()
+        self._texto(p, QRectF(corpo.left(), corpo.top() - 2, corpo.width() - 90, 22), "Escolha uma ação", 10, BRANCO, QFont.DemiBold)
+        self._botao(p, QRectF(corpo.right() - 84, corpo.top() - 4, 84, 26), "Voltar", lambda: self._rot_escolher(False), forte=False)
+        cols = 3
+        gw = (corpo.width() - (cols - 1) * 8) / cols
+        gh = 44.0
+        for i, (tipo, rot, ic, _campos) in enumerate(R.CATALOGO):
+            r = QRectF(corpo.left() + (i % cols) * (gw + 8), corpo.top() + 30 + (i // cols) * (gh + 8), gw, gh)
+            p.setPen(QPen(QColor(LIMA_FORTE) if self._sob(r) else LINHA, 1))
+            p.setBrush(QColor(198, 250, 51, 60) if self._sob(r) else QColor("#FFFFFF"))
+            p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), 10, 10)
+            self._texto(p, QRectF(r.left() + 8, r.top(), 22, gh), ic, 0, BRANCO, alin=Qt.AlignCenter, elide=False, fonte=fi)
+            self._texto(p, QRectF(r.left() + 34, r.top(), r.width() - 40, gh), rot, 8.8, BRANCO, QFont.DemiBold)
+            self.alvos.append((r, lambda t=tipo: self._rot_tile(t)))
+
+    def _rot_form_bloco(self, p, corpo) -> None:
+        R = self._rm()
+        novo = self.rot_ed["novo"]
+        c = R.info(novo["tipo"])
+        self._texto(p, QRectF(corpo.left(), corpo.top() - 2, corpo.width(), 22), c[1], 11, BRANCO, QFont.DemiBold)
+        y = corpo.top() + 30
+        for w, campo in zip((self.rot_a, self.rot_b), c[3]):
+            w.setGeometry(int(corpo.left()), int(y), int(corpo.width()), 36)
+            y += 46
+        if novo["tipo"] == "whatsapp":
+            self._texto(p, QRectF(corpo.left(), y, corpo.width(), 36),
+                        "Por segurança, o Jarvis mostra a mensagem na ilha e só envia depois do seu \"sim\", mesmo quando a rotina roda sozinha.",
+                        8.5, CINZA, alin=Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
+            y += 44
+        self._botao(p, QRectF(corpo.left(), y + 4, 150, 36), "Salvar ação" if novo.get("idx") is not None else "Adicionar", self._rot_bloco_ok)
+        self._botao(p, QRectF(corpo.left() + 160, y + 4, 100, 36), "Voltar", lambda: self._rot_escolher(novo.get("idx") is None), forte=False)
 
     # --- Comportamento
     def _pg_comportamento(self, p, area, ac) -> None:

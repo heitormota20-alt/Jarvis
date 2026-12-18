@@ -83,6 +83,11 @@ try:
 except Exception:  # noqa: BLE001
     CCL = None
 try:
+    import jarvis_rotinas as ROT
+except Exception as _e:  # noqa: BLE001
+    ROT = None
+    print("(criador de rotinas indisponivel:", _e, ")")
+try:
     import jarvis_habitos as HAB
 except Exception as _e:  # noqa: BLE001
     HAB = None
@@ -3579,26 +3584,36 @@ def rotina_executar(nome: str) -> str:
         return f"Nao achei a rotina {nome}."
     if _ROT_RODANDO[0]:
         return "Ja estou executando uma rotina."
-    passos = list(r["passos"])
+    passos = ROT.passos_da_rotina(r) if ROT is not None else [{"frase": p} for p in r["passos"]]
 
     def rodar():
         _ROT_RODANDO[0] = True
         try:
             for passo in passos:
                 try:
-                    direto = atalho_direto(passo)
-                    if direto:
-                        texto, acao = direto
+                    if "esperar" in passo:
+                        time.sleep(float(passo["esperar"]))
+                        continue
+                    if "falar" in passo:
+                        if passo["falar"]:
+                            falar(passo["falar"])
+                        continue
+                    if "acao" in passo:
+                        texto, acao = "", dict(passo["acao"])
                     else:
-                        resp = perguntar(_HIST[:1] + [{"role": "user", "content": passo}])
-                        texto, acao = interpretar(resp)
+                        direto = atalho_direto(passo["frase"])
+                        if direto:
+                            texto, acao = direto
+                        else:
+                            resp = perguntar(_HIST[:1] + [{"role": "user", "content": passo["frase"]}])
+                            texto, acao = interpretar(resp)
                     falar_isto = False
                     if acao:
                         ok, det = executar_acao(acao)
                         texto = aplicar_resultado(acao, ok, det, texto)
                         tipo = acao.get("tipo")
                         falar_isto = (not ok) or tipo in _ROT_INFO_TIPOS or (
-                            tipo == "trello" and acao.get("op") in ("resumo", "lista", "ver")) or (
+                            tipo in ("trello", "todoist") and acao.get("op") in ("resumo", "lista", "ver")) or (
                             tipo == "habito" and acao.get("op") in ("agua_status", "foco_status", "lembretes"))
                     if falar_isto and texto:
                         falar(texto)
@@ -3621,6 +3636,22 @@ def rotina_criar(nome: str, passos: list) -> str:
     lista.append({"nome": nome, "passos": passos})
     _rot_salvar(lista)
     return f"Rotina {nome} salva com {len(passos)} passo" + ("s." if len(passos) != 1 else ".")
+
+
+def rotina_salvar_completa(rotina: dict, nome_antigo: str = "") -> str:
+    """Salva uma rotina do criador visual (quando + blocos). Editando, substitui a de nome_antigo no mesmo lugar."""
+    nome = str(rotina.get("nome", "")).strip(" .:\"")
+    nome = nome[:1].upper() + nome[1:]
+    blocos = [b for b in rotina.get("blocos") or [] if isinstance(b, dict) and not (ROT and ROT.faltando(b))]
+    nova = {"nome": nome, "quando": dict(rotina.get("quando") or {"tipo": "voz", "frase": ""}), "blocos": blocos,
+            "passos": [ROT.rotulo(b) for b in blocos] if ROT else [str(b) for b in blocos]}
+    lista = _rot_carregar()
+    alvos = {_rot_norm(nome), _rot_norm(nome_antigo)} - {""}
+    pos = next((i for i, r in enumerate(lista) if _rot_norm(r["nome"]) in alvos), len(lista))
+    lista = [r for r in lista if _rot_norm(r["nome"]) not in alvos]
+    lista.insert(min(pos, len(lista)), nova)
+    _rot_salvar(lista)
+    return f"Rotina {nome} salva."
 
 
 def rotina_apagar(nome: str) -> str:
@@ -3757,6 +3788,12 @@ def atalho_direto(fala: str):
     """Pedidos comuns resolvidos sem o modelo (rapido e sem erro). Devolve (fala, acao) ou None."""
     t = _sem_acento(fala).strip(" .!?,;")
     ok = random.choice(["Beleza.", "Fechou.", "Boa.", "Pode deixar.", "Tá na mão."]) if _tom() == "amigo" else f"Pois nao, {NOME}."
+
+    # frase de voz de uma rotina (criador de rotinas): vem antes de tudo, porque a pessoa escolheu essa frase de proposito
+    if ROT is not None and not _ROT_RODANDO[0]:
+        for r in _rot_carregar():
+            if ROT.frase_bate(r, t):
+                return f"{ok}", {"tipo": "rotina", "op": "executar", "nome": r["nome"]}
 
     # criar evento na Agenda do Google: ainda nao da (so leitura). Avisa em vez de virar lembrete com a frase inteira
     if _RE_AGENDA.search(t) and _RE_CRIAR_EVENTO.search(t) and not _RE_RECADO.search(t):
@@ -6392,6 +6429,11 @@ def main() -> None:
     if HAB is not None:
         _td_ligar_habitos()
         HAB.init(_ui, falar, NOME, acentuar)
+    if ROT is not None:                    # rotinas de horario e "ao ligar o PC"
+        def _rot_auto(nome):
+            _ui("ok", "Rotina")
+            print(rotina_executar(nome))
+        ROT.iniciar_agendador(_rot_carregar, _rot_auto)
     falar(saudacao())
     def _pre_gerar():
         """Deixa no disco/memoria as frases curtas que mais se repetem: depois disso elas saem na hora."""
