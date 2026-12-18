@@ -3469,6 +3469,10 @@ def _lemb_rotulo(resto: str) -> str:
     return s
 
 
+# verbos de enviar, com as grafias que o reconhecimento de voz costuma errar ("enviu", "envio", "mando")
+_VERBO_ENVIAR = r"\b(manda|mande|mandar|mando|envia|envie|enviar|envio|enviu|escreve|escreva|escrever)\b"
+
+
 def _lembrete_atalho(fala: str, t: str, ok: str):
     """Lembretes ditos de varias formas: relativo ('daqui a 20 minutos'), horario/data ('amanha as 9') ou sem tempo (pergunta quando)."""
     # estava esperando a resposta de "para quando?"
@@ -3484,6 +3488,11 @@ def _lembrete_atalho(fala: str, t: str, ok: str):
                 return f"{ok}", {"tipo": "habito", "op": "lembrete_criar", "fala": f"me lembra de {texto} {fala}"}
         return None
     if not _RE_LEMB_QUER.search(t) or _RE_LEMB_TIMER.search(t):
+        return None
+    # "manda uma mensagem pra mim no WhatsApp com o lembrete de ...": e mensagem, nao lembrete do Jarvis
+    # ("me lembra de mandar mensagem pro Ze" continua lembrete)
+    if (re.search(r"\b(mensagem|msg|whatsapp|zap)\b", t) and re.search(_VERBO_ENVIAR, t)
+            and not re.search(r"\b(me lembr\w*|lembra de|lembre de|lembrar de)\b", t)):
         return None
     if re.search(r"\b(voce|tu|vc)\s+(me\s+)?(lembra|lembrou)\b|\bse lembra\b", t):
         return None
@@ -4285,7 +4294,7 @@ def atalho_direto(fala: str):
             if alvo:
                 z.abrir_conversa_async(alvo)
                 return f"{ok} Abrindo a conversa com {alvo}.", {"tipo": "nada"}
-        if (re.search(r"\b(manda|mande|mandar|envia|envie|enviar|responde|responda|escreve|escreva|diz|diga|avisa|avise|pergunta|pergunte|fala|fale)\b", t)
+        if ((re.search(_VERBO_ENVIAR, t) or re.search(r"\b(responde|responda|diz|diga|avisa|avise|pergunta|pergunte|fala|fale)\b", t))
                 and (re.search(r"\b(dizendo|falando|escrevendo|perguntando|avisando|que|com|se|como|quando|onde)\b", t)
                      or re.search(r"\b(mensagem|msg|zap|whatsapp)\b", t))):
             pedido = z.extrair(fala)

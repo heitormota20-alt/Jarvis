@@ -51,12 +51,12 @@ def _sem_acento(s: str) -> str:
 _PARA = r"(?:pra|para|pro|pra o|para o|pra a|para a|ao|a)"
 _COM_TEXTO = r"com\s+(?:o\s+|a\s+|um\s+|uma\s+)?(?:l?embrete|recado|texto|aviso|mensagem)(?:\s+(?:de|que|dizendo))?"
 _RE_MANDAR = re.compile(
-    r"(?:manda|mande|envia|envie|escreve|escreva|manda ai|enviar|mandar)\s+(?:uma?\s+)?(?:mensagem|msg|zap|whats\w*)?\s*"
+    r"(?:manda ai|manda|mande|mandar|mando|envia|envie|enviar|envio|enviu|escreve|escreva|escrever)\s+(?:uma?\s+)?(?:mensagem|msg|zap|whats\w*)?\s*"
     r"(?:no\s+(?:zap|whats\w*)\s+)?" + _PARA + r"\s+(?P<c>.+?)\s*(?:no\s+(?:zap|whats\w*)\s*)?"
     r"(?:,|:|\s)\s*(?P<k>dizendo|falando|escrevendo|perguntando|avisando|que|" + _COM_TEXTO + r")\s*[:,]?\s+(?P<m>.+)$", re.I)
 # sem o texto ("quero mandar uma mensagem pra mim"): o Jarvis pergunta o que escrever
 _RE_SO_CONTATO = re.compile(
-    r"(?:manda|mande|envia|envie|escreve|escreva|enviar|mandar)\s+(?:uma?\s+)?(?:mensagem|msg|zap|whats\w*)\s*"
+    r"(?:manda|mande|mandar|mando|envia|envie|enviar|envio|enviu|escreve|escreva|escrever)\s+(?:uma?\s+)?(?:mensagem|msg|zap|whats\w*)\s*"
     r"(?:no\s+(?:zap|whats\w*)\s+)?" + _PARA + r"\s+(?P<c>[^,.!?]{1,40}?)\s*(?:no\s+(?:zap|whats\w*))?\s*[.!?]*$", re.I)
 _RE_RESPONDER = re.compile(
     r"(?:responde|responda|responder|retruca|manda de volta)\s+(?:a\s+|o\s+)?(?P<c>.+?)?\s*"
@@ -70,7 +70,7 @@ _RE_AVISAR = re.compile(
 # "Voce" do WhatsApp (a conversa consigo mesmo), achado pelo WAHA
 EU = "você mesmo"
 _RE_EU = re.compile(r"(?i)(mim|eu|voce|você|voce mesmo|você mesmo|(?:mim|eu) mesm[oa]|meu (?:numero|número|whats\w*|zap|celular))")
-_RE_ME_MANDA = re.compile(r"(?i)^(?:jarvis[, ]*)?me\s+(?:manda|mande|envia|envie|escreve|escreva)\s+(?:uma\s+)?(?:mensagem|msg|lembrete)?\s*"
+_RE_ME_MANDA = re.compile(r"(?i)^(?:jarvis[, ]*)?me\s+(?:manda|mande|mando|envia|envie|envio|enviu|escreve|escreva)\s+(?:uma\s+)?(?:mensagem|msg|lembrete)?\s*"
                           r"(?:no\s+(?:zap|whats\w*)\s+)?(?:dizendo|falando|escrevendo|com|que)\s+(?P<m>.+)$")
 
 
