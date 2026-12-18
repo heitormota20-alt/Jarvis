@@ -1477,7 +1477,8 @@ class Ilha(QWidget):
         mus = self.dados.get("musica")
         if mus and mus.get("tocando") and mus.get("titulo"):
             tit = QFontMetrics(fonte(9.5, QFont.DemiBold)).elidedText(str(mus["titulo"]), Qt.ElideRight, 190)
-            return float(max(150, 96 + QFontMetrics(fonte(9.5, QFont.DemiBold)).horizontalAdvance(tit)))
+            extra = 104 if (self.capa is not None and not self.capa.isNull()) else 96   # capa maior empurra o titulo
+            return float(max(156, extra + QFontMetrics(fonte(9.5, QFont.DemiBold)).horizontalAdvance(tit)))
         chips = self._bt_chips()
         if chips:
             fm2 = QFontMetrics(fonte(8.5, QFont.DemiBold))
@@ -2299,6 +2300,20 @@ class Ilha(QWidget):
         self.ultimo_dentro = time.time()
         self.update()
 
+    def _capa_mini(self, lado: int) -> QPixmap:
+        """Capa recortada no centro e reduzida uma vez so, com suavizacao e na densidade da tela (fica nitida)."""
+        dpr = max(1.0, float(self.devicePixelRatioF()))
+        chave = (id(self.capa), lado, dpr)
+        c = getattr(self, "_capa_mini_cache", None)
+        if c and c[0] == chave:
+            return c[1]
+        px = max(1, int(round(lado * dpr)))
+        quad = self.capa.copy(_recorte_quadrado(self.capa).toRect())
+        pm = quad.scaled(px, px, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        pm.setDevicePixelRatio(dpr)
+        self._capa_mini_cache = (chave, pm)
+        return pm
+
     def _desenhar_sutil(self, p, r, cor, t, humor) -> None:
         cy = r.top() + SUTIL_H / 2 - 0.5
         desenhar_mascote(p, r.left() + 21, cy + 0.5, 21, self.estado, t, cor,
@@ -2349,28 +2364,39 @@ class Ilha(QWidget):
         if mus and mus.get("tocando") and mus.get("titulo"):
             verde = QColor(61, 220, 151)
             p.setPen(Qt.NoPen)
+            lado = SUTIL_H - 6                                        # capa quase da altura da ilha (24 px)
+            x_eq = r.left() + 44 + 8                                  # sem capa: equalizador logo depois do ponto
             if self.capa is not None and not self.capa.isNull():      # mini capa do album
+                ret = QRectF(r.left() + 42, cy - lado / 2, lado, lado)
                 caminho = QPainterPath()
-                caminho.addRoundedRect(QRectF(r.left() + 44, cy - 8, 16, 16), 4, 4)
+                caminho.addRoundedRect(ret, 6, 6)
                 p.save()
                 p.setClipPath(caminho)
-                p.drawPixmap(QRectF(r.left() + 44, cy - 8, 16, 16), self.capa, _recorte_quadrado(self.capa))
+                p.drawPixmap(ret, self._capa_mini(int(lado)), QRectF())
                 p.restore()
+                p.setPen(QPen(QColor(255, 255, 255, 28), 1))          # filete claro: a capa nao some no preto
+                p.setBrush(Qt.NoBrush)
+                p.drawRoundedRect(ret.adjusted(0.5, 0.5, -0.5, -0.5), 6, 6)
+                p.setPen(Qt.NoPen)
                 p.setBrush(verde)
+                x_eq = ret.right() + 7
             else:
                 p.setBrush(com_alfa(verde, 0.20))
                 p.drawEllipse(QPointF(r.left() + 52, cy), 5.2, 5.2)
                 p.setBrush(verde)
                 p.drawEllipse(QPointF(r.left() + 52, cy), 2.6, 2.6)
+                x_eq = r.left() + 66
             for i, base in enumerate((0.5, 1.0, 0.7)):   # barrinhas de equalizador
                 a = base * (0.55 + 0.45 * abs(math.sin(t * 5.5 + i * 1.6)))
                 hh = 3 + 11 * a
-                p.drawRoundedRect(QRectF(r.left() + 66 + i * 5, cy - hh / 2, 3, hh), 1.5, 1.5)
+                p.drawRoundedRect(QRectF(x_eq + i * 5, cy - hh / 2, 3, hh), 1.5, 1.5)
+            x_txt = x_eq + 21
+            larg = r.right() - 8 - x_txt
             fm = QFontMetrics(fonte(9.5, QFont.DemiBold))
             p.setPen(QColor(190, 198, 222, 235))
             p.setFont(fonte(9.5, QFont.DemiBold))
-            p.drawText(QRectF(r.left() + 87, r.top(), r.width() - 95, r.height()), Qt.AlignVCenter | Qt.AlignLeft,
-                       fm.elidedText(str(mus["titulo"]), Qt.ElideRight, int(r.width() - 95)))
+            p.drawText(QRectF(x_txt, r.top(), larg, r.height()), Qt.AlignVCenter | Qt.AlignLeft,
+                       fm.elidedText(str(mus["titulo"]), Qt.ElideRight, int(larg)))
             return
         if self._bt_chips():
             self._chips_bt(p, r, cy)

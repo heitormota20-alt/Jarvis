@@ -105,7 +105,7 @@ function InitializeSetup(): Boolean;
 var
   R: Integer;
 begin
-  Exec('powershell.exe', '-NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { ($_.Name -in @(''python.exe'',''pythonw.exe'',''wscript.exe'',''cmd.exe'')) -and $_.CommandLine -like ''*' +
+  Exec('powershell.exe', '-NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { ($_.Name -in @(''Jarvis.exe'',''python.exe'',''pythonw.exe'',''wscript.exe'',''cmd.exe'')) -and $_.CommandLine -like ''*' +
        ExpandConstant('{localappdata}') + '\Programs\Jarvis*'' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"',
        '', SW_HIDE, ewWaitUntilTerminated, R);
   Preparado := False;

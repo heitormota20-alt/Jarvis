@@ -15,7 +15,10 @@ if "%ERRORLEVEL%"=="5" (
   start "" "%PASTA%.venv\Scripts\pythonw.exe" "%PASTA%jarvis_setup.py" --instalacao
   exit /b
 )
-"%PASTA%.venv\Scripts\python.exe" -u "%PASTA%jarvis_voz.py" %* >> "%LOG%" 2>&1
+rem Jarvis.exe = o mesmo Python com nome e icone do Jarvis (Gerenciador de Tarefas mostra "Jarvis"); criado pelo jarvis_exe.py
+set "PYJ=%PASTA%.venv\Scripts\python.exe"
+if exist "%PASTA%.venv\Scripts\Jarvis.exe" set "PYJ=%PASTA%.venv\Scripts\Jarvis.exe"
+"%PYJ%" -u "%PASTA%jarvis_voz.py" %* >> "%LOG%" 2>&1
 set "COD=%ERRORLEVEL%"
 echo [%date% %time%] terminou codigo %COD% >> "%LOG%"
 rem 0 = fechou normal; 3 = erro ja mostrado na tela.

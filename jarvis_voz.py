@@ -3336,6 +3336,8 @@ def conectar_claude_code(remover: bool = False) -> None:
     py = sys.executable or ""
     if py.lower().endswith("pythonw.exe"):
         py = py[:-len("pythonw.exe")] + "python.exe"
+    elif os.path.basename(py).lower() == "jarvis.exe":     # o hook do Claude Code usa o python.exe de sempre
+        py = os.path.join(os.path.dirname(py), "python.exe")
     comando = f'"{py.replace(chr(92), "/")}" "{hook}"' if py and os.path.exists(py) else f'py -3.13 "{hook}"'
     # evento: (matcher, assincrono, timeout)
     eventos = {"UserPromptSubmit": (None, True, 10), "PreToolUse": ("*", True, 10), "PostToolUse": ("*", True, 10),
@@ -6590,6 +6592,15 @@ def main() -> None:
         ROT.iniciar_agendador(_rot_carregar, _rot_auto)
     threading.Thread(target=_vigia_agenda, daemon=True).start()
     threading.Thread(target=_vigia_rotinas_conta, daemon=True).start()
+
+    def _jarvis_exe():       # nome e icone proprios no Gerenciador de Tarefas (vale a partir da proxima abertura)
+        time.sleep(60)
+        try:
+            import jarvis_exe
+            jarvis_exe.garantir()
+        except Exception as e:  # noqa: BLE001
+            print("Jarvis.exe:", str(e)[:100])
+    threading.Thread(target=_jarvis_exe, daemon=True).start()
     falar(saudacao())
     def _pre_gerar():
         """Deixa no disco/memoria as frases curtas que mais se repetem: depois disso elas saem na hora."""

@@ -1139,7 +1139,7 @@ class MixerVolume(_Base):
 
 
 # =================================================================== APPS EM SEGUNDO PLANO (a setinha da barra)
-_BLOQUEIO_BG = ("explorer.exe", "dwm.exe", "python.exe", "pythonw.exe", "uv.exe", "uvx.exe", "conhost.exe", "cmd.exe", "powershell.exe",
+_BLOQUEIO_BG = ("explorer.exe", "dwm.exe", "jarvis.exe", "python.exe", "pythonw.exe", "uv.exe", "uvx.exe", "conhost.exe", "cmd.exe", "powershell.exe",
                 "searchhost.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe", "textinputhost.exe", "applicationframehost.exe",
                 "msedgewebview2.exe", "ollama.exe", "ollama app.exe")
 _TITULOS_IGNORAR = ("default ime", "msctfime ui", "gdi+ window", "ddE server window", "hidden window", "system tray", "broadcastlistenerwindow")

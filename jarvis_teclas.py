@@ -54,7 +54,7 @@ PROCESSOS = {   # como a pessoa fala -> executavel
     "notepad": "notepad.exe", "calculadora": "CalculatorApp.exe", "vlc": "vlc.exe", "obsidian": "Obsidian.exe",
     "epic": "EpicGamesLauncher.exe", "clickup": "ClickUp.exe", "notion": "Notion.exe", "slack": "slack.exe",
 }
-PROTEGIDOS = {"explorer.exe", "python.exe", "pythonw.exe", "py.exe", "uv.exe", "svchost.exe", "csrss.exe", "winlogon.exe",
+PROTEGIDOS = {"explorer.exe", "jarvis.exe", "python.exe", "pythonw.exe", "py.exe", "uv.exe", "svchost.exe", "csrss.exe", "winlogon.exe",
               "dwm.exe", "lsass.exe", "services.exe", "smss.exe", "wininit.exe", "system", "ollama.exe", "ollama app.exe"}
 
 PENDENTE: dict = {"exe": None, "nome": "", "ate": 0.0}
