@@ -81,7 +81,7 @@ No código:
 - No PC do trabalho, o push só passa pelo Git Credential Manager: `git -c credential.https://github.com.helper= -c credential.https://github.com.helper=manager push origin main`.
 - Autor dos commits: `Heitor Mota <heitormota20-alt@users.noreply.github.com>`.
 
-## Pendências atuais (atualizado na 1.0.15, 18/12/2026)
+## Pendências atuais (atualizado na 1.0.16, 18/12/2026)
 
 **Próximo:** publicar o app no Google (páginas públicas + "Publicar app") para qualquer e-mail conseguir entrar; depois a instalação do zero com a 1.0.14 e o teste do WAHA. Veja "Onde paramos" acima.
 
@@ -112,7 +112,7 @@ No código:
 - [ ] Aviso de atualização com progresso na ilha; economia de bateria reagindo ao modo do Windows
 
 **Validar no PC**
-- [ ] Uso de CPU no Gerenciador de Tarefas
+- [x] Uso de CPU e memória no Gerenciador de Tarefas: aparece como "Jarvis" (Jarvis.exe criado pelo `jarvis_exe.py`, 1.0.16), ~550 MB e 0,9% de CPU no PC de casa (18/12)
 - [ ] Mini capa e próxima faixa, hidratação, data, atalhos por voz, 13 expressões, confirmação por voz antes de apagar ou fechar
 - [ ] WhatsApp em outros PCs (versão da Store, contato sem número, outro idioma e tela) e primeiro uso guiado
 - [ ] WhatsApp pelo WAHA (1.0.13, em teste): `jarvis_waha.py`, cartão em "Suas ferramentas", Ajustes > WhatsApp ou `--conectar-whatsapp`.

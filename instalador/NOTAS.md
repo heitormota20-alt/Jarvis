@@ -1,4 +1,9 @@
-## Novidades da 1.0.15
+## Novidades da 1.0.16
+
+- **O Jarvis tem nome próprio no Gerenciador de Tarefas:** aparece como "Jarvis", com o ícone do robô, num processo só (antes eram dois "Python"). Ele fica em "Processos em segundo plano", porque a ilha não tem botão na barra de tarefas.
+- **Capa da música maior e nítida** na ilha recolhida: quase da altura da ilha, com cantos arredondados.
+
+## Da 1.0.15
 
 - **Rotinas novas, no estilo da Alexa:** em Configurações › Rotinas, escolha **Quando** (uma frase sua, como "Jarvis, cheguei", um horário com os dias da semana, ou ao ligar o PC) e o que **o Jarvis vai** fazer, numa grade de 16 ações prontas (bom dia completo, clima, agenda, tarefas, música, volume de um programa, abrir app ou site, foco, WhatsApp, esperar...).
 - **Rotinas na sua conta:** entre com a mesma conta em outro computador e suas rotinas aparecem lá.
