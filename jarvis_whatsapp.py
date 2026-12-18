@@ -385,7 +385,8 @@ _RE_NAO = re.compile(r"^(?:jarvis[, ]*)?(?:nao|cancela|cancelar|deixa|deixa quie
 # "sim" so vale como resposta curta e inteira ("sim", "pode mandar", "manda ver"): uma frase solta da conversa ao lado
 # que comece com "isso" ou "ok" nao pode confirmar o envio.
 _SIM_COMECO = {"sim", "pode", "manda", "mande", "mandar", "envia", "envie", "enviar", "confirma", "confirmo", "isso", "ok",
-               "okay", "beleza", "claro", "fechou", "bora", "certo", "positivo"}
+               "okay", "beleza", "claro", "fechou", "bora", "certo", "positivo",
+               "pudge", "pod", "podi", "podes", "pode-se"}   # "pode" como o Whisper as vezes escreve
 _SIM_RESTO = _SIM_COMECO | {"ai", "mesmo", "por", "favor", "ver", "la", "agora", "ja", "jarvis"}
 
 

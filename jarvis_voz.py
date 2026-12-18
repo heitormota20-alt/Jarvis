@@ -3734,10 +3734,30 @@ def frase_esquecer(gatilho: str) -> str:
     return f"Esqueci a frase {g}."
 
 
+_RE_AGENDA = re.compile(r"\b(agenda|compromisso|compromissos|reuniao|reunioes|evento|eventos)\b")
+# pedido para CRIAR algo na agenda (ainda nao suportado: a permissao do Google e so de leitura)
+_RE_CRIAR_EVENTO = re.compile(r"\b(adiciona\w*|cria|crie|criar|criem|marca|marque|marcar|agendar|agende|agenda uma|agenda um|"
+                              r"coloca|coloque|bota|bote|poe|ponha|salva|salve)\b")
+_ULTIMA_AGENDA = [0.0]
+# "manda mensagem pro Felipe dizendo que marquei o compromisso": e recado, nao pedido de agenda
+_RE_RECADO = re.compile(r"\b(manda|mande|envia|envie|whatsapp|zap|mensagem|email|e-mail)\b")
+
+
+def _agenda_quando(t: str) -> str:
+    if re.search(r"\b(proximo|proxima|seguinte)\b", t):
+        return "proximo"
+    return "amanha" if re.search(r"\b(amanha|pra manha|pramanha)\b", t) else "hoje"
+
+
 def atalho_direto(fala: str):
     """Pedidos comuns resolvidos sem o modelo (rapido e sem erro). Devolve (fala, acao) ou None."""
     t = _sem_acento(fala).strip(" .!?,;")
     ok = random.choice(["Beleza.", "Fechou.", "Boa.", "Pode deixar.", "Tá na mão."]) if _tom() == "amigo" else f"Pois nao, {NOME}."
+
+    # criar evento na Agenda do Google: ainda nao da (so leitura). Avisa em vez de virar lembrete com a frase inteira
+    if _RE_AGENDA.search(t) and _RE_CRIAR_EVENTO.search(t) and not _RE_RECADO.search(t):
+        return ("Ainda não consigo criar eventos na sua Agenda do Google, só ler. "
+                "Se quiser, diga: me lembra de cortar o cabelo dia 21 às 19 horas, que eu crio um lembrete."), {"tipo": "nada"}
 
     # frases do seu jeito: "quando eu disser X, responda Y" (guardadas em jarvis_config.json -> "frases")
     m = re.fullmatch(r"(?:jarvis,? )?(?:quando|sempre que|toda vez que|se) eu (?:disser|falar|dizer)\s+(.{2,60}?),?\s+(?:voce |vc )?(?:responde|responda|diz|diga|fala|fale|me responde)\s+(?:que\s+)?(.{2,200})", t)
@@ -4031,9 +4051,13 @@ def atalho_direto(fala: str):
         return f"{ok}", {"tipo": "notas_ler"}
 
     # agenda e notificacoes
-    if re.search(r"\b(agenda|compromisso|compromissos|reuniao|reunioes)\b", t) and not re.search(r"\b(adiciona|cria|marca|agendar|agenda uma)\b", t):
-        quando = "proximo" if re.search(r"\b(proximo|proxima|seguinte)\b", t) else ("amanha" if "amanha" in t else "hoje")
-        return f"{ok} Um instante.", {"tipo": "agenda", "quando": quando}
+    if _RE_AGENDA.search(t) and not _RE_CRIAR_EVENTO.search(t) and not _RE_RECADO.search(t):
+        _ULTIMA_AGENDA[0] = time.time()
+        return f"{ok} Um instante.", {"tipo": "agenda", "quando": _agenda_quando(t)}
+    if (time.time() - _ULTIMA_AGENDA[0] < 90 and len(t.split()) <= 6
+            and re.search(r"\b(amanha|pra manha|hoje|proximo|proxima)\b", t)):
+        _ULTIMA_AGENDA[0] = time.time()        # "e os de amanha?" logo depois de ler a agenda
+        return f"{ok} Um instante.", {"tipo": "agenda", "quando": _agenda_quando(t)}
     if re.search(r"\b(notificacao|notificacoes|avisos)\b", t) and re.search(r"\b(le|ler|leia|quais|tenho|fala|mostra|mostrar|ver)\b", t):
         return f"{ok}", {"tipo": "notificacoes"}
 
@@ -4053,6 +4077,8 @@ def atalho_direto(fala: str):
             if r == "nao":
                 z.cancelar()
                 return "Beleza, não mandei.", {"tipo": "nada"}
+            if len(t.split()) <= 3:   # resposta curta que nao e sim nem nao: pergunta de novo (nao vira mensagem nova)
+                return "Não entendi. Posso mandar? Diga sim ou não.", {"tipo": "nada"}
         m_ab = re.match(r"^(?:jarvis[, ]*)?(?:abre|abrir|abra|mostra|mostrar|me leva (?:pra|para))\s+(?:o\s+|a\s+|esse\s+|essa\s+|ultimo\s+|ultima\s+)*(conversa|chat|audio|audios|zap|whatsapp)\b\s*(?:do|da|de|com|dele|dela)?\s*(?P<c>.*)$", t)
         if m_ab and m_ab.group(1) in ("conversa", "chat", "audio", "audios") or (m_ab and m_ab.group("c")):
             alvo = (m_ab.group("c") or "").strip()
