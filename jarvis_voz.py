@@ -3582,17 +3582,85 @@ def _rot_carregar() -> list:
     except (OSError, ValueError):
         pass
     if not os.path.exists(ARQ_ROTINAS):
-        _rot_salvar([dict(r) for r in _ROT_PADRAO])
+        _rot_gravar([dict(r) for r in _ROT_PADRAO], 0.0)   # alterado 0: as rotinas da conta sempre ganham destas
         return [dict(r) for r in _ROT_PADRAO]
     return []
 
 
-def _rot_salvar(lista: list) -> None:
+def _rot_gravar(lista: list, alterado: float) -> None:
     try:
         with open(ARQ_ROTINAS, "w", encoding="utf-8") as f:
-            json.dump({"rotinas": lista}, f, ensure_ascii=False, indent=1)
+            json.dump({"rotinas": lista, "alterado": alterado}, f, ensure_ascii=False, indent=1)
     except OSError:
         pass
+
+
+def _rot_salvar(lista: list) -> None:
+    """Mudanca feita pela pessoa: grava no PC e manda para a conta (se estiver logada)."""
+    _rot_gravar(lista, time.time())
+    threading.Thread(target=rotinas_sincronizar, daemon=True).start()
+
+
+# ---- rotinas na conta (Supabase): a copia mais nova ganha; sem internet fica a do PC e manda quando voltar
+_ROT_SYNC = threading.Lock()
+_ROT_SYNC_AVISO = [""]
+
+
+def _rot_alterado_local() -> float:
+    try:
+        with open(ARQ_ROTINAS, encoding="utf-8-sig") as f:
+            return float(json.load(f).get("alterado") or 0)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 0.0
+
+
+def rotinas_decidir(alterado_local: float, remoto) -> str:
+    """'baixar' (a conta e mais nova), 'enviar' (o PC e mais novo ou a conta esta vazia) ou 'nada'."""
+    if remoto is None:
+        return "enviar"
+    if remoto[1] > alterado_local + 0.5:
+        return "baixar"
+    if alterado_local > remoto[1] + 0.5:
+        return "enviar"
+    return "nada"
+
+
+def rotinas_sincronizar() -> str:
+    try:
+        import jarvis_conta
+        if not jarvis_conta.logado():
+            return "sem conta"
+    except Exception:  # noqa: BLE001
+        return "sem conta"
+    with _ROT_SYNC:
+        try:
+            local = _rot_carregar()
+            alt = _rot_alterado_local()
+            remoto = jarvis_conta.rotinas_baixar()
+            o_que = rotinas_decidir(alt, remoto)
+            if o_que == "baixar":
+                _rot_gravar(remoto[0], remoto[1])
+            elif o_que == "enviar":
+                if alt <= 0:                   # primeira subida: data agora, para o outro PC (so com os exemplos) baixar
+                    alt = time.time()
+                    _rot_gravar(local, alt)
+                jarvis_conta.rotinas_enviar(local, alt)
+            _ROT_SYNC_AVISO[0] = ""
+            return o_que
+        except Exception as e:  # noqa: BLE001
+            msg = str(e)[:120]
+            if msg != _ROT_SYNC_AVISO[0]:      # nao enche o log com o mesmo erro a cada tentativa
+                print("rotinas na conta:", msg)
+                _ROT_SYNC_AVISO[0] = msg
+            return "erro"
+
+
+def _vigia_rotinas_conta() -> None:
+    """Na abertura e a cada 10 min: traz as rotinas mudadas em outro PC e manda as que ficaram sem internet."""
+    time.sleep(8)
+    while True:
+        rotinas_sincronizar()
+        time.sleep(600)
 
 
 def _rot_norm(txt: str) -> str:
@@ -6521,6 +6589,7 @@ def main() -> None:
             print(rotina_executar(nome))
         ROT.iniciar_agendador(_rot_carregar, _rot_auto)
     threading.Thread(target=_vigia_agenda, daemon=True).start()
+    threading.Thread(target=_vigia_rotinas_conta, daemon=True).start()
     falar(saudacao())
     def _pre_gerar():
         """Deixa no disco/memoria as frases curtas que mais se repetem: depois disso elas saem na hora."""

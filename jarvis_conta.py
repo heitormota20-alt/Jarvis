@@ -281,6 +281,24 @@ def salvar_objetivos(objetivos) -> None:
          token=token(), extra={"Prefer": "return=minimal"})
 
 
+# ------------------------------------------------------------------ rotinas na conta (tabela public.rotinas)
+def rotinas_baixar():
+    """(lista, alterado) das rotinas guardadas na conta, ou None se a conta ainda nao tem rotinas."""
+    s = sessao()
+    r = _req("GET", f"/rest/v1/rotinas?select=dados,alterado&user_id=eq.{s.get('id', '')}", token=token(), timeout=12)
+    if isinstance(r, list) and r and isinstance(r[0].get("dados"), list):
+        return r[0]["dados"], float(r[0].get("alterado") or 0)
+    return None
+
+
+def rotinas_enviar(lista: list, alterado: float) -> None:
+    """Grava (ou troca) a lista de rotinas da conta."""
+    s = sessao()
+    corpo = {"user_id": s.get("id"), "dados": list(lista), "alterado": float(alterado)}
+    _req("POST", "/rest/v1/rotinas?on_conflict=user_id", corpo, token=token(), timeout=12,
+         extra={"Prefer": "resolution=merge-duplicates,return=minimal"})
+
+
 # ------------------------------------------------------------------ autoteste
 def _autoteste() -> int:
     erros = 0

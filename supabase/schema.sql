@@ -64,3 +64,40 @@ create policy "muda o proprio perfil" on public.perfis
 -- quem nao esta logado (anon) nao ve nada
 revoke all on public.perfis from anon;
 grant select, insert, update on public.perfis to authenticated;
+
+
+-- ------------------------------------------------------------------ rotinas (18/12/2026)
+-- As rotinas da pessoa vao junto com a conta: entrou em outro PC, as rotinas aparecem la.
+-- Uma linha por pessoa com a lista inteira (jsonb). "alterado" = quando a lista mudou no PC (segundos, epoch),
+-- para o Jarvis saber qual copia e a mais nova (a do PC ou a da conta).
+create table if not exists public.rotinas (
+  user_id    uuid primary key references auth.users (id) on delete cascade,
+  dados      jsonb not null default '[]'::jsonb check (jsonb_typeof(dados) = 'array' and pg_column_size(dados) < 200000),
+  alterado   double precision not null default 0,
+  atualizado_em timestamptz not null default now()
+);
+
+drop trigger if exists rotinas_atualizado on public.rotinas;
+create trigger rotinas_atualizado before update on public.rotinas
+  for each row execute function public.tocar_atualizado();
+
+alter table public.rotinas enable row level security;
+
+drop policy if exists "ve as proprias rotinas" on public.rotinas;
+create policy "ve as proprias rotinas" on public.rotinas
+  for select to authenticated using ((select auth.uid()) = user_id);
+
+drop policy if exists "cria as proprias rotinas" on public.rotinas;
+create policy "cria as proprias rotinas" on public.rotinas
+  for insert to authenticated with check ((select auth.uid()) = user_id);
+
+drop policy if exists "muda as proprias rotinas" on public.rotinas;
+create policy "muda as proprias rotinas" on public.rotinas
+  for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+
+drop policy if exists "apaga as proprias rotinas" on public.rotinas;
+create policy "apaga as proprias rotinas" on public.rotinas
+  for delete to authenticated using ((select auth.uid()) = user_id);
+
+revoke all on public.rotinas from anon;
+grant select, insert, update, delete on public.rotinas to authenticated;

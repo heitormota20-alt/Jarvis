@@ -192,6 +192,8 @@ AVISO_PRIVACIDADE = [
     "Para criar sua conta, o Jarvis guarda nome, e-mail, data de nascimento, CPF e os objetivos que você escolher. "
     "Eles ficam num banco protegido (Supabase), onde só você vê e muda os seus dados.",
     "Para que servem: identificar sua conta, recuperar o acesso e evitar contas repetidas (o CPF).",
+    "Suas rotinas também ficam guardadas na sua conta, para aparecerem em outro computador quando você entrar. "
+    "Elas podem ter nomes de contatos e textos de mensagens que você mesmo escreveu.",
     "O resto (conversas, notas, tarefas, configurações) continua só neste computador. "
     "Não vendemos nem compartilhamos seus dados.",
     "Pela LGPD, você pode pedir para ver, corrigir ou apagar seus dados a qualquer momento.",
