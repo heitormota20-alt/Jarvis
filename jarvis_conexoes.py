@@ -527,6 +527,13 @@ def dialogo(tipo: str, pai=None, escuro: bool = False, manual: bool = False) -> 
     if tipo in ("google", "agenda", "gmail") and not manual and _google().disponivel():
         volta = None if tipo == "google" else (lambda: dialogo(tipo, pai, escuro, manual=True))
         return _google().dialogo(pai, escuro=escuro, manual=volta)
+    if tipo == "todoist" and not manual:          # um clique (OAuth do Todoist), se o app do Jarvis estiver registrado
+        try:
+            import jarvis_todoist
+            if jarvis_todoist.disponivel():
+                return jarvis_todoist.dialogo(pai, escuro=escuro, manual=lambda: dialogo("todoist", pai, escuro, manual=True))
+        except ImportError:
+            pass
     if tipo == "whatsapp":                      # WAHA: janela propria (Docker + QR), em jarvis_waha.py
         import jarvis_waha
         return jarvis_waha.dialogo(pai, escuro=escuro)

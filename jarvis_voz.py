@@ -3067,17 +3067,31 @@ _RE_PRAZO = re.compile(r"\b(depois de amanha|amanha|hoje|segunda|terca|quarta|qu
                        r"(?:\s+(?:de|da|a)\s+(?:manha|tarde|noite))?(?:\s+as\s+(\d{1,2})(?::(\d{2}))?\s*(?:h|horas?)?)?")
 
 
+def _todoist_token(forcar: bool = False) -> str:
+    """Token do Todoist. Do "Conectar com Todoist" (vence em 1 h): renova sozinho em jarvis_todoist."""
+    try:
+        import jarvis_todoist
+        return jarvis_todoist.forcar_renovacao() if forcar else jarvis_todoist.token_valido()
+    except ImportError:
+        return str(_config().get("todoist_token", "")).strip()
+
+
 def _todoist(metodo: str, caminho: str, corpo=None, **params):
-    token = str(_config().get("todoist_token", "")).strip()
     url = "https://api.todoist.com/api/v1" + caminho
     if params:
         url += "?" + urllib.parse.urlencode({k: v for k, v in params.items() if v is not None})
     dados = json.dumps(corpo).encode("utf-8") if corpo is not None else None
-    req = urllib.request.Request(url, data=dados, method=metodo, headers={
-        "Authorization": "Bearer " + token, "Content-Type": "application/json", "User-Agent": "Jarvis/24"})
-    with urllib.request.urlopen(req, timeout=14) as r:
-        txt = r.read().decode("utf-8")
-    return json.loads(txt) if txt.strip() else {}
+    for tentativa in (0, 1):
+        token = _todoist_token(forcar=tentativa == 1)
+        req = urllib.request.Request(url, data=dados, method=metodo, headers={
+            "Authorization": "Bearer " + token, "Content-Type": "application/json", "User-Agent": "Jarvis/24"})
+        try:
+            with urllib.request.urlopen(req, timeout=14) as r:
+                txt = r.read().decode("utf-8")
+            return json.loads(txt) if txt.strip() else {}
+        except urllib.error.HTTPError as e:
+            if e.code != 401 or tentativa == 1 or not _config().get("todoist_refresh"):
+                raise                                    # 401 com acesso renovavel: renova e tenta mais uma vez
 
 
 def _todoist_tarefas(filtro: str) -> list:
