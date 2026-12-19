@@ -2671,7 +2671,14 @@ def executar() -> bool:
                 if pend:
                     jarvis_conta.salvar_perfil(*pend)
                     return {"nome": pend[0]}
-                return jarvis_conta.perfil()
+                r = jarvis_conta.perfil()
+                if r:
+                    try:                       # ja usou o Jarvis em outro PC? traz as configuracoes da conta
+                        remoto = jarvis_conta.config_baixar()
+                    except Exception:  # noqa: BLE001
+                        remoto = None
+                    r = {**r, "_cfg_conta": remoto}
+                return r
 
             def depois(r):
                 if isinstance(r, ErroConta):
@@ -2705,8 +2712,36 @@ def executar() -> bool:
                 if r.get("objetivos"):
                     for o in self.ops_rotina:
                         o.setChecked(o.chave in r["objetivos"])
+                remoto = r.get("_cfg_conta")
+                if remoto and remoto[0].get("cerebro") and not self.so_cerebro:
+                    self._trazer_da_conta(remoto)
+                    return
                 self._ir(ROTINA)
             self._rede(botao, fn, depois)
+
+        def _trazer_da_conta(self, remoto):
+            """Conta que ja foi configurada em outro PC: pula rotina, ferramentas, voz e cerebro."""
+            dados, alterado = remoto
+            cfg = _ler()
+            cfg.update(jarvis_conta.config_filtrar(dados))
+            cfg["usuario_nome"] = self.nome.text().strip()[:30] or cfg.get("usuario_nome", "")
+            cfg["config_conta_alterado"] = alterado
+            cfg.pop("config_conta_hash", None)
+            cfg["setup_ok"] = True
+            _gravar(cfg)
+            for b in self.g_cer.buttons():     # a preparacao olha o cerebro escolhido (local = baixar o Gemma)
+                if getattr(b, "chave", "") == cfg.get("cerebro"):
+                    b.setChecked(True)
+            self.op_reserva.setChecked(bool(cfg.get("cerebro_reserva_local")))
+            self.extra_fim = ["Trouxe da sua conta: nome, voz, cérebro e conexões que você já tinha configurado.",
+                              "O WhatsApp e a senha do Gmail ficam só em cada PC: conecte de novo nos Ajustes se quiser.",
+                              "Tudo isso muda depois em Ajustes, no menu da ilha."]
+            if (INSTALANDO and not deps_ok()) or self._quer_ollama():
+                self.b_prep.hide()
+                self.prep_outro.hide()
+                self._ir(PREP)
+            else:
+                self._ir(FIM)
 
         def _modo_completar(self):
             """Logado sem perfil: o cadastro pede so nome, nascimento, CPF e o aceite."""

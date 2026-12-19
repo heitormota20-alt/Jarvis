@@ -3980,11 +3980,48 @@ def rotinas_sincronizar() -> str:
             return "erro"
 
 
+def config_sincronizar() -> str:
+    """Configuracoes na conta: sobe o que mudou neste PC; traz o que mudou em outro PC (so as chaves permitidas)."""
+    try:
+        import hashlib
+        import jarvis_conta
+        if not jarvis_conta.logado():
+            return "sem conta"
+        cfg = _config()
+        filtrado = jarvis_conta.config_filtrar(cfg)
+        h = hashlib.sha256(json.dumps(filtrado, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+        alt = float(cfg.get("config_conta_alterado") or 0)
+        remoto = jarvis_conta.config_baixar()
+        if h != cfg.get("config_conta_hash"):           # mudou aqui desde a ultima vez
+            if remoto and remoto[1] > alt + 0.5 and alt > 0:
+                pass                                     # mudou nos dois: vale o mais novo (o da conta) e cai abaixo
+            else:
+                agora = time.time()
+                jarvis_conta.config_enviar(filtrado, agora)
+                c = _config()
+                c["config_conta_hash"], c["config_conta_alterado"] = h, agora
+                _salvar_config(c)
+                return "enviar"
+        if remoto and remoto[1] > alt + 0.5:
+            c = _config()
+            c.update(jarvis_conta.config_filtrar(remoto[0]))
+            c["config_conta_hash"] = hashlib.sha256(json.dumps(jarvis_conta.config_filtrar(c), sort_keys=True,
+                                                               ensure_ascii=False).encode("utf-8")).hexdigest()
+            c["config_conta_alterado"] = remoto[1]
+            _salvar_config(c)
+            return "baixar"
+        return "nada"
+    except Exception as e:  # noqa: BLE001
+        print("configuracoes na conta:", str(e)[:120])
+        return "erro"
+
+
 def _vigia_rotinas_conta() -> None:
-    """Na abertura e a cada 10 min: traz as rotinas mudadas em outro PC e manda as que ficaram sem internet."""
+    """Na abertura e a cada 10 min: traz as rotinas (e as configuracoes) mudadas em outro PC e manda as daqui."""
     time.sleep(8)
     while True:
         rotinas_sincronizar()
+        config_sincronizar()
         time.sleep(600)
 
 
@@ -7071,6 +7108,14 @@ def main() -> None:
         return
     if "--conectar-trello" in sys.argv:
         conectar_trello()
+        return
+    if "--entrar-conta" in sys.argv:      # liga este PC a conta e sobe as configuracoes (para o outro PC puxar)
+        import jarvis_conta
+        if not jarvis_conta.logado():
+            print("Abrindo o navegador para entrar com o Google...")
+            jarvis_conta.entrar_com("google")
+        print("Configuracoes na conta:", config_sincronizar())
+        print("Rotinas na conta:", rotinas_sincronizar())
         return
     if "--conectar-todoist" in sys.argv:
         conectar_todoist()

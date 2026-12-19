@@ -101,3 +101,39 @@ create policy "apaga as proprias rotinas" on public.rotinas
 
 revoke all on public.rotinas from anon;
 grant select, insert, update, delete on public.rotinas to authenticated;
+
+
+-- ------------------------------------------------------------------ configuracoes (19/12/2026)
+-- Nome, voz, cerebro (com as chaves de IA), conexoes e frases vao junto com a conta: entrou em outro PC, ja vem pronto.
+-- O PC filtra o que sobe (jarvis_conta.CONFIG_CHAVES): senha do Gmail, WhatsApp e login do Google ficam so no PC.
+create table if not exists public.configuracoes (
+  user_id    uuid primary key references auth.users (id) on delete cascade,
+  dados      jsonb not null default '{}'::jsonb check (jsonb_typeof(dados) = 'object' and pg_column_size(dados) < 100000),
+  alterado   double precision not null default 0,
+  atualizado_em timestamptz not null default now()
+);
+
+drop trigger if exists configuracoes_atualizado on public.configuracoes;
+create trigger configuracoes_atualizado before update on public.configuracoes
+  for each row execute function public.tocar_atualizado();
+
+alter table public.configuracoes enable row level security;
+
+drop policy if exists "ve as proprias configuracoes" on public.configuracoes;
+create policy "ve as proprias configuracoes" on public.configuracoes
+  for select to authenticated using ((select auth.uid()) = user_id);
+
+drop policy if exists "cria as proprias configuracoes" on public.configuracoes;
+create policy "cria as proprias configuracoes" on public.configuracoes
+  for insert to authenticated with check ((select auth.uid()) = user_id);
+
+drop policy if exists "muda as proprias configuracoes" on public.configuracoes;
+create policy "muda as proprias configuracoes" on public.configuracoes
+  for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+
+drop policy if exists "apaga as proprias configuracoes" on public.configuracoes;
+create policy "apaga as proprias configuracoes" on public.configuracoes
+  for delete to authenticated using ((select auth.uid()) = user_id);
+
+revoke all on public.configuracoes from anon;
+grant select, insert, update, delete on public.configuracoes to authenticated;

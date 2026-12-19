@@ -434,6 +434,32 @@ def wsl_instalado() -> bool:
         return False
 
 
+def _cim(expr: str) -> str:
+    try:
+        r = subprocess.run(["powershell.exe", "-NoProfile", "-Command", expr], capture_output=True, text=True, timeout=40,
+                           check=False, creationflags=_SEM_JANELA)
+        return (r.stdout or "").strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def hipervisor_ligado() -> bool:
+    """A 'Plataforma de Maquina Virtual' do Windows esta ativa (o Docker/WSL 2 precisa dela). Nao pede administrador."""
+    return _cim("(Get-CimInstance Win32_ComputerSystem).HypervisorPresent").lower() == "true"
+
+
+def virtualizacao_bios():
+    """True/False: a virtualizacao (Intel VT-x / AMD-V) esta ligada na BIOS. None se nao der para saber.
+    So vale com o hipervisor desligado (com ele ligado o Windows informa False)."""
+    v = _cim("(Get-CimInstance Win32_Processor | Select-Object -First 1).VirtualizationFirmwareEnabled").lower()
+    return True if v == "true" else False if v == "false" else None
+
+
+AVISO_BIOS = ("A virtualização está desligada na BIOS deste PC, e o Docker precisa dela. Reinicie, entre na BIOS "
+              "(na Dell: aperte F2 quando aparecer o logo) e ligue \"Virtualization Technology\" / \"Intel VT-x\" "
+              "(em Advanced ou Virtualization Support). Salve, reinicie e clique em Tentar de novo.")
+
+
 def _pasta_temp() -> str:
     p = os.path.join(os.environ.get("TEMP") or os.path.expanduser("~"), "jarvis_docker")
     os.makedirs(p, exist_ok=True)
@@ -521,12 +547,24 @@ def instalar_docker(mostrar, parar=lambda: False, janela: int = 0) -> tuple[bool
     if os.name != "nt":
         return False, "Só funciona no Windows.", False
     reiniciar = False
-    if not wsl_instalado():
-        mostrar("preparando", "Instalando o WSL (o Linux do Windows, que o Docker usa). O Windows vai pedir permissão: "
-                              "clique em Sim.", None)
+    if not hipervisor_ligado() and virtualizacao_bios() is False:
+        return False, AVISO_BIOS, False
+    if not wsl_instalado() or not hipervisor_ligado():
+        mostrar("preparando", "Ligando a Plataforma de Máquina Virtual e o WSL (o Linux do Windows, que o Docker usa). "
+                              "O Windows vai pedir permissão: clique em Sim.", None)
         script = os.path.join(_pasta_temp(), "instalar_wsl.ps1")
         with open(script, "w", encoding="utf-8-sig") as f:
-            f.write("wsl.exe --install --no-distribution\r\nexit $LASTEXITCODE\r\n")
+            f.write("$c = 0\r\n"
+                    "foreach ($r in @('VirtualMachinePlatform', 'Microsoft-Windows-Subsystem-Linux')) {\r\n"
+                    "  dism.exe /online /enable-feature /featurename:$r /all /norestart | Out-Null\r\n"
+                    "  if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010) { $c = $LASTEXITCODE }\r\n"
+                    "}\r\n"
+                    "wsl.exe --version | Out-Null\r\n"
+                    "if ($LASTEXITCODE -ne 0) {\r\n"
+                    "  wsl.exe --install --no-distribution | Out-Null\r\n"
+                    "  if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010 -and $c -eq 0) { $c = $LASTEXITCODE }\r\n"
+                    "}\r\n"
+                    "exit $c\r\n")
         cod = _como_admin(script, 30 * 60, janela)
         if cod == 1223:
             return False, "Sem a sua permissão o Windows não deixa instalar o WSL. Clique em Tentar de novo e depois em Sim.", False
@@ -534,7 +572,7 @@ def instalar_docker(mostrar, parar=lambda: False, janela: int = 0) -> tuple[bool
             return False, "A instalação do WSL demorou demais. Clique em Tentar de novo.", False
         if cod not in (0, 3010):
             return False, f"O WSL não instalou (código {cod}). Clique em Tentar de novo.", False
-        reiniciar = True                       # o WSL novo so liga depois de reiniciar o PC
+        reiniciar = True                       # a plataforma e o WSL so ligam depois de reiniciar o PC
     if parar():
         return False, "", False
     if not _docker_desktop():
@@ -606,7 +644,7 @@ def conectar(mostrar, parar=lambda: False, espera_qr: float = 300.0, instalar: b
     Etapas: "docker" (falta instalar: espera o OK da pessoa), "preparando", "qr". Mensagem "reiniciar": falta
     reiniciar o PC para terminar a instalacao (o Jarvis continua sozinho depois).
     """
-    if not docker_instalado() or not wsl_instalado():
+    if not docker_instalado() or not wsl_instalado() or not hipervisor_ligado():
         if not instalar:
             mostrar("docker", AVISO_INSTALAR, None)
             return False, "sem docker"

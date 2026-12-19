@@ -299,6 +299,44 @@ def rotinas_enviar(lista: list, alterado: float) -> None:
          extra={"Prefer": "resolution=merge-duplicates,return=minimal"})
 
 
+# ------------------------------------------------------------------ configuracoes na conta (tabela public.configuracoes)
+# Entrou em outro PC com a mesma conta: o Jarvis ja vem com nome, voz, cerebro (e as chaves de IA), conexoes e frases.
+# Ficam SO no PC: senha de app do Gmail, WhatsApp (WAHA), token do Claude Code, login do Google e caminhos de pastas.
+CONFIG_CHAVES = {"usuario_nome", "objetivos", "acento", "voz", "efeito", "tom", "sarcasmo", "cerebro", "cerebro_reserva_local",
+                 "gemini_api_key", "groq_api_key", "openai_api_key", "anthropic_api_key", "cidade", "frases", "contagens",
+                 "ditado", "abaixar_musica", "abaixar_musica_nivel", "trocar_ia_sozinho", "trocar_microfone_sozinho",
+                 "agenda_ics", "assistente_nome", "nome_assistente", "atualizar_sozinho", "prints_esconder", "vidro"}
+CONFIG_PREFIXOS = ("voz_", "velocidade_", "tom_", "modelo_", "alarme_", "trello_", "todoist_", "spotify_", "ilha_", "mascote_")
+CONFIG_NUNCA = ("gmail_senha", "waha_", "claude_hook", "google_", "obsidian_vault", "setup_ok", "versao_vista", "config_conta_")
+
+
+def config_filtrar(cfg: dict) -> dict:
+    """So o que pode ir para a conta (ver CONFIG_CHAVES)."""
+    saida = {}
+    for k, v in (cfg or {}).items():
+        if any(k.startswith(n) for n in CONFIG_NUNCA):
+            continue
+        if k in CONFIG_CHAVES or k.startswith(CONFIG_PREFIXOS):
+            saida[k] = v
+    return saida
+
+
+def config_baixar():
+    """(dados, alterado) das configuracoes guardadas na conta, ou None se ainda nao tem."""
+    s = sessao()
+    r = _req("GET", f"/rest/v1/configuracoes?select=dados,alterado&user_id=eq.{s.get('id', '')}", token=token(), timeout=12)
+    if isinstance(r, list) and r and isinstance(r[0].get("dados"), dict):
+        return r[0]["dados"], float(r[0].get("alterado") or 0)
+    return None
+
+
+def config_enviar(dados: dict, alterado: float) -> None:
+    s = sessao()
+    corpo = {"user_id": s.get("id"), "dados": config_filtrar(dados), "alterado": float(alterado)}
+    _req("POST", "/rest/v1/configuracoes?on_conflict=user_id", corpo, token=token(), timeout=12,
+         extra={"Prefer": "resolution=merge-duplicates,return=minimal"})
+
+
 # ------------------------------------------------------------------ autoteste
 def _autoteste() -> int:
     erros = 0
@@ -320,6 +358,9 @@ def _autoteste() -> int:
     ok(data_nascimento("01/01/2999") is None, "data no futuro")
     ok(problema_senha("1234567") != "", "senha curta")
     ok(problema_senha("12345678") == "", "senha de 8")
+    f = config_filtrar({"gemini_api_key": "x", "gmail_senha": "y", "waha_chave": "z", "voz_edge": "a", "setup_ok": True,
+                        "obsidian_vault": "C:/x", "frases": []})
+    ok(set(f) == {"gemini_api_key", "voz_edge", "frases"}, "config: so o que pode ir para a conta")
     print("tudo certo" if not erros else f"{erros} falha(s)")
     return 1 if erros else 0
 
