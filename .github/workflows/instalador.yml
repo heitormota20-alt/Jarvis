@@ -62,7 +62,6 @@ jobs:
           Get-Item instalador\saida\JarvisSetup-*.exe
 
       - name: Testar a instalacao num Windows limpo (instala, confere, desinstala)
-        if: false      # 1.0.17: publicado sem o teste automatico (o dono valida a instalacao do zero no PC)
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File instalador\testar_instalacao.ps1
 
