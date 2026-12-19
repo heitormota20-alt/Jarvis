@@ -1393,7 +1393,7 @@ class Ilha(QWidget):
             self.avisos = [a for a in self.avisos if a.get("app") != "Atualização"]
             if self.aviso and self.aviso.get("app") == "Atualização":
                 self.aviso = None
-            self.empurrar_aviso({"app": "Atualização", "titulo": titulo, "texto": corpo, "tipo": "notif", "dur": 6.0})
+            self.empurrar_aviso({"app": "Atualização", "titulo": titulo, "texto": corpo, "tipo": "notif", "dur": 12.0})
             return
         if estado == "saude_card":                  # "faz um diagnostico do PC": resumo + Otimizar / Ver sistema
             try:
@@ -6315,6 +6315,9 @@ class Ilha(QWidget):
     def _aj_sobre(self, p, c):
         y = self._aj_texto(p, c, c.top() + 2, f"Jarvis {_versao()}", 22, cor=QColor(245, 247, 252), tam=11)
         y = self._aj_texto(p, c, y, "Assistente de voz para Windows: Gemma (Ollama) ou nuvem, voz Kokoro/Edge, ilha em PySide6.", 40)
+        cod = _texto_codigo(_info_codigo())          # so le o arquivo: o desenho nao espera a internet
+        if cod:
+            y = self._aj_texto(p, c, y, cod, 40)
         bt = QRectF(c.left() + 2, y + 6, 170, 30)
         p.setPen(Qt.NoPen)
         p.setBrush(_ac(200))
@@ -6570,6 +6573,50 @@ def _versao():
         return getattr(m, "VERSAO", "") or "?"
     except Exception:
         return "?"
+
+
+def _info_codigo(buscar: bool = False) -> dict:
+    """Qual codigo do GitHub esta nesta pasta (o numero 1.0.x so muda com instalador novo, entao nao mostra
+    as correcoes que chegam pelo atualizador). Devolve {"sha", "msg", "data"}; buscar=True pergunta ao GitHub
+    a descricao do commit (uma vez por commit, guardada em .jarvis_versao_msg)."""
+    info = {"sha": "", "msg": "", "data": ""}
+    try:
+        with open(os.path.join(PASTA, ".jarvis_versao"), encoding="utf-8-sig") as f:
+            info["sha"] = f.read().strip()
+    except OSError:
+        return info
+    arq = os.path.join(PASTA, ".jarvis_versao_msg")
+    try:
+        with open(arq, encoding="utf-8") as f:
+            salvo = json.load(f)
+        if salvo.get("sha") == info["sha"]:
+            return {**info, "msg": salvo.get("msg", ""), "data": salvo.get("data", "")}
+    except (OSError, ValueError):
+        pass
+    if not buscar or not info["sha"]:
+        return info
+    try:
+        import urllib.request
+        req = urllib.request.Request(f"https://api.github.com/repos/heitormota20-alt/Jarvis/commits/{info['sha']}",
+                                     headers={"User-Agent": "jarvis-atualizador"})
+        with urllib.request.urlopen(req, timeout=6) as r:
+            c = json.loads(r.read()).get("commit", {})
+        info["msg"] = (c.get("message", "") or "").strip().splitlines()[0][:140]
+        quando = (c.get("committer") or {}).get("date", "")
+        if quando:
+            info["data"] = dt.datetime.fromisoformat(quando.replace("Z", "+00:00")).astimezone().strftime("%d/%m %H:%M")
+        with open(arq, "w", encoding="utf-8") as f:
+            json.dump(info, f, ensure_ascii=False)
+    except Exception:  # noqa: BLE001
+        pass
+    return info
+
+
+def _texto_codigo(info: dict) -> str:
+    if not info.get("sha"):
+        return ""
+    t = f"Código {info['sha'][:7]}" + (f", de {info['data']}" if info.get("data") else "")
+    return t + (f". Última mudança: {info['msg']}" if info.get("msg") else "")
 
 
 def _jv():
@@ -7565,8 +7612,9 @@ def iniciar(funcao_jarvis) -> None:
                 r = "erro"
             finally:
                 ilha._procurando_att = False
-            msg = {"atualizado": "Atualização baixada|||Reinicio sozinho em instantes para usar a versão nova.",
-                   "em_dia": f"Você já está na versão mais nova|||Jarvis {_versao()}.",
+            cod = _texto_codigo(_info_codigo(buscar=True))
+            msg = {"atualizado": "Atualização baixada|||" + (cod + ". " if cod else "") + "Reinicio sozinho em instantes para usar a versão nova.",
+                   "em_dia": f"Você já está na versão mais nova|||Jarvis {_versao()}." + (f" {cod}." if cod else ""),
                    "sem_rede": "Sem acesso ao GitHub|||Confira a internet e tente de novo.",
                    }.get(r, "Não consegui atualizar|||Tento de novo sozinho daqui a pouco.")
             ponte.estado.emit("att_info", msg)
