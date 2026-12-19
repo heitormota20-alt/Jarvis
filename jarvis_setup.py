@@ -364,32 +364,32 @@ def executar() -> bool:
         return x, y, rot, esc, op
 
     def desenhar_robo(p, t, expr, lapis=None):
-        """Mascote quadradinho (modelo do Kobi) na caixa de 268 x 220. expr: onda, olhos, anotacoes, check.
-        Corpo escuro; o rosto (olhos, onda, check, anotacoes) em verde-limao."""
+        """Robo de 268 x 220 na origem (coordenadas do Figma). expr: onda, olhos, anotacoes, check."""
         preto = QColor(ESCURO)
-        lima = QColor(LIMA)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(13, 16, 10, 36))                              # sombra
-        p.drawEllipse(QPointF(134, 214), 80, 6)
         p.setBrush(preto)
-        p.drawRoundedRect(QRectF(26, 58, 216, 152), 60, 60)              # corpo
-        p.setBrush(lima)
+        p.drawRoundedRect(QRectF(128, 19, 12, 70), 6, 6)              # antena
+        p.drawEllipse(QPointF(134, 20), 20, 20)
+        p.drawRoundedRect(QRectF(0, 120, 40, 68), 15, 15)             # orelhas
+        p.drawRoundedRect(QRectF(228, 120, 40, 68), 15, 15)
+        p.drawRoundedRect(QRectF(26, 70, 216, 150), 53, 53)           # cabeca
+        p.setBrush(QColor(LIMA))
+        p.drawRoundedRect(QRectF(50, 95, 168, 100), 32, 32)           # visor
+        p.setBrush(preto)
         if expr == "onda":
             for i, (x, h) in enumerate(((16, 17), (29, 35), (42, 26), (55, 13), (85, 13), (98, 26), (111, 35), (124, 18))):
-                hh = max(10.0, 1.4 * h * (0.55 + 0.45 * abs(math.sin(t * 3.1 + i * 0.85))))
-                p.drawRoundedRect(QRectF(134 + (x - 70) * 1.4 - 5, 134 - hh / 2, 10, hh), 5, 5)
+                hh = max(8.0, h * (0.55 + 0.45 * abs(math.sin(t * 3.1 + i * 0.85))))
+                p.drawRoundedRect(QRectF(60 + x, 142 - hh / 2, 8, hh), 4, 4)
         elif expr == "olhos":
-            fech = 0.14 if (t % 4.2) > 4.06 else 1.0
-            dx = math.sin(t * 0.9) * 8
-            for cx in (95.0, 173.0):
-                eh = 64 * fech
-                p.drawRoundedRect(QRectF(cx + dx - 16, 134 - eh / 2, 32, eh), 16, min(16, eh / 2))
+            fech = 0.12 if (t % 4.2) > 4.06 else 1.0
+            for cx in (99.5, 168.5):
+                p.drawEllipse(QPointF(cx, 142.5), 15.5, 17.5 * fech)
         elif expr == "check":
             p.setBrush(Qt.NoBrush)
-            p.setPen(QPen(lima, 9, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            c = QPainterPath(QPointF(112, 136))
-            c.lineTo(128, 152)
-            c.lineTo(158, 118)
+            p.setPen(QPen(preto, 6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            c = QPainterPath(QPointF(120.5, 145.5))
+            c.lineTo(129.5, 154.5)
+            c.lineTo(147.5, 135.5)
             p.drawPath(c)
         elif expr == "anotacoes":                                  # o lapis escreve as tres linhas
             ciclo = t % 4.2
@@ -398,10 +398,10 @@ def executar() -> bool:
             for j, wl in enumerate(larguras):
                 ini = 0.3 + j * 1.0
                 f = max(0.0, min(1.0, (ciclo - ini) / 0.85))
-                y = 104 + 15 + j * 18
-                p.setBrush(QColor(198, 250, 51, 150))
+                y = 110 + 15 + j * 18
+                p.setBrush(QColor(13, 16, 10, 171))
                 p.drawEllipse(QRectF(84, y - 0.75, 6, 6))
-                p.setBrush(lima)
+                p.setBrush(preto)
                 if f > 0:
                     p.drawRoundedRect(QRectF(98, y, wl * f, 4.5), 2.25, 2.25)
                 if 0 < f < 1:

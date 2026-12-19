@@ -1,6 +1,6 @@
 ## Novidades da 1.0.27
 
-- **O robozinho voltou ao cartão de boas-vindas da Central**, com o visor em onda, como era antes.
+- **O robozinho voltou às telas grandes:** cartão de boas-vindas da Central e tela de primeiro uso, como era antes. O quadradinho fica só na ilha, onde o espaço é pequeno.
 
 ## Da 1.0.26
 
