@@ -545,6 +545,7 @@ def desenhar_robo(p: QPainter, cx: float, cy: float, tam: float, estado: str, t:
     elif humor == "dormindo":
         p.drawRoundedRect(QRectF(-w * 0.06, by - tam * 0.012, w * 0.12, tam * 0.024), 1.5, 1.5)
         p.setPen(com_alfa(cor, 0.9))
+        op0 = p.opacity()                        # respeita o fade do painel (motion v2)
         for k in range(2):
             fase = ((t * 0.6 + k * 0.5) % 1.0)
             f = QFont()
@@ -552,9 +553,9 @@ def desenhar_robo(p: QPainter, cx: float, cy: float, tam: float, estado: str, t:
             f.setPointSizeF(max(5.0, tam * (0.16 + 0.07 * k)))
             f.setBold(True)
             p.setFont(f)
-            p.setOpacity(max(0.0, 1.0 - fase))
+            p.setOpacity(op0 * max(0.0, 1.0 - fase))
             p.drawText(QPointF(w * 0.30 + k * tam * 0.15 + fase * tam * 0.08, -h * 0.30 - fase * tam * 0.35 - k * tam * 0.12), "z")
-        p.setOpacity(1.0)
+        p.setOpacity(op0)
         p.setPen(Qt.NoPen)
     elif estado == "falando":
         for i in range(5):
@@ -1560,17 +1561,26 @@ class Ilha(QWidget):
         agora = time.perf_counter()
         dt = min(0.05, max(0.001, agora - getattr(self, "_t_mola", agora - 0.016)))
         self._t_mola = agora
+        if self.expandida != getattr(self, "_exp_antes", False):
+            self._exp_antes = self.expandida
+            self._t_exp = time.time()          # o conteudo do painel entra com fade depois que a ilha cresce
         if forcar:
             self.larg, self.alt = aw, ah
             self._v_larg = self._v_alt = 0.0
         else:
-            # mola criticamente amortecida: leva o mesmo tempo (~250 ms) em qualquer taxa de quadros, sem quicar
-            w0 = 21.0
+            # motion v2 ("ilha_mola": "suave", padrao): ao crescer a mola passa um pouco do ponto e volta, como o
+            # cubic-bezier(.22,1.4,.36,1) do prototipo; ao encolher e na volta do quique ela e firme (sem quicar
+            # para baixo). "firme" = mola antiga, criticamente amortecida (~250 ms). Igual em qualquer taxa de quadros.
+            suave = str(_config().get("ilha_mola", "suave")).lower() != "firme"
             for _ in range(max(1, int(dt / 0.004))):
                 h = dt / max(1, int(dt / 0.004))
                 for nome, alvo in (("larg", aw), ("alt", ah)):
                     x, v = getattr(self, nome), getattr(self, "_v_" + nome, 0.0)
-                    v += (w0 * w0 * (alvo - x) - 2 * w0 * v) * h
+                    if suave and (alvo - x > 0.5 or v > 0):
+                        w0, zeta = 17.0, 0.58      # ~10% de passagem, assenta em ~0,45 s
+                    else:
+                        w0, zeta = 21.0, 1.0
+                    v += (w0 * w0 * (alvo - x) - 2 * zeta * w0 * v) * h
                     setattr(self, nome, x + v * h)
                     setattr(self, "_v_" + nome, v)
             for nome, alvo in (("larg", aw), ("alt", ah)):
@@ -2237,8 +2247,16 @@ class Ilha(QWidget):
             if self.expandida or self.mudo:
                 self._botao_mudo(p, r.right() - 26, cy)
         if self.expandida and self.alt > COMPACTO_H + 20:
-            p.setOpacity(max(0.0, min(1.0, (self.alt - COMPACTO_H - 20) / 60)))
+            f_alt = max(0.0, min(1.0, (self.alt - COMPACTO_H - 20) / 60))
+            # motion v2: o conteudo entra com fade 0,18 s depois de a ilha comecar a crescer e sobe 8 px (0,35 s)
+            f_t = max(0.0, min(1.0, (time.time() - getattr(self, "_t_exp", 0.0) - 0.18) / 0.35))
+            e = 1.0 - (1.0 - f_t) ** 3
+            p.save()
+            p.setOpacity(min(f_alt, e))
+            if e < 1.0:
+                p.translate(0, 8.0 * (1.0 - e))
             self._painel(p, r, t)
+            p.restore()
         p.end()
 
     def _desenhar_escuta(self, p, r, cor, t, humor) -> None:
