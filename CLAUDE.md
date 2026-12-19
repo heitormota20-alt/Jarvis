@@ -81,11 +81,11 @@ No código:
 - No PC do trabalho, o push só passa pelo Git Credential Manager: `git -c credential.https://github.com.helper= -c credential.https://github.com.helper=manager push origin main`.
 - Autor dos commits: `Heitor Mota <heitormota20-alt@users.noreply.github.com>`.
 
-## Pendências atuais (atualizado na 1.0.16, 18/12/2026)
+## Pendências atuais (atualizado na 1.0.17, 19/12/2026)
 
-**Próximo:** publicar o app no Google (páginas públicas + "Publicar app") para qualquer e-mail conseguir entrar; depois a instalação do zero com a 1.0.14 e o teste do WAHA. Veja "Onde paramos" acima.
+**Próximo:** instalar a 1.0.17 e validar os itens "Inspirado no Kobi" abaixo; publicar o app no Google (páginas públicas + "Publicar app") para qualquer e-mail conseguir entrar; depois o teste do WAHA. Veja "Onde paramos" acima.
 
-**Inspirado no Kobi + motion v2 (19/12/2026, branch `kobi-voz-cerebro-motion`, ainda não juntado na `main`)**
+**Inspirado no Kobi + motion v2 (19/12/2026, juntado na `main` e publicado no instalador 1.0.17)**
 Tudo feito no código, com autotestes passando; falta validar no PC:
 - [ ] Motion v2 da ilha (`jarvis_ilha._ajustar`, config `ilha_mola`: "suave" padrão, "firme" = antiga): ao abrir passa ~10% do tamanho e volta (~0,6 s); ao fechar não quica; o conteúdo do painel entra com fade 0,18 s depois, subindo 8 px. Simulado; falta ver no PC.
 - [ ] Quem entende sua voz (`jarvis_stt.py`, config `stt_motor`: auto | parakeet | whisper | groq). O Parakeet usa o **sherpa-onnx** (int8, ~490 MB, baixado sob demanda em `modelos/`). O int8 do onnx-asr devolvia lixo no Ryzen 5700G (CPU sem VNNI). Testado com o áudio dos reels: correto, carrega em 2 s, comando curto em ~0,2 s. O Groq só recebe o áudio do **pedido**, depois do nome (o nome é sempre procurado no PC). Falta: download pelo Jarvis instalado, uso real no microfone, Groq com chave real.

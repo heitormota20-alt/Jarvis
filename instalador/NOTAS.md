@@ -1,4 +1,14 @@
-## Novidades da 1.0.16
+## Novidades da 1.0.17
+
+- **Cérebro "Automático grátis":** o Jarvis usa o Groq e, se ele chegar no limite ou falhar, passa sozinho para o Gemini. É o recomendado no primeiro uso; basta colar a chave (o Jarvis reconhece de quem ela é). O cérebro local (Gemma) continua disponível, mas não é mais recomendado.
+- **Entende melhor a sua voz:** novo reconhecimento Parakeet, mais rápido e preciso em comandos curtos. Ele é baixado na primeira vez (~490 MB) e, se algo der errado, o Jarvis segue com o Whisper. Com a chave do Groq, só o seu pedido (depois do nome) vai para a nuvem; o nome é sempre reconhecido no seu PC.
+- **Dê outro nome ao assistente:** em Configurações › Cérebro, troque "Jarvis" pelo nome que quiser. Ele atende por "ei/oi + nome" e tolera um pequeno erro de pronúncia.
+- **Configurações › Cérebro de cara nova:** duas colunas, "Quem responde" e "Quem entende sua voz". E agora dá para buscar qualquer ajuste com **Ctrl+K**.
+- **Ilha mais macia:** ao abrir ela passa um pouquinho do tamanho e volta, ao fechar não quica, e o conteúdo entra suave.
+- **Board de referências por voz:** "monta um board da pasta X" abre no navegador um mural com as imagens da pasta (nada é alterado nela).
+- O cérebro local agora fica dentro da pasta do Jarvis: sem instalar o Ollama no Windows, sem ícone na bandeja e sem iniciar com o PC. Ele só liga quando é usado, e desinstalar o Jarvis apaga tudo.
+
+## Da 1.0.16
 
 - **O Jarvis tem nome próprio no Gerenciador de Tarefas:** aparece como "Jarvis", com o ícone do robô, num processo só (antes eram dois "Python"). Ele fica em "Processos em segundo plano", porque a ilha não tem botão na barra de tarefas.
 - **Capa da música maior e nítida** na ilha recolhida: quase da altura da ilha, com cantos arredondados.
