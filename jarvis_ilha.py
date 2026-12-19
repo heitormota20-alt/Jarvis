@@ -7266,7 +7266,7 @@ def _icone() -> QIcon:
     pm.fill(Qt.transparent)
     q = QPainter(pm)
     q.setRenderHint(QPainter.Antialiasing)
-    desenhar_mascote_simples(q, 32, 32, 54, 0.0, cor=QColor(CORES["ocioso"]))
+    desenhar_robo(q, 32, 34, 52, "ocioso", 0.0, QColor(CORES["ocioso"]))
     q.end()
     return QIcon(pm)
 

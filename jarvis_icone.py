@@ -3,7 +3,7 @@
     renderizar(modelo, cor, tam)  -> QImage com o icone (para previa nos Ajustes ou para salvar)
     aplicar(modelo, cor)          -> grava jarvis.ico (varios tamanhos) e jarvis_icone.png ao lado do codigo
 
-Modelos: "limao" (fundo na cor do robo, mascote escuro), "preto", "branco", "degrade".
+Modelos: "limao" (fundo na cor do robo, robo escuro - o icone original), "preto", "branco", "degrade".
 """
 import os
 import subprocess
@@ -44,17 +44,22 @@ def renderizar(modelo: str, cor: QColor, tam: int = 256) -> QImage:
     p.setPen(Qt.NoPen)
     p.setBrush(fundo)
     p.drawRoundedRect(QRectF(0, 0, S, S), S * 0.22, S * 0.22)
-    # o mascote quadradinho (modelo do Kobi): corpo arredondado com dois olhos em pilula, mesmas proporcoes da ilha
-    cx, cy = S / 2, S / 2
-    larg = S * 0.64
-    alt = larg * 0.74
+    # o robo (proporcoes tiradas do icone original, em fracoes do lado)
+    cx = S / 2
     p.setBrush(fg)
-    p.drawRoundedRect(QRectF(cx - larg / 2, cy - alt / 2, larg, alt), larg * 0.28, larg * 0.28)
-    ew, eh, gap = larg * 0.15, alt * 0.42, larg * 0.36
-    p.setBrush(fundo)
-    for lado in (-1, 1):
-        x = cx + lado * gap / 2
-        p.drawRoundedRect(QRectF(x - ew / 2, cy - eh / 2, ew, eh), ew / 2, ew / 2)
+    ant_y = S * 0.2456
+    p.drawRect(QRectF(cx - S * 0.0235, ant_y, S * 0.047, S * 0.14))                       # haste
+    p.drawEllipse(QPointF(cx, ant_y), S * 0.0646, S * 0.0646)                              # bolinha
+    for lado in (-1, 1):                                                                   # orelhas
+        x0 = cx - S * 0.3365 if lado < 0 else cx + S * 0.2395
+        p.drawRoundedRect(QRectF(x0, S * 0.447, S * 0.097, S * 0.173), S * 0.045, S * 0.045)
+    p.drawRoundedRect(QRectF(cx - S * 0.261, S * 0.343, S * 0.522, S * 0.367), S * 0.105, S * 0.105)   # cabeca
+    p.setBrush(fundo)                                                                       # viseira
+    p.drawRoundedRect(QRectF(cx - S * 0.2312, S * 0.4226, S * 0.4625, S * 0.2233), S * 0.082, S * 0.082)
+    p.setBrush(fg)                                                                          # degrau da viseira
+    p.drawRoundedRect(QRectF(cx - S * 0.0858, S * 0.4226 - 1, S * 0.1715, S * 0.0245 + 1), S * 0.012, S * 0.012)
+    for lado in (-1, 1):                                                                    # olhos
+        p.drawEllipse(QPointF(cx + lado * S * 0.1083, S * 0.546), S * 0.0526, S * 0.0526)
     p.end()
     return img
 
