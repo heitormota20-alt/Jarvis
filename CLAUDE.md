@@ -90,7 +90,7 @@ No código:
 - [ ] Mascote simples com as 13 expressões e a cor do usuário (`desenhar_mascote_simples(..., humor, cor)`, cor = `cor_estado("ocioso")`). Olho claro quando a cor é escura.
 - [ ] Pomodoro com o ciclo visível e com música (`_chip_foco`): "Foco/Pausa", 4 bolinhas do ciclo, anel e tempo. A letra da música não passa mais na frente do foco/timer (`_texto_letra`).
 - [ ] Ilha expandida no modelo do Kobi (`_previa_ok`, `_previa`, `_botoes_previa`, config `ilha_previa`, padrão ligado): passar o mouse mostra o cartão de música (com música) ou do relógio (sem música, com os botões fixar e expandir). O painel inteiro abre no clique.
-- [ ] Pergunta rápida (Ctrl+Alt+Espaço, `abrir_rapida`): caixa na ilha; Enter manda para `processar_texto(..., rapido=True)` e a resposta sai escrita num cartão, sem voz. Esc fecha.
+- [ ] Pergunta rápida (Ctrl+Alt+J desde a 1.0.25, antes Ctrl+Alt+Espaço; o painel não tem mais atalho, abre com clique; `abrir_rapida`): caixa na ilha; Enter manda para `processar_texto(..., rapido=True)` e a resposta sai escrita num cartão, sem voz. Esc fecha.
 - [ ] Páginas da ilha reordenáveis e ocultáveis (Ajustes > Páginas da ilha, `_menu`, config `menu_ordem` e `menu_ocultas`). Início não some.
 - [ ] 1.0.21: arrastar os ícones da barra do painel para reordenar (`_aba_press`, `_aba_arr`, `_menu_exibido`, `_soltar_aba`) e botão direito num ícone (`_menu_aba`: ocultar, mostrar ocultas, organizar, padrão).
 - [ ] 1.0.21: mascote "quadrado" (Kobi) como padrão em todo o painel (`estilo_mascote`, `_brilho_mascote`); um "robo" salvo antes vira quadrado até a pessoa escolher de novo ("v2"). Ícone da aba Robô virou o quadradinho.
@@ -128,7 +128,7 @@ Tudo feito no código, com autotestes passando; falta validar no PC:
 
 **Ferramentas rápidas (inspiradas no Nusa)**
 - [x] Calculadora e câmbio por voz, aprovado no PC em 19/12 (`jarvis_calc.py`, cotação da AwesomeAPI, 1.0.15): feito e com a cotação real conferida no PC (18/12); falta a calculadora visual na ilha
-- [ ] Atalho de pergunta rápida: caixa na ilha, resposta escrita (feito na 1.0.20, Ctrl+Alt+Espaço; falta validar no PC)
+- [ ] Atalho de pergunta rápida: caixa na ilha, resposta escrita (feito na 1.0.20; atalho Ctrl+Alt+J desde a 1.0.25; falta validar no PC)
 - [ ] OCR de tela por atalho (OCR nativo do Windows, offline)
 - [ ] Tradução lado a lado com detecção de idioma (PT, EN, ES)
 - [ ] Páginas da ilha reordenáveis e ocultáveis nos Ajustes (feito na 1.0.20; falta validar no PC)

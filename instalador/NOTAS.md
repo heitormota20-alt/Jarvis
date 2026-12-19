@@ -1,4 +1,8 @@
-## Novidades da 1.0.24
+## Novidades da 1.0.25
+
+- **Pergunta rápida agora é Ctrl+Alt+J:** aperte, escreva e dê Enter; a resposta aparece escrita na ilha. O Ctrl+Alt+Espaço deixou de funcionar, e o painel da ilha abre só com um clique.
+
+## Da 1.0.24
 
 - **O ícone do app voltou a ser o robô:** atalho, barra de tarefas e instalador ficam com o ícone de sempre. O quadradinho continua na Central, na tela de primeiro uso e na ilha.
 
@@ -23,7 +27,7 @@
 - **O mascote voltou a ter as 13 expressões** (feliz, apaixonado, piscadinha, bocejo, tonto, comemorando, surpreso, irritado, dormindo, triste, desconfiado, envergonhado e pensativo) e agora segue a cor que você escolheu.
 - **Pomodoro com o ciclo visível, mesmo com música:** a ilha mostra Foco ou Pausa, as 4 bolinhas do ciclo, o anel e o tempo. A letra da música não esconde mais o foco.
 - **Ilha expandida no modelo do Kobi:** passe o mouse na ilha e aparece o cartão da música (ou o relógio, se nada estiver tocando). Clique para abrir o painel completo.
-- **Pergunta rápida:** aperte Ctrl+Alt+Espaço, escreva e dê Enter. A resposta aparece escrita na ilha, sem voz.
+- **Pergunta rápida:** aperte Ctrl+Alt+Espaço (Ctrl+Alt+J a partir da 1.0.25), escreva e dê Enter. A resposta aparece escrita na ilha, sem voz.
 - **Páginas da ilha do seu jeito:** em Ajustes › Páginas da ilha, mude a ordem com as setas e esconda as que não usa.
 
 ## Da 1.0.19

@@ -1797,7 +1797,7 @@ class Ilha(QWidget):
     def _alvo(self):
         self._modo_sutil = False
         if getattr(self, "rapida", False):
-            return 470.0, 40.0                       # pergunta rapida (Ctrl+Alt+Espaco): mascote + caixa de texto
+            return 470.0, 40.0                       # pergunta rapida (Ctrl+Alt+J): mascote + caixa de texto
         if self.expandida:
             return float(EXP_W), float(EXP_H)
         av = self._aviso_ativo()
@@ -5342,7 +5342,7 @@ class Ilha(QWidget):
             self.mudar_estado("ok", "Guardado" if msg.startswith("Guardado") else "Ops")
         threading.Thread(target=run, daemon=True).start()
 
-    # ------------------------------------------------------------ pergunta rapida (Ctrl+Alt+Espaco)
+    # ------------------------------------------------------------ pergunta rapida (Ctrl+Alt+J)
     def _criar_rapida(self):
         from PySide6.QtWidgets import QLineEdit
         ilha = self
@@ -6723,29 +6723,25 @@ def _buscar_agenda():
 
 
 def _hotkey(ponte: Ponte) -> None:
-    """Atalho global Ctrl+Alt+J: abre/fecha o painel da ilha."""
+    """Atalhos globais. Ctrl+Alt+J: pergunta rapida (o painel abre so com clique na ilha)."""
     try:
         import ctypes
         from ctypes import wintypes
         u = ctypes.windll.user32
-        if not u.RegisterHotKey(None, 1, 0x0002 | 0x0001 | 0x4000, ord("J")):
-            return
+        u.RegisterHotKey(None, 1, 0x0002 | 0x0001 | 0x4000, ord("J"))   # Ctrl+Alt+J: pergunta rapida
         u.RegisterHotKey(None, 2, 0x0002 | 0x0001 | 0x4000, ord("Y"))   # Ctrl+Alt+Y: permitir (Claude Code)
         u.RegisterHotKey(None, 3, 0x0002 | 0x0001 | 0x4000, ord("N"))   # Ctrl+Alt+N: negar (Claude Code)
         u.RegisterHotKey(None, 4, 0x0002 | 0x0001 | 0x4000, ord("C"))   # Ctrl+Alt+C: abrir o chat
         u.RegisterHotKey(None, 5, 0x0002 | 0x0001 | 0x4000, ord("M"))   # Ctrl+Alt+M: mutar / desmutar o Jarvis
-        u.RegisterHotKey(None, 6, 0x0002 | 0x0001 | 0x4000, 0x20)       # Ctrl+Alt+Espaco: pergunta rapida
         msg = wintypes.MSG()
         while u.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
             if msg.message == 0x0312:
                 if msg.wParam == 1:
-                    ponte.dados.emit({"alternar": True})
+                    ponte.dados.emit({"rapida": True})
                 elif msg.wParam == 4:
                     ponte.abrir.emit()
                 elif msg.wParam == 5:
                     _jv().alternar_mudo()
-                elif msg.wParam == 6:
-                    ponte.dados.emit({"rapida": True})
                 elif CC is not None:
                     ok = CC.responder("allow" if msg.wParam == 2 else "deny")
                     print("atalho de teclado:", "permitir" if msg.wParam == 2 else "negar", "->", ok, flush=True)

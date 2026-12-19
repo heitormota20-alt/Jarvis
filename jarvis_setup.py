@@ -168,7 +168,7 @@ MUSGO = "#42563A"         # links e rotulos mono
 VERDE = "#567425"         # passo atual, borda de foco e de selecionado
 ERRO = "#B42318"
 AJUDA_URL = "https://github.com/heitormota20-alt/Jarvis#readme"
-ATALHO_PAINEL = "Ctrl + Alt + J"      # atalho global real (jarvis_ilha._hotkey): abre/fecha o painel da ilha
+ATALHO_PAINEL = "Ctrl + Alt + J"      # atalho global real (jarvis_ilha._hotkey): pergunta rapida
 
 OBJETIVOS = [   # chave, texto do cartao, (titulo, subtitulo) da "ilha" do painel verde, dica do final, icone da ilha
     ("foco", "Aumentar o meu foco", ("Modo foco", "Mantenha a atenção no que importa"),
@@ -1431,7 +1431,7 @@ def executar() -> bool:
             p.setPen(QColor(CINZA))
             p.setFont(F(13, escala=False))
             p.drawText(QRectF(chip.right() + 12, 521, 800, 60), Qt.AlignVCenter | Qt.AlignLeft,
-                       "Abre o painel do Jarvis de qualquer janela. Ou é só dizer “Jarvis”.")
+                       "Pergunte por escrito de qualquer janela; a resposta aparece na ilha. Ou é só dizer “Jarvis”.")
 
     # ---------------------------------------------------------------- janela
     class PainelForm(QWidget):
@@ -1983,7 +1983,7 @@ def executar() -> bool:
             self.c_mic.clicked.connect(self._teste_mic)
             self.c_voz = Cartao("VOZ", "Voz do Jarvis", "", "Alterar", sigla_px=8)
             self.c_voz.clicked.connect(self._menu_voz)
-            atalho = Cartao("⌨", "Atalho global", "Abra o painel do Jarvis de qualquer janela.", ATALHO_PAINEL, clicavel=False)
+            atalho = Cartao("⌨", "Atalho global", "Pergunte por escrito de qualquer janela.", ATALHO_PAINEL, clicavel=False)
             for k, c in enumerate((self.c_mic, self.c_voz, atalho)):
                 c.setFixedWidth(s(400))
                 if k:

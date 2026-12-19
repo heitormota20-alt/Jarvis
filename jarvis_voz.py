@@ -6693,7 +6693,7 @@ def limpar_chat() -> None:
 
 def processar_texto(fala: str, rapido: bool = False) -> None:
     """Mesmo caminho da voz, mas para uma mensagem digitada na janela do chat.
-    rapido=True (pergunta rapida, Ctrl+Alt+Espaco): a resposta sai escrita num cartao da ilha, sem falar."""
+    rapido=True (pergunta rapida, Ctrl+Alt+J): a resposta sai escrita num cartao da ilha, sem falar."""
     fala = (fala or "").strip()
     if not fala:
         return
