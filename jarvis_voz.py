@@ -668,6 +668,40 @@ SCRIPT_ABRIR_APP = (
     "else{exit 3}"
 )
 SCRIPT_URL = "Start-Process $env:JARVIS_ALVO"
+# O reconhecimento de voz costuma trocar o nome de alguns programas ("abre o Cloud" = Claude).
+_APELIDOS_APP = {"cloud": "claude", "claud": "claude", "clode": "claude", "claudio": "claude", "cloude": "claude",
+                 "clau": "claude", "crome": "chrome", "cromo": "chrome", "spotfy": "spotify", "espotify": "spotify",
+                 "fotoshop": "photoshop", "figuima": "figma"}
+
+
+def _abrir_app_rapido(alvo: str) -> str:
+    """Abre pelo cache de apps do Windows (jarvis_apps_cache.json, feito pelo menu de apps) sem esperar o
+    Get-StartApps, que pode passar de 20 s. Devolve o nome do app aberto, ou "" se nao achou."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "jarvis_apps_cache.json"),
+                  encoding="utf-8-sig") as f:
+            apps = json.load(f).get("apps", [])
+    except (OSError, ValueError):
+        return ""
+    chave = _sem_acento(alvo).strip()
+    def achar(q: str):
+        if not q:
+            return None
+        exatos = [a for a in apps if _sem_acento(a.get("nome", "")) == q]
+        if exatos:
+            return exatos[0]
+        perto = [a for a in apps if re.search(r"\b" + re.escape(q) + r"\b", _sem_acento(a.get("nome", "")))]
+        return min(perto, key=lambda a: len(a["nome"])) if perto else None
+    # o apelido vale primeiro ("cloud" abre o Claude, nao o iCloud), se o programa existir
+    app = achar(_APELIDOS_APP.get(chave, "")) or achar(chave)
+    if not app or not app.get("id"):
+        return ""
+    try:
+        subprocess.Popen(["explorer.exe", "shell:AppsFolder\\" + app["id"]],
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except OSError:
+        return ""
+    return app["nome"]
 # Teclas de midia do Windows (codigos virtuais): play/pause 179, proxima 176, anterior 177,
 # volume+ 175, volume- 174, mudo 173.
 TECLAS_MIDIA = {
@@ -5065,7 +5099,13 @@ def executar_acao(acao):
             alvo = str(acao.get("alvo", "")).strip()
             if not alvo:
                 return False, "Nao entendi qual programa abrir."
-            r = _ps(SCRIPT_ABRIR_APP, alvo)
+            nome_rapido = _abrir_app_rapido(alvo)          # lista em cache: abre na hora, sem PowerShell
+            if nome_rapido:
+                return True, nome_rapido
+            try:
+                r = _ps(SCRIPT_ABRIR_APP, _APELIDOS_APP.get(_sem_acento(alvo).strip(), alvo), timeout=45)
+            except subprocess.TimeoutExpired:
+                return False, f"O Windows demorou demais para achar o {alvo}. Tenta de novo em alguns segundos."
             if r.returncode == 0:
                 return True, (r.stdout or alvo).strip()
             chave = _sem_acento(alvo).strip()
