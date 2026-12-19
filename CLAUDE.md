@@ -81,7 +81,17 @@ No código:
 - No PC do trabalho, o push só passa pelo Git Credential Manager: `git -c credential.https://github.com.helper= -c credential.https://github.com.helper=manager push origin main`.
 - Autor dos commits: `Heitor Mota <heitormota20-alt@users.noreply.github.com>`.
 
-## Pendências atuais (atualizado na 1.0.17, 19/12/2026)
+## Pendências atuais (atualizado na 1.0.20, 19/12/2026)
+
+**Retorno do teste no PC (19/12, versão 1.0.19):** integrações todas testadas e funcionando; calculadora/câmbio por voz e lembrete 10 min antes aprovados; borda luminosa descartada; saúde do PC reprovada (não tinha comando de diagnóstico, corrigido na 1.0.20); expressões e cor do mascote tinham sumido com a ilha nova (voltaram na 1.0.20); pomodoro só aparecia sem música (corrigido na 1.0.20).
+
+**Novo na 1.0.20 (feito no código e renderizado fora da tela; falta validar no PC):**
+- [ ] Diagnóstico do PC por voz (`jarvis_voz._resposta_saude`, `_RE_SAUDE`): "faz um diagnóstico do PC", "como está o PC", "o PC tá lento", "quanta memória tô usando". Lê RAM, CPU, disco e vídeo na hora, fala o resumo e mostra o cartão `saude_card` com "Ver sistema" e "Otimizar". Testado com os dados reais do PC de casa.
+- [ ] Mascote simples com as 13 expressões e a cor do usuário (`desenhar_mascote_simples(..., humor, cor)`, cor = `cor_estado("ocioso")`). Olho claro quando a cor é escura.
+- [ ] Pomodoro com o ciclo visível e com música (`_chip_foco`): "Foco/Pausa", 4 bolinhas do ciclo, anel e tempo. A letra da música não passa mais na frente do foco/timer (`_texto_letra`).
+- [ ] Ilha expandida no modelo do Kobi (`_previa_ok`, `_previa`, `_botoes_previa`, config `ilha_previa`, padrão ligado): passar o mouse mostra o cartão de música (com música) ou do relógio (sem música, com os botões fixar e expandir). O painel inteiro abre no clique.
+- [ ] Pergunta rápida (Ctrl+Alt+Espaço, `abrir_rapida`): caixa na ilha; Enter manda para `processar_texto(..., rapido=True)` e a resposta sai escrita num cartão, sem voz. Esc fecha.
+- [ ] Páginas da ilha reordenáveis e ocultáveis (Ajustes > Páginas da ilha, `_menu`, config `menu_ordem` e `menu_ocultas`). Início não some.
 
 **Próximo:** instalar a 1.0.17 e validar os itens "Inspirado no Kobi" abaixo; publicar o app no Google (páginas públicas + "Publicar app") para qualquer e-mail conseguir entrar; depois o teste do WAHA. Veja "Onde paramos" acima.
 
@@ -112,14 +122,14 @@ Tudo feito no código, com autotestes passando; falta validar no PC:
 - [x] README atualizado com o cadastro e o novo fluxo do primeiro uso
 
 **Ferramentas rápidas (inspiradas no Nusa)**
-- [ ] Calculadora e câmbio por voz (`jarvis_calc.py`, cotação da AwesomeAPI, 1.0.15): feito e com a cotação real conferida no PC (18/12); falta a calculadora visual na ilha
-- [ ] Atalho de pergunta rápida: caixa na ilha, resposta escrita
+- [x] Calculadora e câmbio por voz, aprovado no PC em 19/12 (`jarvis_calc.py`, cotação da AwesomeAPI, 1.0.15): feito e com a cotação real conferida no PC (18/12); falta a calculadora visual na ilha
+- [ ] Atalho de pergunta rápida: caixa na ilha, resposta escrita (feito na 1.0.20, Ctrl+Alt+Espaço; falta validar no PC)
 - [ ] OCR de tela por atalho (OCR nativo do Windows, offline)
 - [ ] Tradução lado a lado com detecção de idioma (PT, EN, ES)
-- [ ] Páginas da ilha reordenáveis e ocultáveis nos Ajustes
-- [ ] Borda luminosa fina no vidro e luz do clima na cor do céu
-- [ ] Pomodoro com o ciclo inteiro visível e lembretes suaves
-- [ ] Lembrete 10 min antes de cada compromisso da agenda (`_vigia_agenda`, config `agenda_lembrete_min`, 0 desliga; 1.0.15): feito no código, falta validar no PC com um compromisso real
+- [ ] Páginas da ilha reordenáveis e ocultáveis nos Ajustes (feito na 1.0.20; falta validar no PC)
+- ~~Borda luminosa fina no vidro e luz do clima na cor do céu~~ (descartado pelo usuário em 19/12)
+- [ ] Pomodoro com o ciclo inteiro visível e lembretes suaves (aprovado em parte em 19/12: falhava com mídia tocando; corrigido na 1.0.20, falta validar)
+- [x] Lembrete 10 min antes de cada compromisso da agenda, aprovado no PC em 19/12 (`_vigia_agenda`, config `agenda_lembrete_min`, 0 desliga; 1.0.15): feito no código, falta validar no PC com um compromisso real
 - [ ] Validar no PC o alarme de prioridade máxima (apito, tela toda, "Ok, tomei")
 - [ ] Aviso de atualização com progresso na ilha; economia de bateria reagindo ao modo do Windows
 

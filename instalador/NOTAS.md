@@ -1,4 +1,13 @@
-## Novidades da 1.0.19
+## Novidades da 1.0.20
+
+- **Diagnóstico do PC por voz:** diga "faz um diagnóstico do PC", "como está o PC" ou "o PC tá lento". O Jarvis lê memória, processador, disco e placa de vídeo, fala o resumo e mostra um cartão com "Ver sistema" e "Otimizar".
+- **O mascote voltou a ter as 13 expressões** (feliz, apaixonado, piscadinha, bocejo, tonto, comemorando, surpreso, irritado, dormindo, triste, desconfiado, envergonhado e pensativo) e agora segue a cor que você escolheu.
+- **Pomodoro com o ciclo visível, mesmo com música:** a ilha mostra Foco ou Pausa, as 4 bolinhas do ciclo, o anel e o tempo. A letra da música não esconde mais o foco.
+- **Ilha expandida no modelo do Kobi:** passe o mouse na ilha e aparece o cartão da música (ou o relógio, se nada estiver tocando). Clique para abrir o painel completo.
+- **Pergunta rápida:** aperte Ctrl+Alt+Espaço, escreva e dê Enter. A resposta aparece escrita na ilha, sem voz.
+- **Páginas da ilha do seu jeito:** em Ajustes › Páginas da ilha, mude a ordem com as setas e esconda as que não usa.
+
+## Da 1.0.19
 
 - **Todoist em um clique:** clique em "Conectar com Todoist", entre como você já entra no Todoist (pode ser com "Continuar com Google") e clique em Permitir. Sem copiar token. O Jarvis renova o acesso sozinho.
 - **Ilha igual à do Kobi:** o mascote virou um quadradinho branco com dois olhos. A linha recolhida ficou fina, com ponto ciano, capa, equalizador, título e artista.

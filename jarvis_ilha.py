@@ -668,13 +668,34 @@ LAVANDA = QColor(167, 139, 250)     # roxo do modelo do Kobi: escuta, pontinhos 
 CIANO = QColor(56, 214, 224)       # ponto de status na ilha recolhida
 
 
-def desenhar_mascote_simples(p, cx, cy, larg, t, olhar=(0.0, 0.0), estado="ocioso", humor=None):
-    """Mascote do modelo do Kobi: um quadradinho branco com dois olhos. Pisca, olha para o mouse e pensa de lado."""
+def desenhar_mascote_simples(p, cx, cy, larg, t, olhar=(0.0, 0.0), estado="ocioso", humor=None, cor=None):
+    """Mascote do modelo do Kobi: um quadradinho com dois olhos, na cor escolhida pelo usuario (Ajustes > Mascote).
+    Pisca, olha para o mouse, pensa de lado e faz as 13 expressoes (humor)."""
+    if cor is None:
+        cor = cor_estado("ocioso")
+    corpo = QColor(cor)
+    if humor == "irritado":
+        corpo = QColor(255, 105, 150)
+    # olho escuro em corpo claro e olho claro em corpo escuro (cor muito escura escolhida pelo usuario)
+    escuro = corpo.lightnessF() > 0.42
+    tinta = QColor(18, 20, 28) if escuro else QColor(246, 247, 251)
     p.save()
+    dt_ = time.time() - _TOQUE_T[0]
+    sq = math.exp(-dt_ * 5.5) * math.sin(dt_ * 22) * 0.14 if dt_ < 1.0 else 0.0
+    ox = math.sin(t * 55) * larg * 0.03 if humor == "irritado" else 0.0
+    oy = -abs(math.sin(t * 8)) * larg * 0.12 if humor == "comemorando" else 0.0
+    if humor == "tonto":
+        ox += math.sin(t * 13) * larg * 0.04
+    p.translate(cx + ox, cy + oy + larg * 0.25 * sq)
+    if humor == "tonto":
+        p.rotate(math.sin(t * 9) * 6)
+    p.scale(1 + sq * 0.8, 1 - sq)
     alt = larg * 0.74
-    ret = QRectF(cx - larg / 2, cy - alt / 2, larg, alt)
+    ret = QRectF(-larg / 2, -alt / 2, larg, alt)
+    if humor == "comemorando":
+        _brilhos(p, 0, 0, larg * 1.1, t * 2.2, QColor(255, 214, 90), 5)
     p.setPen(Qt.NoPen)
-    p.setBrush(QColor(246, 247, 251))
+    p.setBrush(corpo)
     p.drawRoundedRect(ret, larg * 0.28, larg * 0.28)
     ew, eh = larg * 0.15, alt * 0.42
     gap = larg * 0.36
@@ -682,17 +703,105 @@ def desenhar_mascote_simples(p, cx, cy, larg, t, olhar=(0.0, 0.0), estado="ocios
     dy = olhar[1] * alt * 0.06
     if estado == "pensando":
         dx = math.sin(t * 3.2) * larg * 0.08
+        eh *= 0.8
+    elif estado == "ouvindo":
+        eh *= 1.1
+    elif estado == "falando":
+        eh *= 0.88 + 0.12 * math.sin(t * 9)
     fase = (t + 0.7) % 3.9                     # pisca a cada ~4 s
-    if fase < 0.13:
+    if fase < 0.13 and humor not in ("dormindo", "feliz", "comemorando", "apaixonado", "tonto"):
         eh *= max(0.15, abs(fase - 0.065) / 0.065)
-    p.setBrush(QColor(22, 24, 32))
-    if humor == "dormindo":
-        p.setPen(QPen(QColor(22, 24, 32), max(1.0, larg * 0.08), Qt.SolidLine, Qt.RoundCap))
+    lw = max(1.0, larg * 0.085)
+    caneta = QPen(tinta, lw, Qt.SolidLine, Qt.RoundCap)
+    rosa = QColor(255, 120, 160, 150)
+
+    def arco(x, cima=True):
+        p.setBrush(Qt.NoBrush)
+        p.setPen(caneta)
+        rr = QRectF(x - ew * 1.05, -eh * 0.30 + (0 if cima else -eh * 0.2), ew * 2.1, eh * 0.9)
+        p.drawArc(rr, (20 if cima else 200) * 16, 140 * 16)
+        p.setPen(Qt.NoPen)
+
+    def linha(x0, y0, x1, y1):
+        p.setPen(caneta)
+        p.drawLine(QPointF(x0, y0), QPointF(x1, y1))
+        p.setPen(Qt.NoPen)
+
+    for s in (-1, 1):
+        x = s * gap / 2 + dx
+        y = dy
+        olho = QRectF(x - ew / 2, y - eh / 2, ew, eh)
+        if humor == "dormindo":
+            linha(x - ew, y + eh * 0.1, x + ew, y + eh * 0.1)
+            continue
+        if humor in ("feliz", "comemorando") or (humor == "piscadinha" and s == 1):
+            arco(x)
+            continue
+        if humor == "apaixonado":
+            _coracao(p, x, y, ew * (2.6 + 0.3 * math.sin(t * 7)), QColor(255, 80, 130))
+            continue
+        if humor == "tonto":
+            _espiral(p, x, y, ew * 1.1, t * s, tinta, max(0.8, larg * 0.05))
+            continue
+        if humor == "bocejo":
+            linha(x - ew * 0.9, y - eh * 0.05 + s * eh * 0.08, x + ew * 0.9, y + eh * 0.12)
+            continue
+        if humor == "irritado":                    # sobrancelha brava em V
+            linha(x - ew * 1.0, y - eh * 0.55 - s * eh * 0.22, x + ew * 1.0, y - eh * 0.55 + s * eh * 0.22)
+            olho = QRectF(x - ew / 2, y - eh * 0.25, ew, eh * 0.6)
+        elif humor == "triste":                    # sobrancelha caida para fora + lagrima
+            linha(x - s * ew * 0.9, y - eh * 0.75, x + s * ew * 0.9, y - eh * 0.45)
+            olho = QRectF(x - ew / 2, y - eh * 0.2, ew, eh * 0.6)
+            if s == 1:
+                gy = y + eh * 0.4 + (t * larg * 0.35) % (larg * 0.25)
+                p.setBrush(QColor(110, 190, 255, 220))
+                p.drawEllipse(QPointF(x + ew * 0.6, gy), larg * 0.04, larg * 0.055)
+        elif humor == "desconfiado":               # meio fechado, olhando de lado
+            fech = 0.42 if s == -1 else 0.6
+            olho = QRectF(x - ew / 2 + larg * 0.05, y + eh * (0.5 - fech) - eh * 0.0, ew, eh * fech)
+            linha(olho.left() - ew * 0.4, olho.top() - lw, olho.right() + ew * 0.4, olho.top() - lw - (eh * 0.15 if s == 1 else 0))
+        elif humor == "envergonhado":              # olha para baixo, bochecha rosada
+            olho = QRectF(x - ew / 2, y - eh * 0.15, ew, eh * 0.7)
+        elif humor == "pensativo":                 # olha para cima e para o lado
+            olho = QRectF(x - ew / 2 + larg * 0.05, y - eh * 0.75, ew, eh * 0.8)
+        elif humor == "surpreso":                  # olhos redondos e grandes
+            olho = QRectF(x - ew * 0.95, y - eh * 0.62, ew * 1.9, eh * 1.24)
+        p.setBrush(tinta)
+        p.drawRoundedRect(olho, olho.width() / 2, olho.width() / 2)
+    # bochechas, boca e extras pequenos (cabem no quadradinho de 17 px)
+    if humor in ("apaixonado", "piscadinha", "envergonhado"):
+        p.setBrush(rosa)
         for s in (-1, 1):
-            p.drawLine(QPointF(cx + s * gap / 2 - ew, cy + 1), QPointF(cx + s * gap / 2 + ew, cy + 1))
-    else:
-        for s in (-1, 1):
-            p.drawRoundedRect(QRectF(cx + s * gap / 2 - ew / 2 + dx, cy - eh / 2 + dy, ew, eh), ew / 2, ew / 2)
+            p.drawEllipse(QPointF(s * larg * 0.33, alt * 0.24), larg * 0.08, larg * 0.05)
+    if humor == "bocejo":
+        ab = 0.5 + 0.5 * math.sin(t * 3.2)
+        p.setBrush(tinta)
+        p.drawEllipse(QPointF(0, alt * 0.27), larg * 0.06, larg * (0.04 + 0.04 * ab))
+    elif humor == "surpreso":
+        p.setBrush(tinta)
+        p.drawEllipse(QPointF(0, alt * 0.30), larg * 0.05, larg * 0.06)
+    elif humor == "comemorando":
+        p.setBrush(tinta)
+        p.drawChord(QRectF(-larg * 0.13, alt * 0.14, larg * 0.26, larg * 0.18), 180 * 16, 180 * 16)
+    if humor == "dormindo":                        # "z" subindo
+        op0 = p.opacity()
+        f = QFont()
+        f.setFamilies(FAMILIAS)
+        f.setPointSizeF(max(4.5, larg * 0.32))
+        f.setBold(True)
+        p.setFont(f)
+        p.setPen(com_alfa(corpo.lighter(130), 0.95))
+        fz = (t * 0.6) % 1.0
+        p.setOpacity(op0 * max(0.0, 1.0 - fz))
+        p.drawText(QPointF(larg * 0.42 + fz * larg * 0.15, -alt * 0.35 - fz * larg * 0.45), "z")
+        p.setOpacity(op0)
+        p.setPen(Qt.NoPen)
+    elif humor == "pensativo":
+        p.setBrush(com_alfa(corpo.lighter(140), 0.85))
+        for k in range(3):
+            fz = (t * 1.5 + k * 0.33) % 1.0
+            p.drawEllipse(QPointF(larg * 0.62 + k * larg * 0.13, -alt * 0.45 - k * larg * 0.1),
+                          larg * 0.035 * (0.6 + fz), larg * 0.035 * (0.6 + fz))
     p.restore()
 
 
@@ -1147,6 +1256,7 @@ class Ilha(QWidget):
         ponte.dados.connect(self.atualizar_dados)
         QApplication.clipboard().dataChanged.connect(self._copiou)
         self._criar_chat_campo()
+        self._criar_rapida()
         ponte.chat.connect(lambda: setattr(self, "chat_scroll", 0))
         ponte.abrir.connect(self.abrir_chat)
         self.timer = QTimer(self)
@@ -1253,6 +1363,36 @@ class Ilha(QWidget):
                 self.aviso = None
             self.empurrar_aviso({"app": "Atualização", "titulo": titulo, "texto": corpo, "tipo": "notif", "dur": 6.0})
             return
+        if estado == "saude_card":                  # "faz um diagnostico do PC": resumo + Otimizar / Ver sistema
+            try:
+                d = json.loads(texto)
+            except ValueError:
+                return
+            vr = d.get("vram")
+            linha = f"RAM {d.get('ram', 0):.0f}% · CPU {d.get('cpu', 0):.0f}% · disco {d.get('livre', 0):.0f} GB livres"
+            if vr and vr[1]:
+                linha += f" · vídeo {vr[0]:.1f}/{vr[1]:.0f} GB"
+
+            def otimizar():
+                self.aviso = None
+
+                def fim(mb):
+                    import jarvis_paineis as _JP
+                    self.empurrar_aviso({"app": "Sistema", "titulo": "Memória otimizada",
+                                         "texto": f"Liberei {mb} MB · agora em {_JP.amostra().get('ram_pct', 0):.0f}%",
+                                         "tipo": "notif", "dur": 5.0})
+                import jarvis_paineis as _JP
+                _JP.liberar_memoria(fim, descarregar_ia=False)
+
+            def ver():
+                self.aviso = None
+                self.pagina, self.fixa, self.ultimo_dentro = 17, True, time.time()
+                self.update()
+            self.avisos = [a for a in self.avisos if a.get("app") != "Diagnóstico"]
+            self.empurrar_aviso({"app": "Diagnóstico", "titulo": "Tudo certo com o PC" if d.get("ok") else "O PC precisa de atenção",
+                                 "texto": linha + (f"\nMais usam: {d['quem']}" if d.get("quem") else ""), "tipo": "saude",
+                                 "dur": 14.0, "botoes": [("Ver sistema", False, ver), ("Otimizar", True, otimizar)]})
+            return
         if estado == "hora_card":                   # "que horas sao?": cartao do relogio (modelo do Kobi)
             self._cartao_unico({"app": "Relógio", "titulo": "", "texto": "", "tipo": "hora", "w": 330.0, "h": 96.0, "dur": 6.0})
             return
@@ -1271,6 +1411,8 @@ class Ilha(QWidget):
 
     def atualizar_dados(self, d: dict) -> None:
         d = dict(d)
+        if d.pop("rapida", False):
+            self.abrir_rapida()
         if d.pop("alternar", False):
             self.fixa = not self.fixa
             self.ultimo_dentro = time.time()
@@ -1345,6 +1487,8 @@ class Ilha(QWidget):
     def _texto_letra(self):
         if not self.letra_notch or self.estado != "ocioso" or self.expandida:
             return None
+        if self._timers() or self._foco_ativo():
+            return None                     # foco/timer rodando tem prioridade sobre a letra da musica
         m = self.dados.get("musica")
         if not m or not m.get("tocando"):
             return None
@@ -1465,7 +1609,32 @@ class Ilha(QWidget):
     # ------------------------------------------------------------------ geometria
     @property
     def expandida(self) -> bool:
-        return self.fixa or self.arrastando or (self.sobre and not self._cc_interativo())
+        if getattr(self, "rapida", False):
+            return False                    # caixa de pergunta rapida aberta: a ilha fica so com a caixa
+        return self.fixa or self.arrastando or (self.sobre and not self._cc_interativo() and not self._previa_ok())
+
+    def _previa_ok(self) -> bool:
+        """Modelo do Kobi: passar o mouse na ilha recolhida mostra so um cartao (musica ou relogio), nao o painel.
+        O painel inteiro abre no clique ou no botao de expandir. Config "ilha_previa": false volta ao jeito antigo."""
+        if not (self.sobre and not self.fixa and not self.arrastando and self.sutil and self.estilo == "notch"):
+            return False
+        if self.minimo or self.estado != "ocioso" or self.aviso is not None or self.avisos:
+            return False
+        return bool(_config().get("ilha_previa", True))
+
+    def _previa(self) -> dict:
+        mus = self.dados.get("musica")
+        if mus and mus.get("titulo"):
+            return {"app": "Música", "titulo": "", "texto": "", "tipo": "musica", "w": 372.0, "h": 88.0, "dur": 1e9,
+                    "t_ini": time.time(), "_previa": True}
+        return {"app": "Relógio", "titulo": "", "texto": "", "tipo": "hora", "w": 330.0, "h": 96.0, "dur": 1e9,
+                "t_ini": time.time(), "_previa": True}
+
+    def _abrir_painel(self, pagina=None) -> None:
+        if pagina is not None:
+            self.pagina = pagina
+        self.fixa, self.ultimo_dentro = True, time.time()
+        self.update()
 
     def _cc_interativo(self) -> bool:
         """Cartao do Claude Code com botoes na tela (nao abre o painel ao passar o mouse)."""
@@ -1508,6 +1677,8 @@ class Ilha(QWidget):
             self.aviso = self.avisos.pop(0)
             self.aviso["t_ini"] = agora
         av = self.aviso
+        if not av and self._previa_ok():
+            return self._previa()
         if not av or self.estado == "ouvindo" or (self.estado == "pensando" and av["tipo"] not in ("noticias", "zap", "zapmsg", "musica", "hora")):
             return None
         if self.estado == "falando" and av["tipo"] not in ("resposta", "clima", "noticias", "zap", "zapmsg", "musica", "hora"):
@@ -1534,7 +1705,9 @@ class Ilha(QWidget):
             return float(max(124, 85 + fm.horizontalAdvance(f"{h}:{m:02d}:{s_:02d}" if h else f"{m:02d}:{s_:02d}")))
         f = self._foco_ativo()
         if f:
-            return float(max(124, 85 + fm.horizontalAdvance("00:00")))
+            rot = "Foco" if f["fase"] == "foco" else "Pausa"
+            return float(SUTIL_X + QFontMetrics(fonte(9, QFont.DemiBold)).horizontalAdvance(rot) + 10 + 4 * 8 + 6 + 18 + 8
+                         + fm.horizontalAdvance("00:00") + SUTIL_FIM)
         mus = self.dados.get("musica")
         if mus and mus.get("tocando") and mus.get("titulo"):
             tit, art = self._musica_linha(mus)
@@ -1591,6 +1764,8 @@ class Ilha(QWidget):
 
     def _alvo(self):
         self._modo_sutil = False
+        if getattr(self, "rapida", False):
+            return 470.0, 40.0                       # pergunta rapida (Ctrl+Alt+Espaco): mascote + caixa de texto
         if self.expandida:
             return float(EXP_W), float(EXP_H)
         av = self._aviso_ativo()
@@ -2217,7 +2392,11 @@ class Ilha(QWidget):
         if av:
             raio = min(raio, 28.0)
         sutil = self._modo_sutil and not av and not self.expandida
-        escuta = self.estado == "ouvindo" and not self._ditando() and not self.expandida and not av
+        rapida = getattr(self, "rapida", False)
+        if rapida:
+            av = None
+            sutil = False
+        escuta = rapida or (self.estado == "ouvindo" and not self._ditando() and not self.expandida and not av)
         if escuta:
             sutil = False
         if not sutil and not escuta:
@@ -2256,6 +2435,10 @@ class Ilha(QWidget):
         if 0.0 <= dt_cmd < 0.9 and not self.expandida:
             self._brilho_comando(p, caminho, R, dt_cmd)
 
+        if rapida:
+            self._desenhar_rapida(p, r, t, humor)
+            p.end()
+            return
         if escuta:
             self._desenhar_escuta(p, r, cor, t, humor)
             p.end()
@@ -2324,7 +2507,7 @@ class Ilha(QWidget):
             elif self.estado == "ocioso" and self._timers():
                 self._chip_timer(p, r, cy)
             elif self.estado == "ocioso" and self._foco_ativo():
-                self._chip_foco(p, r, cy)
+                self._chip_foco(p, r, cy, direita=True)
             elif not letra and not self.mudo and self.estado == "ocioso" and self._bt_chips():
                 self._chips_bt(p, r, cy)
             elif not letra and not self.mudo:
@@ -2347,7 +2530,8 @@ class Ilha(QWidget):
     def _desenhar_escuta(self, p, r, cor, t, humor) -> None:
         """Barra de escuta (modelo do Kobi): mascote | ponto vermelho + "Fale..." | 5 pontinhos lilas | X, expandir, fechar."""
         cy = r.top() + r.height() / 2
-        desenhar_mascote_simples(p, r.left() + 24, cy, 18, t, self._olhar(MARGEM + 24, MARGEM + r.height() / 2), "ouvindo", humor)
+        desenhar_mascote_simples(p, r.left() + 24, cy, 18, t, self._olhar(MARGEM + 24, MARGEM + r.height() / 2), "ouvindo", humor,
+                                 cor_estado("ocioso"))
         pulso = 0.7 + 0.3 * math.sin(t * 6)
         vermelho = QColor(255, 72, 88)
         p.setPen(Qt.NoPen)
@@ -2426,7 +2610,7 @@ class Ilha(QWidget):
     def _desenhar_sutil(self, p, r, cor, t, humor) -> None:
         cy = r.top() + SUTIL_H / 2 - 0.5
         desenhar_mascote_simples(p, r.left() + 21, cy, 17, t, self._olhar(MARGEM + 21, MARGEM + SUTIL_H / 2),
-                                 self.estado, humor)
+                                 self.estado, humor, cor_estado("ocioso"))
         letra = self._texto_letra()
         if self.estado != "ocioso" or letra:
             ativo = self.estado != "ocioso"
@@ -2679,23 +2863,52 @@ class Ilha(QWidget):
         p.setFont(fonte(9.5, QFont.DemiBold))
         p.drawText(QRectF(cx + 14, r.top(), 80, r.height()), Qt.AlignVCenter | Qt.AlignLeft, txt)
 
-    def _chip_foco(self, p, r, cy):
+    def _chip_foco(self, p, r, cy, direita=False):
+        """Pomodoro recolhido: Foco/Pausa | 4 bolinhas do ciclo (o bloco atual pulsa) | anel do tempo | 12:34."""
         f = self._foco_ativo()
         falta = f["restante"]
         m, s_ = divmod(int(falta), 60)
         txt = f"{m:02d}:{s_:02d}"
-        cor = _ac() if f["fase"] == "foco" else QColor(61, 220, 151)
-        cx = r.right() - 20 - QFontMetrics(fonte(9.5, QFont.DemiBold)).horizontalAdvance(txt) - 16
+        em_foco = f["fase"] == "foco"
+        cor = _ac() if em_foco else QColor(61, 220, 151)
+        t = time.time()
+        x = r.left() + SUTIL_X
+        rot = "Foco" if em_foco else "Pausa"
+        p.setPen(cor)
+        p.setFont(fonte(9, QFont.DemiBold))
+        w_rot = QFontMetrics(p.font()).horizontalAdvance(rot)
+        if direita:                                      # ilha compacta: o chip fica encostado na direita
+            x = r.right() - 20 - (w_rot + 10 + 4 * 8 + 6 + 16 + 8 + QFontMetrics(fonte(9.5, QFont.DemiBold)).horizontalAdvance(txt))
+        p.drawText(QRectF(x, r.top(), w_rot + 4, r.height()), Qt.AlignVCenter | Qt.AlignLeft, rot)
+        x += w_rot + 10
+        feitos = int(f.get("blocos", 0) or 0) % 4        # blocos ja concluidos neste ciclo de 4
+        atual = feitos if em_foco else (feitos - 1) % 4  # na pausa, o ultimo bloco feito
+        if not em_foco and feitos == 0:
+            feitos = 4                                   # pausa longa: o ciclo inteiro esta cheio
+        p.setPen(Qt.NoPen)
+        for k in range(4):
+            cx_ = x + 3 + k * 8
+            if em_foco and k == atual:
+                pul = 0.55 + 0.45 * math.sin(t * 4)
+                p.setBrush(com_alfa(cor, 0.35 + 0.5 * pul))
+                p.drawEllipse(QPointF(cx_, cy), 3.0, 3.0)
+            elif k < feitos:
+                p.setBrush(cor)
+                p.drawEllipse(QPointF(cx_, cy), 2.8, 2.8)
+            else:
+                p.setBrush(QColor(255, 255, 255, 46))
+                p.drawEllipse(QPointF(cx_, cy), 2.4, 2.4)
+        x += 4 * 8 + 6
         frac = max(0.0, min(1.0, falta / max(1, f["dur"])))
-        anel = QRectF(cx - 9, cy - 9, 18, 18)
+        anel = QRectF(x, cy - 8, 16, 16)
         p.setBrush(Qt.NoBrush)
         p.setPen(QPen(QColor(255, 255, 255, 40), 2))
         p.drawEllipse(anel)
         p.setPen(QPen(cor, 2, Qt.SolidLine, Qt.RoundCap))
         p.drawArc(anel, 90 * 16, int(-360 * 16 * frac))
-        p.setPen(cor)
+        p.setPen(QColor(240, 242, 250, 245))
         p.setFont(fonte(9.5, QFont.DemiBold))
-        p.drawText(QRectF(cx + 14, r.top(), 80, r.height()), Qt.AlignVCenter | Qt.AlignLeft, txt)
+        p.drawText(QRectF(anel.right() + 8, r.top(), 80, r.height()), Qt.AlignVCenter | Qt.AlignLeft, txt)
 
     def _alternar_mudo(self):
         try:
@@ -2863,6 +3076,29 @@ class Ilha(QWidget):
         p.setFont(fonte(8.5))
         p.drawText(QRectF(x, r.top() + 66, larg, 16), Qt.AlignLeft | Qt.AlignVCenter,
                    f"{agora.tm_mday} de {self._MESES_LONGOS[agora.tm_mon - 1]} de {agora.tm_year}")
+
+    def _botoes_previa(self, p, r) -> None:
+        """Os dois botoezinhos do canto do cartao do relogio (Kobi): fixar aberta (quadradinho ciano) e expandir."""
+        y = r.top() + 16
+        fixar = QRectF(r.right() - 56, y - 2, 18, 18)
+        exp = QRectF(r.right() - 32, y - 2, 18, 18)
+        p.setPen(Qt.NoPen)
+        p.setBrush(com_alfa(CIANO, 0.22))
+        p.drawRoundedRect(fixar.adjusted(2, 2, -2, -2), 4, 4)
+        p.setBrush(CIANO)
+        p.drawRoundedRect(fixar.adjusted(5.5, 5.5, -5.5, -5.5), 2, 2)
+        p.setPen(QPen(QColor(170, 178, 200, 220), 1.4, Qt.SolidLine, Qt.RoundCap))
+        c = exp.center()
+        for sx, sy in ((1, -1), (-1, 1)):                       # setinhas na diagonal
+            a = QPointF(c.x() + sx * 1.5, c.y() + sy * 1.5)
+            b = QPointF(c.x() + sx * 5.5, c.y() + sy * 5.5)
+            p.drawLine(a, b)
+            p.drawLine(b, QPointF(b.x() - sx * 3.2, b.y()))
+            p.drawLine(b, QPointF(b.x(), b.y() - sy * 3.2))
+        p.setPen(Qt.NoPen)
+        self.alvos_aviso.append((fixar.adjusted(-4, -4, 4, 4), lambda: self._abrir_painel()))
+        self.alvos_aviso.append((exp.adjusted(-4, -4, 4, 4), lambda: self._abrir_painel(0)))
+        self.alvos_aviso.append((QRectF(r), lambda: self._abrir_painel(0)))
 
     def _brilho_comando(self, p, caminho, R, dt) -> None:
         """Comando entendido: uma faixa de luz na cor de destaque atravessa a ilha (0,9 s), como no Kobi."""
@@ -3123,9 +3359,15 @@ class Ilha(QWidget):
         if av["tipo"] == "clima":
             return self._aviso_clima(p, r, av)
         if av["tipo"] == "musica":
-            return self._aviso_musica(p, r, t)
+            self._aviso_musica(p, r, t)
+            if av.get("_previa"):
+                self.alvos_aviso.append((QRectF(r), lambda: self._abrir_painel(1)))       # clique: painel na pagina da musica
+            return None
         if av["tipo"] == "hora":
-            return self._aviso_hora(p, r)
+            self._aviso_hora(p, r)
+            if av.get("_previa"):
+                self._botoes_previa(p, r)
+            return None
         if av["tipo"] == "noticias":
             return self._aviso_noticias(p, r, av)
         if av["tipo"] == "zap":
@@ -3404,17 +3646,60 @@ class Ilha(QWidget):
     _MENU = [(0, "Início"), (17, "Sistema"), (12, "Conversa"), (14, "Memória"), (5, "Tarefas"), (19, "Todoist"), (13, "Rotinas"), (8, "Hábitos"), (7, "Foco"), (15, "Timers"),
              (1, "Letra"), (2, "Copiados"), (3, "Shelf"), (4, "Notas"), (6, "Áudio"), (16, "Bluetooth"), (18, "Atalhos"), (11, "Robô")]
 
+    def _menu(self, todas=False):
+        """Paginas do painel na ordem escolhida em Ajustes > Paginas da ilha (config "menu_ordem"), sem as ocultas
+        ("menu_ocultas"). Inicio nunca some. todas=True devolve tambem as ocultas (para a tela de ajuste)."""
+        cfg = _config()
+        rotulos = dict(self._MENU)
+        chave_idx = {PAGINAS[i][0]: i for i, _ in self._MENU}
+        seq = []
+        for k in (cfg.get("menu_ordem") or []):
+            i = chave_idx.get(str(k))
+            if i is not None and i not in seq:
+                seq.append(i)
+        seq += [i for i, _ in self._MENU if i not in seq]
+        ocultas = set(cfg.get("menu_ocultas") or [])
+        return [(i, rotulos[i]) for i in seq if todas or i == 0 or PAGINAS[i][0] not in ocultas]
+
+    def _menu_mover(self, idx, passo):
+        seq = [i for i, _ in self._menu(todas=True)]
+        k = seq.index(idx)
+        j = max(0, min(len(seq) - 1, k + passo))
+        seq[k], seq[j] = seq[j], seq[k]
+        _salvar_config("menu_ordem", [PAGINAS[i][0] for i in seq])
+        _CFG["t"] = 0.0
+        self.update()
+
+    def _menu_alternar(self, idx):
+        if idx == 0:
+            return
+        ocultas = list(_config().get("menu_ocultas") or [])
+        k = PAGINAS[idx][0]
+        if k in ocultas:
+            ocultas.remove(k)
+        else:
+            ocultas.append(k)
+        _salvar_config("menu_ocultas", ocultas)
+        _CFG["t"] = 0.0
+        self.update()
+
+    def _menu_padrao(self):
+        _salvar_config("menu_ordem", [])
+        _salvar_config("menu_ocultas", [])
+        _CFG["t"] = 0.0
+        self.update()
+
     def _abas_topo(self, p, rect):
         """Barra de abas so com icones, no topo do painel (o nome da aba atual aparece no cabecalho)."""
         p.setPen(QPen(QColor(255, 255, 255, 22), 1))
         p.setBrush(QColor(255, 255, 255, 7))
         p.drawRoundedRect(rect, 19, 19)
-        n = len(self._MENU)
+        n = len(self._menu())
         lado = min(34.0, (rect.width() - 12) / n)
         gap = min(5.0, max(0.0, (rect.width() - 12 - n * lado) / max(1, n - 1)))
         x = rect.left() + (rect.width() - (n * lado + (n - 1) * gap)) / 2
         acento = _ac()
-        for idx, rotulo in self._MENU:
+        for idx, rotulo in self._menu():
             item = QRectF(x, rect.top() + 2, lado, rect.height() - 4)
             ativa = idx == self.pagina
             if ativa:
@@ -3444,7 +3729,7 @@ class Ilha(QWidget):
         alt, gap = 21.6, 1.0
         y = rect.top() + 8
         acento = _ac()
-        for idx, rotulo in self._MENU:
+        for idx, rotulo in self._menu():
             item = QRectF(rect.left() + 8, y, rect.width() - 16, alt)
             ativa = idx == self.pagina
             if ativa:
@@ -4924,6 +5209,75 @@ class Ilha(QWidget):
             self.mudar_estado("ok", "Guardado" if msg.startswith("Guardado") else "Ops")
         threading.Thread(target=run, daemon=True).start()
 
+    # ------------------------------------------------------------ pergunta rapida (Ctrl+Alt+Espaco)
+    def _criar_rapida(self):
+        from PySide6.QtWidgets import QLineEdit
+        ilha = self
+
+        class _Campo(QLineEdit):
+            def keyPressEvent(self, e):
+                if e.key() == Qt.Key_Escape:
+                    ilha.fechar_rapida()
+                    return
+                super().keyPressEvent(e)
+
+            def focusOutEvent(self, e):
+                super().focusOutEvent(e)
+                QTimer.singleShot(250, lambda: ilha.fechar_rapida() if not self.hasFocus() and not self.text().strip() else None)
+        self.rapida = False
+        self.rapida_campo = _Campo(self)
+        self.rapida_campo.setPlaceholderText("Pergunte qualquer coisa e aperte Enter")
+        self.rapida_campo.returnPressed.connect(self._rapida_enviar)
+        self.rapida_campo.hide()
+
+    def abrir_rapida(self):
+        if self.rapida:
+            self.fechar_rapida()
+            return
+        self.rapida = True
+        self.fixa = False
+        self.ultima_atividade = time.time()
+        self._ajustar(True)
+        px = max(9, int(round(12 * self.esc)))
+        self.rapida_campo.setStyleSheet(
+            f"QLineEdit {{ background: transparent; border: none; color: #ffffff; font-family: 'Segoe UI'; "
+            f"font-size: {px}px; selection-background-color: #5b7fe0; }}")
+        self.update()
+
+        def foco():
+            try:
+                self.activateWindow()
+                self.raise_()
+                self.rapida_campo.setFocus()
+            except Exception:  # noqa: BLE001
+                pass
+        QTimer.singleShot(60, foco)
+
+    def fechar_rapida(self):
+        if not self.rapida:
+            return
+        self.rapida = False
+        self.rapida_campo.clear()
+        self.rapida_campo.hide()
+        self.update()
+
+    def _rapida_enviar(self):
+        txt = self.rapida_campo.text().strip()
+        self.fechar_rapida()
+        if txt:
+            threading.Thread(target=_jv().processar_texto, args=(txt,), kwargs={"rapido": True}, daemon=True).start()
+
+    def _desenhar_rapida(self, p, r, t, humor) -> None:
+        """Caixa de pergunta rapida no lugar da ilha: mascote | campo | 'Enter' e 'Esc' em cinza."""
+        cy = r.top() + r.height() / 2
+        desenhar_mascote_simples(p, r.left() + 24, cy, 18, t, (0.0, 0.0), "ouvindo", humor, cor_estado("ocioso"))
+        p.setFont(fonte(8, QFont.DemiBold))
+        dica = "Enter  ·  Esc"
+        w_d = QFontMetrics(p.font()).horizontalAdvance(dica)
+        p.setPen(QColor(130, 138, 160))
+        p.drawText(QRectF(r.right() - 16 - w_d, r.top(), w_d + 2, r.height()), Qt.AlignVCenter | Qt.AlignRight, dica)
+        self._campo_em(self.rapida_campo, QRectF(r.left() + 44, cy - 13, r.width() - 44 - w_d - 30, 26))
+
     def _chat_enviar(self):
         txt = self.chat_campo.text().strip()
         if not txt:
@@ -5041,7 +5395,8 @@ class Ilha(QWidget):
         p.restore()
 
     # ---- Ajustes: menu proprio por secoes (Geral / Assistente / Conexoes) ----
-    _AJ_MENU = [("ASSISTENTE", [("cerebro", "Cérebro (IA)"), ("personalidade", "Personalidade"), ("funcoes", "Funções")]),
+    _AJ_MENU = [("ASSISTENTE", [("cerebro", "Cérebro (IA)"), ("personalidade", "Personalidade"), ("funcoes", "Funções"),
+                                ("paginas", "Páginas da ilha")]),
                 ("CONEXÕES", [("spotify", "Spotify"), ("agenda", "Agenda"), ("trello", "Trello"),
                               ("todoist", "Todoist"), ("gmail", "Gmail"), ("whatsapp", "WhatsApp"), ("celular", "Celular")]),
                 ("", [("sobre", "Sobre")])]
@@ -5578,6 +5933,67 @@ class Ilha(QWidget):
         else:
             self._aj_texto(p, c, y, "Toque numa IA para usar. A voz, o robô e os atalhos continuam iguais; muda só quem entende e responde.",
                            30, cor=QColor(130, 138, 160), tam=8)
+
+    def _aj_paginas(self, p, c):
+        """Ordem e visibilidade das paginas do painel: setas sobem/descem, o olho mostra ou esconde."""
+        itens = self._menu(todas=True)
+        ocultas = set(_config().get("menu_ocultas") or [])
+        p.setPen(QColor(150, 158, 182))
+        p.setFont(fonte(8))
+        p.drawText(QRectF(c.left() + 2, c.top(), c.width() - 4, 16), Qt.AlignVCenter | Qt.AlignLeft,
+                   "Use as setas para mudar a ordem e o olho para mostrar ou esconder. Vale na hora.")
+        metade = (len(itens) + 1) // 2
+        col_w = (c.width() - 12) / 2
+        alt = min(25.0, (c.height() - 56) / max(1, metade))
+        for n, (idx, rotulo) in enumerate(itens):
+            col, lin = divmod(n, metade)
+            r = QRectF(c.left() + col * (col_w + 12), c.top() + 22 + lin * alt, col_w, alt - 3)
+            visivel = idx == 0 or PAGINAS[idx][0] not in ocultas
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255, 12 if visivel else 5))
+            p.drawRoundedRect(r, 8, 8)
+            cor_txt = QColor(235, 239, 248) if visivel else QColor(120, 128, 150)
+            p.setPen(cor_txt)
+            p.setFont(fonte(7.5, QFont.DemiBold))
+            p.drawText(QRectF(r.left() + 6, r.top(), 16, r.height()), Qt.AlignCenter, str(n + 1))
+            desenhar_icone(p, PAGINAS[idx][0], r.left() + 30, r.center().y(), 5.2, cor_txt)
+            p.setPen(cor_txt)
+            p.setFont(fonte(8.5))
+            p.drawText(QRectF(r.left() + 42, r.top(), r.width() - 110, r.height()), Qt.AlignVCenter | Qt.AlignLeft, rotulo)
+            # botoes: subir, descer, olho
+            bts = [(QRectF(r.right() - 66, r.top() + 1, 20, r.height() - 2), "cima", lambda i=idx: self._menu_mover(i, -1)),
+                   (QRectF(r.right() - 44, r.top() + 1, 20, r.height() - 2), "baixo", lambda i=idx: self._menu_mover(i, 1)),
+                   (QRectF(r.right() - 22, r.top() + 1, 20, r.height() - 2), "olho", lambda i=idx: self._menu_alternar(i))]
+            for br, tipo, fn in bts:
+                if tipo == "olho" and idx == 0:
+                    continue
+                cx, cy = br.center().x(), br.center().y()
+                p.setPen(QPen(QColor(190, 198, 220) if visivel or tipo == "olho" else QColor(110, 118, 140), 1.4,
+                              Qt.SolidLine, Qt.RoundCap))
+                p.setBrush(Qt.NoBrush)
+                if tipo == "cima":
+                    p.drawPolyline(QPolygonF([QPointF(cx - 4, cy + 2), QPointF(cx, cy - 2.5), QPointF(cx + 4, cy + 2)]))
+                elif tipo == "baixo":
+                    p.drawPolyline(QPolygonF([QPointF(cx - 4, cy - 2), QPointF(cx, cy + 2.5), QPointF(cx + 4, cy - 2)]))
+                else:
+                    if visivel:
+                        p.setPen(QPen(_ac(), 1.4))
+                    p.drawEllipse(QPointF(cx, cy), 5.5, 3.4)
+                    p.setBrush(_ac() if visivel else QColor(110, 118, 140))
+                    p.drawEllipse(QPointF(cx, cy), 1.6, 1.6)
+                    if not visivel:
+                        p.drawLine(QPointF(cx - 5.5, cy + 4), QPointF(cx + 5.5, cy - 4))
+                self.alvos.append((br, fn))
+        fm = QFontMetrics(fonte(8.5, QFont.DemiBold))
+        rot = "Restaurar padrão"
+        rb = QRectF(c.left() + 2, c.bottom() - 28, fm.horizontalAdvance(rot) + 28, 26)
+        p.setPen(QPen(QColor(255, 255, 255, 40), 1))
+        p.setBrush(QColor(255, 255, 255, 14))
+        p.drawRoundedRect(rb, 13, 13)
+        p.setPen(QColor(220, 225, 240))
+        p.setFont(fonte(8.5, QFont.DemiBold))
+        p.drawText(rb, Qt.AlignCenter, rot)
+        self.alvos.append((rb, self._menu_padrao))
 
     def _aj_funcoes(self, p, c):
         y = c.top() + 2
@@ -6185,6 +6601,7 @@ def _hotkey(ponte: Ponte) -> None:
         u.RegisterHotKey(None, 3, 0x0002 | 0x0001 | 0x4000, ord("N"))   # Ctrl+Alt+N: negar (Claude Code)
         u.RegisterHotKey(None, 4, 0x0002 | 0x0001 | 0x4000, ord("C"))   # Ctrl+Alt+C: abrir o chat
         u.RegisterHotKey(None, 5, 0x0002 | 0x0001 | 0x4000, ord("M"))   # Ctrl+Alt+M: mutar / desmutar o Jarvis
+        u.RegisterHotKey(None, 6, 0x0002 | 0x0001 | 0x4000, 0x20)       # Ctrl+Alt+Espaco: pergunta rapida
         msg = wintypes.MSG()
         while u.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
             if msg.message == 0x0312:
@@ -6194,6 +6611,8 @@ def _hotkey(ponte: Ponte) -> None:
                     ponte.abrir.emit()
                 elif msg.wParam == 5:
                     _jv().alternar_mudo()
+                elif msg.wParam == 6:
+                    ponte.dados.emit({"rapida": True})
                 elif CC is not None:
                     ok = CC.responder("allow" if msg.wParam == 2 else "deny")
                     print("atalho de teclado:", "permitir" if msg.wParam == 2 else "negar", "->", ok, flush=True)

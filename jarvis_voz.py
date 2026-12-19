@@ -4060,6 +4060,11 @@ def atalho_direto(fala: str):
     if r_hora:
         return r_hora, {"tipo": "nada"}
 
+    # saude do PC: "faz um diagnostico do PC", "como esta o PC", "o PC ta lento"
+    r_saude = _resposta_saude(t)
+    if r_saude:
+        return r_saude, {"tipo": "nada"}
+
     # agradecimento: resposta de amigo na hora, sem passar pelo modelo
     if re.fullmatch(r"(?:muito |mto )?(?:obrigad[oa]|brigad[oa]|valeu|vlw|tmj|show)(?: demais| mesmo| viu)?(?: jarvis| cara| mano| amigo)?", t):
         if _tom() == "amigo":
@@ -4655,6 +4660,64 @@ def _resposta_hora(t: str):
                  "novembro", "dezembro")
         return f"Hoje é {dias[agora.weekday()]}, {agora.day} de {meses[agora.month - 1]}."
     return None
+
+
+_RE_SAUDE = re.compile(
+    r"(?:(?:faz|faca|fazer|roda|rodar|me da|da)\s+(?:um|o)?\s*)?(?:diagnostico|check.?up|checagem|analise|varredura)"
+    r"(?:\s+(?:completo|rapido|geral))?(?:\s+(?:do|da|no|na|de)\s+(?:meu |minha )?(?:pc|computador|maquina|sistema|notebook|note))?|"
+    r"(?:como|qual)\s+(?:e\s+que\s+)?(?:esta|ta|anda|vai|e)\s+(?:a\s+)?(?:saude\s+do\s+|o\s+|meu\s+|a\s+)?"
+    r"(?:pc|computador|maquina|notebook|sistema|memoria|ram|cpu|processador|desempenho)(?:\s+(?:hoje|agora))?|"
+    r"(?:saude|status|estado|desempenho)\s+(?:do|da)\s+(?:meu |minha )?(?:pc|computador|maquina|sistema|notebook)|"
+    r"(?:o\s+)?(?:pc|computador)\s+(?:ta|esta)\s+(?:lento|travando|pesado|bem)|"
+    r"(?:quanto|quanta)\s+(?:de\s+)?(?:memoria|ram)\s+(?:eu\s+)?(?:to|estou|esta|ta)\s+usando")
+
+
+def _resposta_saude(t: str):
+    """'faz um diagnostico do PC', 'como esta o PC', 'o PC ta lento': le RAM, CPU, disco e placa de video na hora,
+    responde sem o cerebro e mostra o cartao com Otimizar / Limpar. t sem acento."""
+    if len(t) > 70:
+        return None
+    frase = re.sub(r"^(?:jarvis,?\s+)|(?:,?\s+jarvis)$|(?:,?\s+por favor)$", "", t).strip(" ?.!,")
+    if not _RE_SAUDE.fullmatch(frase):
+        return None
+    try:
+        import jarvis_paineis as _JP
+    except Exception as e:  # noqa: BLE001
+        return f"Não consegui ler o sistema agora: {str(e)[:60]}"
+    _JP.amostra()
+    _JP.top_processos(3)          # dispara a leitura em segundo plano
+    time.sleep(0.6)               # a CPU precisa de duas leituras para dar o uso
+    _JP._AM["t"] = 0.0
+    a = _JP.amostra()
+    usada, total, gpu = _JP.vram()
+    time.sleep(0.4)
+    top = _JP.top_processos(3)
+    ram, cpu, disco = a.get("ram_pct", 0.0), a.get("cpu", 0.0), a.get("disco_pct", 0.0)
+    livre = a.get("disco_livre", 0.0)
+    problemas = []
+    if ram >= 85:
+        problemas.append("memória")
+    if cpu >= 85:
+        problemas.append("processador")
+    if disco >= 90 or livre < 15:
+        problemas.append("disco")
+    def _gb(x):
+        return f"{x:.1f}".replace(".", ",")
+    partes = [f"Memória em {ram:.0f}% ({_gb(a.get('ram_usada', 0))} de {a.get('ram_tot', 0):.0f} GB)",
+              f"processador em {cpu:.0f}%", f"disco com {livre:.0f} GB livres"]
+    if usada is not None and total:
+        partes.append(f"placa de vídeo com {_gb(usada)} de {total:.0f} GB")
+    quem = ", ".join(n for n, _ in top[:3]) if top else ""
+    if problemas:
+        fala = f"Atenção no {' e no '.join(problemas)}. " + ", ".join(partes) + "."
+        if quem and "memória" in problemas:
+            fala += f" Quem mais usa: {quem}."
+    else:
+        fala = "Tudo certo com o PC. " + ", ".join(partes) + "."
+    card = {"ram": ram, "cpu": cpu, "disco": disco, "livre": livre, "quem": quem, "ok": not problemas,
+            "vram": [usada, total] if usada is not None else None}
+    _ui("saude_card", json.dumps(card))
+    return fala
 
 
 def controlar_midia(alvo: str, vezes=1):
@@ -6628,8 +6691,9 @@ def limpar_chat() -> None:
         CHAT_CB[0]()
 
 
-def processar_texto(fala: str) -> None:
-    """Mesmo caminho da voz, mas para uma mensagem digitada na janela do chat."""
+def processar_texto(fala: str, rapido: bool = False) -> None:
+    """Mesmo caminho da voz, mas para uma mensagem digitada na janela do chat.
+    rapido=True (pergunta rapida, Ctrl+Alt+Espaco): a resposta sai escrita num cartao da ilha, sem falar."""
     fala = (fala or "").strip()
     if not fala:
         return
@@ -6651,7 +6715,11 @@ def processar_texto(fala: str) -> None:
             texto_fala = f"Deu um erro aqui: {str(e)[:90]}"
         texto_fala = acentuar(texto_fala or "")
         registrar_chat("jarvis", texto_fala, "texto")
-    if FALAR_TEXTO[0]:
+    if rapido:
+        _ui("ocioso")
+        tit = fala if len(fala) <= 60 else fala[:57].rstrip() + "..."
+        _ui("resposta", f"{tit[:1].upper() + tit[1:]}|||{texto_fala}|||Pergunta rápida")
+    elif FALAR_TEXTO[0]:
         falar(texto_fala)
     else:
         _ui("ocioso")
