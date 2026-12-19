@@ -1,4 +1,9 @@
-## Novidades da 1.0.22
+## Novidades da 1.0.23
+
+- **Mascote novo em todo lugar:** o robô antigo saiu do ícone do app (atalho, barra de tarefas e instalador), do cartão de boas-vindas da Central e da tela de primeiro uso. No lugar dele está o quadradinho com dois olhos. O robô antigo ainda pode ser escolhido em Robô › Estilo.
+- **Confirmação do lembrete com o visual da ilha:** o alerta "Você já realizou a tarefa?" agora tem o fundo escuro da ilha, e só a sirene fica em vermelho.
+
+## Da 1.0.22
 
 - **Confirmação dos lembretes diários:** 5 minutos depois do horário de um lembrete que se repete (por exemplo, "tomar o remédio todo dia às 10h"), aparece um alerta vermelho com uma sirene perguntando "Você já realizou a tarefa?". Clique em "Sim, realizei a tarefa" para marcar como feita (no Todoist também) ou em "Adiar alarme 5 min" para ser lembrado de novo. Por voz também vale: "sim", "já fiz", "realizei". Lembretes de uma vez só não pedem confirmação.
 

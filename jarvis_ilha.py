@@ -7012,6 +7012,13 @@ class AlarmeMax(QWidget):
         if self.cheia:
             p.fillRect(self.rect(), QColor(40, 0, 4, 215))
         r = self._cartao()
+        if self.confirmar:                                     # confirmacao: fundo da ilha (quase preto), so a sirene em vermelho
+            p.setPen(QPen(QColor(255, 255, 255, 30), 1.0))
+            p.setBrush(QColor(8, 8, 10, 250))
+            p.drawRoundedRect(r, 22, 22)
+            self._pintar_confirmar(p, r, pulso)
+            p.end()
+            return
         grad = QLinearGradient(r.topLeft(), r.bottomRight())
         grad.setColorAt(0, QColor(214, 32, 44))
         grad.setColorAt(1, QColor(150, 12, 24))
@@ -7019,10 +7026,6 @@ class AlarmeMax(QWidget):
         p.setBrush(grad)
         p.drawRoundedRect(r, 22, 22)
         esc = 1.25 if self.cheia else 1.0
-        if self.confirmar:
-            self._pintar_confirmar(p, r, pulso)
-            p.end()
-            return
         x = r.left() + 24 * esc
         p.setPen(QColor(255, 225, 225))
         p.setFont(fonte(8 * esc, QFont.Bold))
@@ -7078,30 +7081,27 @@ class AlarmeMax(QWidget):
         p.drawPath(cup)
         p.setBrush(QColor(255, 255, 255, 200))                 # reflexo
         p.drawRoundedRect(QRectF(-s * 0.26, -s * 0.30, s * 0.12, s * 0.38), s * 0.06, s * 0.06)
-        p.setBrush(QColor(60, 16, 20))                         # base
+        p.setBrush(QColor(88, 90, 102))                        # base
         p.drawRoundedRect(QRectF(-s * 0.62, s * 0.30, s * 1.24, s * 0.24), s * 0.08, s * 0.08)
         p.restore()
 
     def _pintar_confirmar(self, p, r, pulso):
         """Cartao de confirmacao: sirene | "Voce ja realizou a tarefa?" | tarefa e horario | Sim / Adiar 5 min."""
         t = time.time() - self.t0
-        p.setPen(Qt.NoPen)                                     # disco claro atras da sirene
-        p.setBrush(QColor(255, 255, 255, int(200 + 40 * pulso)))
-        p.drawEllipse(QPointF(r.left() + 50, r.top() + 62), 25, 25)
         self._sirene(p, r.left() + 50, r.top() + 58, 30, t)
         x = r.left() + 96
         larg = r.right() - 22 - x
-        p.setPen(QColor(255, 225, 225))
+        p.setPen(QColor(255, 96, 104))
         p.setFont(fonte(8, QFont.Bold))
         p.drawText(QRectF(x, r.top() + 20, larg, 16), Qt.AlignLeft | Qt.AlignVCenter, "LEMBRETE · CONFIRMAÇÃO")
         p.setPen(QColor(255, 255, 255))
         p.setFont(fonte(16, QFont.Bold))
         p.drawText(QRectF(x, r.top() + 38, larg, 28), Qt.AlignLeft | Qt.AlignVCenter, "Você já realizou a tarefa?")
-        p.setPen(QColor(255, 236, 236))
+        p.setPen(QColor(220, 222, 230))
         p.setFont(fonte(11, QFont.DemiBold))
         p.drawText(QRectF(x, r.top() + 68, larg, 40), Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap,
                    QFontMetrics(fonte(11, QFont.DemiBold)).elidedText(str(self.d.get("texto") or "Lembrete"), Qt.ElideRight, int(larg * 2 - 20)))
-        p.setPen(QColor(255, 205, 205))
+        p.setPen(QColor(140, 144, 156))
         p.setFont(fonte(8.5))
         p.drawText(QRectF(x, r.top() + 110, larg, 16), Qt.AlignLeft | Qt.AlignVCenter, f"Lembrete das {self.d.get('hora', '')}")
         self.botoes = []
@@ -7112,9 +7112,9 @@ class AlarmeMax(QWidget):
         b2 = QRectF(b1.right() + 10, y, r.right() - 22 - b1.right() - 10, bh)
         for rect, rot, forte, acao in ((b1, "Sim, realizei a tarefa", True, "ok"), (b2, "Adiar alarme 5 min", False, "adiar")):
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(255, 255, 255) if forte else QColor(255, 255, 255, 46))
+            p.setBrush(QColor(255, 255, 255) if forte else QColor(255, 255, 255, 26))
             p.drawRoundedRect(rect, bh / 2, bh / 2)
-            p.setPen(QColor(170, 14, 26) if forte else QColor(255, 255, 255))
+            p.setPen(QColor(14, 14, 18) if forte else QColor(235, 236, 242))
             p.setFont(fonte(10, QFont.Bold))
             p.drawText(rect, Qt.AlignCenter, rot)
             self.botoes.append((rect, acao))
@@ -7266,7 +7266,7 @@ def _icone() -> QIcon:
     pm.fill(Qt.transparent)
     q = QPainter(pm)
     q.setRenderHint(QPainter.Antialiasing)
-    desenhar_robo(q, 32, 34, 52, "ocioso", 0.0, QColor(CORES["ocioso"]))
+    desenhar_mascote_simples(q, 32, 32, 54, 0.0, cor=QColor(CORES["ocioso"]))
     q.end()
     return QIcon(pm)
 
