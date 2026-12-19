@@ -92,6 +92,9 @@ No código:
 - [ ] Ilha expandida no modelo do Kobi (`_previa_ok`, `_previa`, `_botoes_previa`, config `ilha_previa`, padrão ligado): passar o mouse mostra o cartão de música (com música) ou do relógio (sem música, com os botões fixar e expandir). O painel inteiro abre no clique.
 - [ ] Pergunta rápida (Ctrl+Alt+Espaço, `abrir_rapida`): caixa na ilha; Enter manda para `processar_texto(..., rapido=True)` e a resposta sai escrita num cartão, sem voz. Esc fecha.
 - [ ] Páginas da ilha reordenáveis e ocultáveis (Ajustes > Páginas da ilha, `_menu`, config `menu_ordem` e `menu_ocultas`). Início não some.
+- [ ] 1.0.21: arrastar os ícones da barra do painel para reordenar (`_aba_press`, `_aba_arr`, `_menu_exibido`, `_soltar_aba`) e botão direito num ícone (`_menu_aba`: ocultar, mostrar ocultas, organizar, padrão).
+- [ ] 1.0.21: mascote "quadrado" (Kobi) como padrão em todo o painel (`estilo_mascote`, `_brilho_mascote`); um "robo" salvo antes vira quadrado até a pessoa escolher de novo ("v2"). Ícone da aba Robô virou o quadradinho.
+- [ ] 1.0.21: ícones dos atalhos rápidos. A ilha nunca carregava `jarvis_popups`, então não havia a lista de apps nem os ícones do menu Iniciar e os atalhos mostravam letras; agora `jarvis_paineis._pop()` carrega e chama `preparar()`. Testado: Chrome, Photoshop 2027 e Spotify com ícone.
 
 **Próximo:** instalar a 1.0.17 e validar os itens "Inspirado no Kobi" abaixo; publicar o app no Google (páginas públicas + "Publicar app") para qualquer e-mail conseguir entrar; depois o teste do WAHA. Veja "Onde paramos" acima.
 

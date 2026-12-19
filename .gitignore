@@ -23,3 +23,8 @@ jarvis_rotinas_estado.json
 ollama/
 boards/
 jarvis_todoist_cliente.json
+
+# caches locais de icones de apps (gerados em tempo de uso)
+jarvis_apps_cache.json
+jarvis_icones.ps1
+jarvis_icones/

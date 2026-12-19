@@ -474,8 +474,25 @@ def icone_atalho(nome, tipo, alvo):
     return _ICO_ATALHO[nome_k] if not isinstance(_ICO_ATALHO[nome_k], float) else None
 
 
+_POP_PRONTO = [False]
+
+
 def _pop():
-    return sys.modules.get("jarvis_popups")
+    """Modulo dos icones do menu Iniciar. Carrega na primeira vez e pede ao Windows a lista de apps e os icones
+    (antes so carregava se a barra de apps tivesse sido aberta, e os atalhos ficavam com a letra no lugar do icone)."""
+    m = sys.modules.get("jarvis_popups")
+    if m is None:
+        try:
+            import jarvis_popups as m
+        except Exception:  # noqa: BLE001
+            return None
+    if not _POP_PRONTO[0]:
+        _POP_PRONTO[0] = True
+        try:
+            m.preparar()
+        except Exception:  # noqa: BLE001
+            pass
+    return m
 
 
 def _nomes_app(nome, tipo, alvo) -> list:

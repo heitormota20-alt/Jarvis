@@ -5,7 +5,7 @@ Passe o mouse para abrir o painel (musica, agenda, clima, notificacoes); clique 
 Botao direito: menu (fixar, ajustes, sair). Tudo se ajusta na aba de ajustes do proprio painel (ultimo icone).
 
 Personalizar em jarvis_config.json:
-  "mascote": {"cor": "#4da3ff", "estilo": "robo"}     (estilos: robo | orbe)
+  "mascote": {"cor": "#4da3ff", "estilo": "quadrado"}     (estilos: quadrado (Kobi, padrao) | robo | orbe)
   "estilo_ilha": "notch"                                 (notch = colada no topo da tela | ilha = flutuante | linha = so um tracinho ate o mouse chegar)
   "escala": 1.0                                          (0.7 a 1.6: tamanho de tudo)
   "notch_minimo": false                                  (true = em repouso vira uma tira pequena so com os olhinhos)
@@ -656,8 +656,40 @@ def desenhar_orbe(p: QPainter, cx: float, cy: float, tam: float, estado: str, t:
     p.restore()
 
 
+def estilo_mascote() -> str:
+    """quadrado (modelo do Kobi, padrao) | robo (o antigo) | orbe. Um "robo" salvo antes da 1.0.21 vira quadrado:
+    so vale robo quando a pessoa escolhe de novo (fica marcado com "v2")."""
+    m = _config().get("mascote") or {}
+    e = m.get("estilo") or "quadrado"
+    if e == "robo" and not m.get("v2"):
+        return "quadrado"
+    return e
+
+
+def _brilho_mascote(p, cx, cy, raio, cor, t):
+    """Aura colorida atras do quadradinho grande (como no Personalizar do Kobi), na cor do usuario."""
+    p.save()
+    p.setPen(Qt.NoPen)
+    for k, (dx, dy, c) in enumerate(((-0.35, -0.2, QColor(cor)), (0.4, -0.1, QColor(cor).lighter(135)),
+                                     (0.0, 0.38, QColor(255, 140, 200)), (-0.3, 0.3, QColor(120, 220, 255)))):
+        x = cx + raio * dx + math.sin(t * 0.8 + k * 1.7) * raio * 0.08
+        y = cy + raio * dy + math.cos(t * 0.7 + k * 1.3) * raio * 0.08
+        g = QRadialGradient(x, y, raio * 0.95)
+        g.setColorAt(0, com_alfa(c, 0.30 if k == 0 else 0.18))
+        g.setColorAt(1, com_alfa(c, 0.0))
+        p.setBrush(QBrush(g))
+        p.drawEllipse(QPointF(x, y), raio * 0.95, raio * 0.95)
+    p.restore()
+
+
 def desenhar_mascote(p, cx, cy, tam, estado, t, cor, olhar=(0.0, 0.0), humor=None):
-    estilo = (_config().get("mascote") or {}).get("estilo", "robo")
+    estilo = estilo_mascote()
+    if estilo == "quadrado":
+        if tam >= 50:
+            _brilho_mascote(p, cx, cy, tam * 0.9, cor_estado("ocioso"), t)
+        desenhar_mascote_simples(p, cx, cy + math.sin(t * 2.0) * tam * 0.02, tam * 0.82, t, olhar, estado, humor,
+                                 cor_estado("ocioso"))
+        return
     if estilo == "orbe":
         desenhar_orbe(p, cx, cy, tam, estado, t, cor)
     else:
@@ -1002,11 +1034,11 @@ def desenhar_icone(p, nome, cx, cy, s, cor):
         p.drawArc(QRectF(-0.25 * s, -0.5 * s, s, s), -45 * 16, 90 * 16)
         p.drawArc(QRectF(-0.5 * s, -0.95 * s, 1.9 * s, 1.9 * s), -45 * 16, 90 * 16)
     elif nome == "robo":
-        p.drawRoundedRect(QRectF(-s, -0.7 * s, 2 * s, 1.5 * s), 0.4 * s, 0.4 * s)
-        p.drawLine(QPointF(0, -0.7 * s), QPointF(0, -1.1 * s))
+        p.drawRoundedRect(QRectF(-s, -0.75 * s, 2 * s, 1.5 * s), 0.5 * s, 0.5 * s)     # o quadradinho do Kobi
         p.setBrush(cor)
-        p.drawEllipse(QPointF(-0.38 * s, 0.05 * s), 0.18 * s, 0.18 * s)
-        p.drawEllipse(QPointF(0.38 * s, 0.05 * s), 0.18 * s, 0.18 * s)
+        p.setPen(Qt.NoPen)
+        for lado in (-1, 1):
+            p.drawRoundedRect(QRectF(lado * 0.36 * s - 0.12 * s, -0.3 * s, 0.24 * s, 0.6 * s), 0.12 * s, 0.12 * s)
         p.setBrush(Qt.NoBrush)
     elif nome == "chat":
         c = QPainterPath()
@@ -2149,7 +2181,7 @@ class Ilha(QWidget):
         return QColor(8 + b, 8 + b, 10 + b, 252)
 
     def _set_mascote(self, v):
-        _salvar_config("mascote", {**(_config().get("mascote") or {}), "estilo": v})
+        _salvar_config("mascote", {**(_config().get("mascote") or {}), "estilo": v, "v2": True})
 
     def _set_cor_robo(self, hexa):
         m = dict(_config().get("mascote") or {})
@@ -2270,12 +2302,8 @@ class Ilha(QWidget):
         if e.button() == Qt.LeftButton and self.expandida:
             for rect, idx in self.abas:
                 if rect.contains(pos):
-                    if idx < 0:
-                        fn = (getattr(_jv(), "ABRIR_CHAT", [None])[0])
-                        if fn:
-                            fn()
-                    else:
-                        self.pagina = idx
+                    self._aba_press = (idx, QPointF(pos))      # clique troca de pagina ao soltar; arrastar reordena
+                    self._aba_arr = None
                     return
             for sl in self.sliders_aj:
                 if sl[0].adjusted(-8, -10, 8, 10).contains(pos):
@@ -2323,6 +2351,9 @@ class Ilha(QWidget):
             elif not self.sobre:
                 self.fixa = True
                 self.ultimo_dentro = time.time()
+        elif e.button() == Qt.RightButton and self.expandida and any(r.contains(pos) for r, _ in self.abas):
+            idx = next(i for r, i in self.abas if r.contains(pos))
+            self._menu_aba(idx, e.globalPosition().toPoint())
         elif e.button() == Qt.RightButton:
             m = QMenu(self)
             v = QAction(f"Jarvis {_versao()}", self)
@@ -2349,6 +2380,16 @@ class Ilha(QWidget):
                 self.sobre = self.rect().contains(self.mapFromGlobal(QCursor.pos()))
 
     def mouseMoveEvent(self, e):
+        ap = getattr(self, "_aba_press", None)
+        if ap is not None and (e.buttons() & Qt.LeftButton):
+            pos = e.position() / self.esc
+            if self._aba_arr is None and ap[0] > 0 and (pos - ap[1]).manhattanLength() > 8:
+                self._aba_arr = {"idx": ap[0], "pos": QPointF(pos), "alvo": ap[0]}
+            if self._aba_arr is not None:
+                self._aba_arr["pos"] = QPointF(pos)
+                self.ultimo_dentro = time.time()
+                self.update()
+            return
         if self._arr_aj is not None:
             self._arrastar_slider_aj((e.position() / self.esc).x())
         elif self.vol_arrasto:
@@ -2360,6 +2401,20 @@ class Ilha(QWidget):
                 self._arrastar_para_fora(caminho)
 
     def mouseReleaseEvent(self, e):
+        ap = getattr(self, "_aba_press", None)
+        if ap is not None:
+            self._aba_press = None
+            arr, self._aba_arr = getattr(self, "_aba_arr", None), None
+            if arr is not None:
+                self._soltar_aba(arr)
+            elif ap[0] < 0:
+                fn = (getattr(_jv(), "ABRIR_CHAT", [None])[0])
+                if fn:
+                    fn()
+            else:
+                self.pagina = ap[0]
+            self.update()
+            return
         if self._arr_aj is not None:
             self._arrastar_slider_aj((e.position() / self.esc).x(), final=True)
         elif self.vol_arrasto:
@@ -3689,20 +3744,95 @@ class Ilha(QWidget):
         _CFG["t"] = 0.0
         self.update()
 
+    def _menu_exibido(self, arr=None):
+        """Ordem das abas na tela; enquanto arrasta uma aba, ela ja aparece no lugar onde vai cair."""
+        itens = self._menu()
+        arr = arr or getattr(self, "_aba_arr", None)
+        if not arr:
+            return itens
+        centros = getattr(self, "_centros_abas", {})
+        if not centros:
+            return itens
+        x = arr["pos"].x()
+        movel = next((it for it in itens if it[0] == arr["idx"]), None)
+        if movel is None:
+            return itens
+        resto = [it for it in itens if it[0] != arr["idx"]]
+        pos = sum(1 for i, _ in resto if centros.get(i, -1e9) < x)
+        pos = max(1, pos)                          # Inicio fica sempre em primeiro
+        arr["alvo_pos"] = pos
+        return resto[:pos] + [movel] + resto[pos:]
+
+    def _soltar_aba(self, arr) -> None:
+        """Grava a nova ordem: a aba arrastada vai para antes da aba visivel que ficou depois dela."""
+        visiveis = self._menu_exibido(arr)
+        todas = [i for i, _ in self._menu(todas=True)]
+        k = [i for i, _ in visiveis].index(arr["idx"])
+        todas.remove(arr["idx"])
+        if k + 1 < len(visiveis):
+            todas.insert(todas.index(visiveis[k + 1][0]), arr["idx"])
+        else:
+            todas.append(arr["idx"])
+        _salvar_config("menu_ordem", [PAGINAS[i][0] for i in todas])
+        _CFG["t"] = 0.0
+
+    def _menu_aba(self, idx, ponto) -> None:
+        """Botao direito numa aba: ocultar, mostrar as ocultas, organizar e restaurar."""
+        m = QMenu(self)
+        rot = dict(self._MENU).get(idx, "")
+        if idx > 0:
+            a = QAction(f"Ocultar \"{rot}\"", self)
+            a.triggered.connect(lambda: self._menu_alternar(idx))
+            m.addAction(a)
+        ocultas = [(i, r) for i, r in self._menu(todas=True) if i != 0 and PAGINAS[i][0] in set(_config().get("menu_ocultas") or [])]
+        if ocultas:
+            sub = m.addMenu("Mostrar página oculta")
+            for i, r in ocultas:
+                b = QAction(r, self)
+                b.triggered.connect(lambda _=False, i=i: self._menu_alternar(i))
+                sub.addAction(b)
+        m.addSeparator()
+        org = QAction("Organizar páginas…", self)
+        org.triggered.connect(lambda: (setattr(self, "pagina", 10), setattr(self, "aj_secao", "paginas"),
+                                       setattr(self, "fixa", True), setattr(self, "ultimo_dentro", time.time())))
+        m.addAction(org)
+        pad = QAction("Restaurar ordem padrão", self)
+        pad.triggered.connect(self._menu_padrao)
+        m.addAction(pad)
+        dica = QAction("Dica: arraste um ícone para mudar a ordem", self)
+        dica.setEnabled(False)
+        m.addAction(dica)
+        self.menu_aberto = True
+        try:
+            m.exec(ponto)
+        finally:
+            self.menu_aberto = False
+            self.sobre = self.rect().contains(self.mapFromGlobal(QCursor.pos()))
+
     def _abas_topo(self, p, rect):
-        """Barra de abas so com icones, no topo do painel (o nome da aba atual aparece no cabecalho)."""
+        """Barra de abas so com icones, no topo do painel (o nome da aba atual aparece no cabecalho).
+        Arraste um icone para mudar a ordem; botao direito oculta."""
         p.setPen(QPen(QColor(255, 255, 255, 22), 1))
         p.setBrush(QColor(255, 255, 255, 7))
         p.drawRoundedRect(rect, 19, 19)
-        n = len(self._menu())
+        itens = self._menu_exibido()
+        arr = getattr(self, "_aba_arr", None)
+        n = len(itens)
         lado = min(34.0, (rect.width() - 12) / n)
         gap = min(5.0, max(0.0, (rect.width() - 12 - n * lado) / max(1, n - 1)))
         x = rect.left() + (rect.width() - (n * lado + (n - 1) * gap)) / 2
         acento = _ac()
-        for idx, rotulo in self._menu():
+        centros = {}
+        for idx, rotulo in itens:
             item = QRectF(x, rect.top() + 2, lado, rect.height() - 4)
             ativa = idx == self.pagina
-            if ativa:
+            if not arr:
+                centros[idx] = item.center().x()
+            if arr and idx == arr["idx"]:                     # aba sendo arrastada: pilula na cor de destaque
+                p.setPen(QPen(com_alfa(_ac(), 0.9), 1.2))
+                p.setBrush(com_alfa(_ac(), 0.28))
+                p.drawRoundedRect(item, 15, 15)
+            elif ativa:
                 p.setPen(Qt.NoPen)
                 p.setBrush(QColor(255, 255, 255, 34))      # aba ativa: pilula cinza, sem cor de destaque
                 p.drawRoundedRect(item, 15, 15)
@@ -3721,6 +3851,9 @@ class Ilha(QWidget):
                 p.drawText(bx, Qt.AlignCenter, selo)
             self.abas.append((item, idx))
             x += lado + gap
+        if not arr:
+            self._centros_abas = centros
+
 
     def _lateral(self, p, r, rect):
         p.setPen(Qt.NoPen)
@@ -4648,8 +4781,8 @@ class Ilha(QWidget):
         p.setPen(QColor(200, 206, 224))
         p.setFont(fonte(8.5, QFont.DemiBold))
         p.drawText(QRectF(x0, y, 200, 16), Qt.AlignVCenter | Qt.AlignLeft, "ESTILO")
-        self._chips_robo(p, x0, y + 22, [("Robô", "robo"), ("Orbe", "orbe")],
-                         lambda v: (masc.get("estilo") or "robo") == v, self._set_mascote, larg)
+        self._chips_robo(p, x0, y + 22, [("Quadrado", "quadrado"), ("Robô clássico", "robo"), ("Orbe", "orbe")],
+                         lambda v: estilo_mascote() == v, self._set_mascote, larg)
 
     # ---- Dispositivos Bluetooth
     _TIPO_ROTULO = {"controle": "Controle", "fone": "Fone / som", "teclado": "Teclado", "mouse": "Mouse", "bluetooth": "Dispositivo"}
@@ -5625,10 +5758,10 @@ class Ilha(QWidget):
         self.update()
 
     def _aj_aparencia(self, p, area):
-        masc = (_config().get("mascote") or {}).get("estilo", "robo")
+        masc = estilo_mascote()
         linhas = [
             ("Formato", [("Notch", "notch"), ("Ilha", "ilha"), ("Linha", "linha")], self._set_estilo, lambda v: self.estilo == v),
-            ("Mascote", [("Robô", "robo"), ("Orbe", "orbe")], self._set_mascote, lambda v: masc == v),
+            ("Mascote", [("Quadrado", "quadrado"), ("Robô clássico", "robo"), ("Orbe", "orbe")], self._set_mascote, lambda v: masc == v),
             ("Em repouso", [("Normal", False), ("Mínimo", True)], self._set_minimo, lambda v: self.minimo == v),
             ("Estilo do notch", [("Sutil", True), ("Clássico", False)], self._set_sutil, lambda v: self.sutil == v),
             ("Letra no notch", [("Ligada", True), ("Desligada", False)], self._set_letra, lambda v: self.letra_notch == v),

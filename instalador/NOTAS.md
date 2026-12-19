@@ -1,4 +1,10 @@
-## Novidades da 1.0.20
+## Novidades da 1.0.21
+
+- **Mascote novo também no painel:** o quadradinho do Kobi, com uma aura na sua cor, aparece no Início, na aba Robô e no cabeçalho. O robô antigo continua em Robô › Estilo › "Robô clássico".
+- **Ícones de verdade nos atalhos rápidos:** Chrome, Photoshop, Spotify e qualquer app do menu Iniciar mostram o próprio ícone, não mais uma letra.
+- **Arraste as páginas na própria ilha:** segure um ícone da barra do painel e solte onde quiser. Com o botão direito num ícone dá para ocultar a página, mostrar as ocultas ou voltar à ordem padrão.
+
+## Da 1.0.20
 
 - **Diagnóstico do PC por voz:** diga "faz um diagnóstico do PC", "como está o PC" ou "o PC tá lento". O Jarvis lê memória, processador, disco e placa de vídeo, fala o resumo e mostra um cartão com "Ver sistema" e "Otimizar".
 - **O mascote voltou a ter as 13 expressões** (feliz, apaixonado, piscadinha, bocejo, tonto, comemorando, surpreso, irritado, dormindo, triste, desconfiado, envergonhado e pensativo) e agora segue a cor que você escolheu.
