@@ -1,4 +1,10 @@
-## Novidades da 1.0.17
+## Novidades da 1.0.18
+
+- **Ilha nova, no estilo do Kobi:** recolhida ela fica numa linha só, mais alta e com mais espaço. Com música, mostra a capa, o equalizador, o **título** e o artista.
+- **A ilha mostra que entendeu:** quando você termina de falar um comando, uma luz na cor de destaque atravessa a ilha e ela estica um pouquinho.
+- **Respostas em cartão:** "que horas são?" ou "que dia é hoje?" responde na hora e mostra um relógio com o dia e a data. Ao trocar, pausar ou tocar música, aparece um cartão com a capa grande, o título, o artista e a barra de progresso.
+
+## Da 1.0.17
 
 - **Cérebro "Automático grátis":** o Jarvis usa o Groq e, se ele chegar no limite ou falhar, passa sozinho para o Gemini. É o recomendado no primeiro uso; basta colar a chave (o Jarvis reconhece de quem ela é). O cérebro local (Gemma) continua disponível, mas não é mais recomendado.
 - **Entende melhor a sua voz:** novo reconhecimento Parakeet, mais rápido e preciso em comandos curtos. Ele é baixado na primeira vez (~490 MB) e, se algo der errado, o Jarvis segue com o Whisper. Com a chave do Groq, só o seu pedido (depois do nome) vai para a nuvem; o nome é sempre reconhecido no seu PC.
