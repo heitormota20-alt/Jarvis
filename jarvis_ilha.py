@@ -7368,9 +7368,43 @@ def _relancar() -> None:
     _sair_limpo()
 
 
+def _sincronizar_desinstalar() -> None:
+    """A atualizacao automatica so troca os .py: a entrada de "Aplicativos instalados" do Windows ficava parada na
+    versao do ultimo instalador (ex.: 1.0.18). Aqui ela passa a mostrar a versao de verdade. So mexe se a entrada
+    do instalador ja existir (nunca cria uma)."""
+    try:
+        import winreg
+        arq = os.path.join(PASTA, ".jarvis_versao_instalador")
+        if not os.path.exists(arq):      # o atualizador as vezes nao gravou o numero: busca o VERSAO do commit instalado
+            try:
+                import urllib.request
+                with open(os.path.join(PASTA, ".jarvis_versao"), encoding="utf-8-sig") as f:
+                    sha = f.read().strip()
+                req = urllib.request.Request(f"https://raw.githubusercontent.com/heitormota20-alt/Jarvis/{sha or 'main'}/instalador/VERSAO",
+                                             headers={"User-Agent": "jarvis"})
+                with urllib.request.urlopen(req, timeout=8) as r:
+                    num = r.read().decode("utf-8-sig").strip()
+                if num and num[0].isdigit() and len(num) < 20:
+                    with open(arq, "w", encoding="utf-8") as f:
+                        f.write(num)
+            except Exception:  # noqa: BLE001
+                pass
+        v = _versao()
+        if not v or not v[0].isdigit():
+            return
+        chave = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{8E5C2B7A-4D1F-4C3E-9A6B-2F7D1E0C9A51}_is1"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, chave, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE) as k:
+            atual, _ = winreg.QueryValueEx(k, "DisplayVersion")
+            if atual != v:
+                winreg.SetValueEx(k, "DisplayVersion", 0, winreg.REG_SZ, v)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def iniciar(funcao_jarvis) -> None:
     """Abre a ilha no topo da tela e roda o Jarvis (voz) em segundo plano."""
     _instancia_unica()
+    threading.Thread(target=_sincronizar_desinstalar, daemon=True).start()   # pode ir a rede: fora da abertura
     try:     # relogio do Windows a 1 ms: sem isso os temporizadores do Qt andam de 15,6 em 15,6 ms e a animacao engasga
         import ctypes
         ctypes.windll.winmm.timeBeginPeriod(1)

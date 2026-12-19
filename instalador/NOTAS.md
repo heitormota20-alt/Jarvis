@@ -1,4 +1,8 @@
-## Novidades da 1.0.25
+## Novidades da 1.0.26
+
+- **Versão certa em Aplicativos instalados:** as atualizações automáticas não mudavam o número que o Windows mostra na lista de desinstalar (ficava em 1.0.18). Agora o Jarvis acerta esse número sempre que abre.
+
+## Da 1.0.25
 
 - **Pergunta rápida agora é Ctrl+Alt+J:** aperte, escreva e dê Enter; a resposta aparece escrita na ilha. O Ctrl+Alt+Espaço deixou de funcionar, e o painel da ilha abre só com um clique.
 
