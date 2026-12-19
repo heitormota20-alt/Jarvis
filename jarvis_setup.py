@@ -79,8 +79,11 @@ def ollama_exe() -> str:
     c = shutil.which("ollama")
     if c:
         return c
-    cand = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Ollama", "ollama.exe")
-    return cand if os.path.exists(cand) else ""
+    for cand in (os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Ollama", "ollama.exe"),
+                 os.path.join(PASTA, "ollama", "ollama.exe")):          # portatil, baixado pelo Jarvis
+        if os.path.exists(cand):
+            return cand
+    return ""
 
 
 def abrir_jarvis() -> None:
@@ -788,7 +791,7 @@ def executar() -> bool:
             if self.selo:
                 fs = F(11, 500)
                 p.setFont(fs)
-                p.setPen(QColor(VERDE))
+                p.setPen(QColor("#B42318") if self.selo.startswith("Não") else QColor(VERDE))
                 xs = x0 + fmt.horizontalAdvance(tit) + sf(8)
                 p.drawText(QRectF(xs, y0, max(0.0, x0 + larg - xs), sf(17)), Qt.AlignVCenter | Qt.AlignLeft,
                            QFontMetricsF(fs).elidedText(self.selo, Qt.ElideRight, max(0.0, x0 + larg - xs)))
@@ -2061,7 +2064,7 @@ def executar() -> bool:
         def _pag_cerebro(self):
             self.ram = _ram_gb()
             cabe_local = self.ram == 0 or self.ram >= RAM_MINIMA_LOCAL
-            local_primeiro = cabe_local and self.ram >= 16
+            local_primeiro = False      # como no Kobi: o cerebro no PC e o ultimo e "Nao recomendado" (pesado e lento)
             v = self._pagina(topo=121)
             self._intro(v, "Escolha meu cérebro.",
                         "Sem um cérebro conectado eu não consigo responder. Conecte a chave de uma IA ou o cérebro local."
@@ -2069,13 +2072,12 @@ def executar() -> bool:
                         "Selecione o modelo de IA que o Jarvis vai usar para responder e ajudar nas suas tarefas.")
             g = 16 if cabe_local else 21        # com o quarto cartao (Local) os respiros encolhem para caber
             v.addSpacing(s(g))
-            itens = [("openai", "GPT", "Assistência geral e tarefas do dia a dia."),
-                     ("claude", "Claude", "Leitura, escrita e organização de textos."),
-                     ("gemini", "Gemini", "Exploração de ideias e análise de conteúdo.")]
+            itens = [("auto", "Automático grátis", "Groq e Gemini de graça; troca sozinho no limite."),
+                     ("openai", "GPT", "Assistência geral e tarefas do dia a dia."),
+                     ("claude", "Claude", "Leitura, escrita e organização de textos.")]
             if cabe_local:
-                local = ("local", "Local (Gemma)", "Grátis e privado, roda no seu PC. Baixa ~10 GB.")
-                itens = [local] + itens if local_primeiro else itens + [local]
-            recomendado = "local" if local_primeiro else "gemini"
+                itens.append(("local", "Local (Gemma)", "Roda no seu PC: precisa de PC forte, é mais lento e baixa ~10 GB."))
+            recomendado = "auto"
             self.g_cer = QButtonGroup(self)
             self.g_cer.setExclusive(True)
             for k, (chave, tit, desc) in enumerate(itens):
@@ -2084,11 +2086,15 @@ def executar() -> bool:
                 c.setFixedWidth(s(400))
                 if chave == recomendado:
                     c.selo = "Recomendado"
+                elif chave == "local":
+                    c.selo = "Não recomendado"
                 self.g_cer.addButton(c)
                 if k:
                     v.addSpacing(s(7 if cabe_local else 9))
                 v.addWidget(c)
             atual = _ler().get("cerebro") or recomendado
+            if atual in ("groq", "gemini"):
+                atual = "auto"
             for b in self.g_cer.buttons():
                 b.setChecked(b.chave == atual)
             if self.g_cer.checkedButton() is None:
@@ -2125,14 +2131,16 @@ def executar() -> bool:
             v.addStretch(1)
             self.g_cer.buttonToggled.connect(lambda _b, _ck: self._cerebro_mudou())
 
-        _NOMES_CHAVE = {"gemini": "Cole a chave do Gemini",
+        _NOMES_CHAVE = {"auto": "Cole a chave grátis do Groq (ou do Gemini)",
+                        "gemini": "Cole a chave do Gemini",
                         "openai": "Cole a chave da OpenAI",
                         "claude": "Cole a chave da Anthropic"}
-        _LINK_CHAVE = {"gemini": "Pegar grátis ↗", "openai": "Pegar a chave ↗", "claude": "Pegar a chave ↗"}
+        _LINK_CHAVE = {"auto": "Pegar grátis ↗", "gemini": "Pegar grátis ↗", "openai": "Pegar a chave ↗", "claude": "Pegar a chave ↗"}
 
         def _abrir_pagina_chave(self):
             import webbrowser
-            info = jarvis_conexoes.CEREBROS.get(self._escolha(self.g_cer) or "")
+            esc = self._escolha(self.g_cer) or ""
+            info = jarvis_conexoes.CEREBROS.get("groq" if esc == "auto" else esc)
             if info:
                 webbrowser.open(info["url"])
 
@@ -2791,11 +2799,13 @@ def executar() -> bool:
                 return
             chave = self.chave.text().strip().strip("\"'")
             if not chave:
-                nome_ia = jarvis_conexoes.CEREBROS[cer]["nome"]
+                nome_ia = "Groq (ou do Gemini)" if cer == "auto" else jarvis_conexoes.CEREBROS[cer]["nome"]
                 self.c_chave.erro(f"Cole a chave do {nome_ia} para continuar. Sem cérebro, eu não consigo responder.")
                 self.chave.setFocus()
                 return
-            self._rede(self.b_cer, lambda: jarvis_conexoes.testar_cerebro(cer, chave),
+            # Automatico gratis: a chave diz de quem ela e (gsk_ = Groq; AIza/AQ. = Gemini)
+            prov = ("gemini" if chave.startswith(jarvis_conexoes.CEREBROS["gemini"]["prefixo"]) else "groq") if cer == "auto" else cer
+            self._rede(self.b_cer, lambda: jarvis_conexoes.testar_cerebro(prov, chave),
                        lambda res: self._cerebro_testado(cer, res))
             self.b_cer.setText("Testando a chave…")
 
@@ -2836,7 +2846,11 @@ def executar() -> bool:
             if not self.so_cerebro:
                 threading.Thread(target=lambda: self._objetivos_na_conta(objetivos), daemon=True).start()
             info = jarvis_conexoes.CEREBROS.get(cer)
-            self.extra_fim = [f"Cérebro: {info['nome']}, conectado." if info else "Cérebro: local (Gemma), no seu PC.",
+            if cer == "auto":
+                feito = "Cérebro: Automático grátis, conectado."
+            else:
+                feito = f"Cérebro: {info['nome']}, conectado." if info else "Cérebro: local (Gemma), no seu PC."
+            self.extra_fim = [feito,
                               "Tudo isso muda depois em Ajustes, no menu da ilha."]
             if (INSTALANDO and not deps_ok()) or self._quer_ollama():
                 self.b_prep.hide()             # volta da escolha depois de um erro: comeca a preparacao de novo

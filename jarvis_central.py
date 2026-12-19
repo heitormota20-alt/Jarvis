@@ -12,7 +12,7 @@ import sys
 import time
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QKeySequence, QPainter, QPainterPath, QPen, QShortcut
 from PySide6.QtWidgets import QLineEdit, QWidget
 
 W, H = 1080, 700
@@ -36,6 +36,55 @@ LAT_TEXTO, LAT_APOIO, LAT_ATIVO = QColor("#F2F5EC"), QColor("#A7B39E"), QColor("
 NAV = [("inicio", "Início", "◈"), ("atalhos", "Atalhos", "⊞"), ("visual", "Visual", "◐"), ("comportamento", "Comportamento", "◉"),
        ("cerebro", "Cérebro", "✦"), ("voz", "Voz", "♪"), ("rotinas", "Rotinas", "↻")]
 PAGINA_ILHA = {}
+
+# Busca nos ajustes (Ctrl+K), como no Kobi: (titulo, onde fica, destino, palavras extras).
+# destino = pagina da Central ou ("ilha", indice da pagina na ilha, ver jarvis_ilha.PAGINAS)
+INDICE_BUSCA = [
+    ("Quem responde (IA)", "Cérebro", "cerebro", "cerebro ia inteligencia modelo chave api automatico gratis"),
+    ("Groq", "Cérebro", "cerebro", "groq chave gratis rapido llama gpt oss"),
+    ("Gemini", "Cérebro", "cerebro", "gemini google chave gratis"),
+    ("ChatGPT", "Cérebro", "cerebro", "chatgpt openai gpt chave"),
+    ("Claude", "Cérebro", "cerebro", "claude anthropic chave"),
+    ("Cérebro no PC (Gemma / Ollama)", "Cérebro", "cerebro", "local gemma ollama offline sem internet"),
+    ("Quem entende sua voz", "Cérebro", "cerebro", "reconhecimento fala parakeet whisper transcricao entender microfone"),
+    ("Parakeet", "Cérebro", "cerebro", "parakeet nvidia offline preciso"),
+    ("Nome do assistente", "Cérebro", "cerebro", "nome chamar jarvis apelido palavra ativacao max"),
+    ("Voz do Jarvis", "Voz", "voz", "voz falar fala kokoro edge microsoft dora"),
+    ("Voz mais grave, aguda, rápida ou lenta", "Voz", "voz", "tom grave aguda velocidade efeito robotico"),
+    ("Atalhos rápidos da ilha", "Atalhos", "atalhos", "atalhos apps programas inicio sites"),
+    ("Tamanho e posição da ilha", "Visual", "visual", "tamanho escala margem distancia topo posicao"),
+    ("Brilho e cor", "Visual", "visual", "brilho cor destaque visual aparencia"),
+    ("Esconder em tela cheia", "Comportamento", "comportamento", "tela cheia jogo video esconder"),
+    ("Alertas de memória (RAM)", "Comportamento", "comportamento", "ram memoria alerta saude limpeza"),
+    ("Atualizar sozinho", "Comportamento", "comportamento", "atualizar atualizacao versao reiniciar"),
+    ("Rotinas", "Rotinas", "rotinas", "rotina bom dia horario ao ligar alexa automacao"),
+    ("Spotify, Gmail, Agenda, Trello, Todoist", "Ajustes avançados", ("ilha", 10), "spotify gmail email agenda google trello todoist conectar integracoes ferramentas"),
+    ("WhatsApp", "Ajustes avançados", ("ilha", 10), "whatsapp zap waha mensagem"),
+    ("Obsidian e notas", "Ajustes avançados", ("ilha", 10), "obsidian notas vault memoria"),
+    ("Robô: expressões, cor e modelo", "Ilha › Robô", ("ilha", 11), "robo mascote expressao cor icone modelo personalidade sarcastico"),
+    ("Memória do Jarvis", "Ilha › Memória", ("ilha", 14), "memoria lembrar fatos"),
+    ("Bluetooth e baterias", "Ilha › Dispositivos", ("ilha", 16), "bluetooth bateria fone controle mouse teclado dispositivos"),
+    ("Saída de áudio", "Ilha › Saída de áudio", ("ilha", 6), "audio saida som fone caixa volume"),
+    ("Sistema e limpeza de disco", "Ilha › Sistema", ("ilha", 17), "sistema disco limpeza cpu ram vram saude"),
+    ("Lembretes e alarmes", "Ilha › Lembretes", ("ilha", 9), "lembrete alarme remedio urgente"),
+    ("Hidratação", "Ilha › Hábitos", ("ilha", 8), "agua copos hidratacao habitos"),
+    ("Foco (pomodoro)", "Ilha › Foco", ("ilha", 7), "foco pomodoro concentracao 25 minutos"),
+]
+
+
+def buscar_ajustes(texto: str) -> list:
+    """Os itens do indice que combinam com o texto (todas as palavras precisam aparecer). Mais relevantes primeiro."""
+    q = _sem_acento(texto).split()
+    if not q:
+        return []
+    achados = []
+    for item in INDICE_BUSCA:
+        tit = _sem_acento(item[0])
+        tudo = tit + " " + _sem_acento(item[1]) + " " + item[3]
+        if all(w in tudo for w in q):
+            achados.append((0 if tit.startswith(q[0]) else 1 if q[0] in tit else 2, item))
+    achados.sort(key=lambda a: a[0])
+    return [a[1] for a in achados]
 
 TOGGLES = [("ilha_esconder_tela_cheia", True, "Esconder a ilha e a barra em tela cheia de verdade"),
            ("alertas_saude", True, "Avisar quando a RAM passar do limite e sugerir limpeza"),
@@ -154,6 +203,17 @@ class Central(QWidget):
             "QLineEdit:focus{border:1px solid #567425;}")
         self.busca.textChanged.connect(lambda _t: self._refiltrar())
         self.busca.hide()
+        self.busca_cfg = QLineEdit(self)          # busca nos ajustes (Ctrl+K)
+        self.busca_cfg.setPlaceholderText("Buscar qualquer configuração…  (ex.: \"voz\", \"spotify\", \"chave\")")
+        self.busca_cfg.setStyleSheet(
+            "QLineEdit{background:#FFFFFF;border:1px solid #D8E0D0;border-radius:15px;"
+            "color:#141C13;padding:0 12px;font-family:'Segoe UI';font-size:9.5pt;}"
+            "QLineEdit:focus{border:1px solid #567425;}")
+        self.busca_cfg.textChanged.connect(lambda _t: self._busca_mudou())
+        self.busca_cfg.returnPressed.connect(lambda: self._busca_ir(0))
+        self._busca_res: list = []
+        QShortcut(QKeySequence("Ctrl+K"), self, activated=self._busca_focar)
+        QShortcut(QKeySequence("Escape"), self.busca_cfg, activated=self.busca_cfg.clear)
         estilo = ("QLineEdit{background:#FFFFFF;border:1px solid #D8E0D0;border-radius:10px;"
                   "color:#141C13;padding:0 12px;font-family:'Segoe UI';font-size:10pt;}"
                   "QLineEdit:focus{border:1px solid #567425;}")
@@ -161,6 +221,10 @@ class Central(QWidget):
         self.cb_chave.setPlaceholderText("Cole aqui a chave")
         self.cb_chave.setEchoMode(QLineEdit.Password)
         self.cb_chave.returnPressed.connect(self._cb_ok)
+        self.nome_ia = QLineEdit(self)
+        self.nome_ia.setPlaceholderText("Jarvis")
+        self.nome_ia.setMaxLength(20)
+        self.nome_ia.returnPressed.connect(self._salvar_nome_ia)
         self.rot_nome = QLineEdit(self)
         self.rot_nome.setPlaceholderText("Nome (ex.: Modo estudo)")
         self.rot_passos = QLineEdit(self)
@@ -175,11 +239,13 @@ class Central(QWidget):
         self.rot_a.returnPressed.connect(lambda: self.rot_b.setFocus() if self.rot_b.isVisible() else self._rot_bloco_ok())
         self.rot_b.returnPressed.connect(self._rot_bloco_ok)
         self.rot_frase.textChanged.connect(lambda _t: self.update())     # a dica "Diga: Jarvis, ..." acompanha
-        for c in (self.cb_chave, self.rot_nome, self.rot_passos, self.rot_frase, self.rot_hora, self.rot_a, self.rot_b):
+        for c in (self.cb_chave, self.nome_ia, self.rot_nome, self.rot_passos, self.rot_frase, self.rot_hora, self.rot_a, self.rot_b):
             c.setStyleSheet(estilo)
             c.hide()
         self.rot_ed = None          # criador de rotinas aberto: {"antigo", "quando", "blocos", "escolher", "novo", "erro"}
         self.cb_sel = ""
+        self.cb_auto = False
+        self._nome_ok = ""
         self._rot_cache = None
         self._filtrados: list = []
         self._t0 = time.time()
@@ -202,6 +268,58 @@ class Central(QWidget):
         elif self._t.interval() != 1000:
             self._t.setInterval(1000)
         self.update()
+
+    # ------------------------------------------------------------------ busca nos ajustes
+    def _busca_focar(self) -> None:
+        self.busca_cfg.setFocus()
+        self.busca_cfg.selectAll()
+
+    def _busca_mudou(self) -> None:
+        self._busca_res = buscar_ajustes(self.busca_cfg.text())[:7]
+        aberta = bool(self.busca_cfg.text().strip())
+        self.busca.setVisible(self.pagina == "atalhos" and not aberta)     # o campo da pagina nao cobre a lista
+        self.update()
+
+    def _busca_ir(self, i: int) -> None:
+        if not (0 <= i < len(self._busca_res)):
+            return
+        destino = self._busca_res[i][2]
+        self.busca_cfg.blockSignals(True)
+        self.busca_cfg.clear()
+        self.busca_cfg.blockSignals(False)
+        self._busca_res = []
+        self.busca_cfg.clearFocus()
+        if isinstance(destino, tuple):
+            self._abrir_na_ilha(destino[1])
+        else:
+            self.ir(destino)
+        self.update()
+
+    def _busca_desenhar(self, p) -> None:
+        g = self.busca_cfg.geometry()
+        self._texto(p, QRectF(g.right() - 52, g.top(), 44, g.height()), "Ctrl K", 0, CINZA2, alin=Qt.AlignRight | Qt.AlignVCenter,
+                    fonte=_fm(9, 500, "mono", 0.4))
+        if not self.busca_cfg.text().strip():
+            return
+        res = self._busca_res
+        caixa = QRectF(g.left(), g.bottom() + 6, max(g.width(), 360), 14 + 44 * max(1, len(res)))
+        p.setPen(QPen(QColor("#B9C7AC"), 1))
+        p.setBrush(QColor("#FFFFFF"))
+        p.drawRoundedRect(caixa, 12, 12)
+        if not res:
+            self._texto(p, caixa.adjusted(16, 0, -16, 0), "Nada encontrado. Tente outra palavra.", 9.5, CINZA)
+            self.alvos.append((caixa, lambda: None))
+            return
+        self.alvos.append((caixa, lambda: None))           # clique no fundo da lista nao vaza para a pagina
+        for i, (tit, onde, _d, _w) in enumerate(res):
+            r = QRectF(caixa.left() + 6, caixa.top() + 7 + i * 44, caixa.width() - 12, 42)
+            if self._sob(r) or (i == 0 and self.sobre is None):
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor("#EEF3E6"))
+                p.drawRoundedRect(r, 9, 9)
+            self._texto(p, QRectF(r.left() + 12, r.top() + 4, r.width() - 24, 18), tit, 10, BRANCO, QFont.DemiBold)
+            self._texto(p, QRectF(r.left() + 12, r.top() + 22, r.width() - 24, 15), onde, 8.5, CINZA2)
+            self.alvos.append((r, lambda i=i: self._busca_ir(i)))
 
     # ------------------------------------------------------------------ abrir
     def mostrar(self, pagina: str = "inicio") -> None:
@@ -228,6 +346,8 @@ class Central(QWidget):
         self.rolagem = 0.0
         self.busca.setVisible(pagina == "atalhos")
         self.cb_chave.setVisible(False)
+        self.nome_ia.setVisible(False)
+        self._nome_ok = ""
         self.rot_ed = None
         self._rot_widgets()
         self._rot_cache = None
@@ -354,6 +474,8 @@ class Central(QWidget):
         self.alvos, self.sliders = [], []
         if self.pagina != "cerebro" and self.cb_chave.isVisible():
             self.cb_chave.hide()
+        if self.pagina != "cerebro" and self.nome_ia.isVisible():
+            self.nome_ia.hide()
         ac = self._acento()
         cam = QPainterPath()
         cam.addRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 20, 20)
@@ -368,7 +490,7 @@ class Central(QWidget):
         self._lateral(p, ac)
         # topo: caminho em mono, nome da pessoa e minimizar / fechar
         rotulo = next((r for c, r, _i in NAV if c == self.pagina), "Início")
-        self._texto(p, QRectF(NAV_W + 38, 30, 520, 26), f"JARVIS / CONFIGURAÇÕES / {rotulo.upper()}", 0, MUSGO,
+        self._texto(p, QRectF(NAV_W + 38, 30, 250, 26), f"CONFIGURAÇÕES / {rotulo.upper()}", 0, MUSGO,
                     fonte=_fm(11, 500, "mono", 1.05))
         x = self.width() - 16
         for nome, rot in (("fechar", "✕"), ("min", "–")):
@@ -384,6 +506,10 @@ class Central(QWidget):
         sessao = self._nome_usuario().upper()[:24]
         wp = QFontMetrics(fp).horizontalAdvance(sessao) + 22
         pil = QRectF(x - 10 - wp, 30, wp, 26)
+        bx = NAV_W + 38 + 262
+        self.busca_cfg.setGeometry(int(bx), 28, int(max(220, pil.left() - 14 - bx)), 30)
+        if not self.busca_cfg.isVisible():
+            self.busca_cfg.show()
         p.setPen(QPen(LINHA, 1))
         p.setBrush(QColor("#F0F4EA"))
         p.drawRoundedRect(pil.adjusted(0.5, 0.5, -0.5, -0.5), 13, 13)
@@ -403,6 +529,7 @@ class Central(QWidget):
             self._pg_rotinas(p, area, ac)
         else:
             self._pg_inicio(p, area, ac)
+        self._busca_desenhar(p)
         p.end()
 
     def _lateral(self, p, ac) -> None:
@@ -703,26 +830,62 @@ class Central(QWidget):
             x += w + 8
         return y + 36
 
-    # --- Cerebro: qual IA o Jarvis usa
+    # --- Cerebro: quem responde (IA) e quem entende sua voz (reconhecimento de fala), no modelo do Kobi
+    _CB_OPCOES = [
+        ("auto", "Automático grátis", "Recomendado", "Groq + Gemini de graça; troca sozinho no limite"),
+        ("groq", "Groq", "Mais rápido", "Grátis com limite diário"),
+        ("gemini", "Gemini (Google)", "", "Grátis com limite diário"),
+        ("openai", "ChatGPT (OpenAI)", "", "Pago por uso"),
+        ("claude", "Claude (Anthropic)", "", "Pago por uso"),
+        ("local", "No meu PC (Gemma)", "Não recomendado", "Sem internet, mas precisa de PC forte e é mais lento"),
+    ]
+    _CB_DICA = {"gemini": "Entre com sua conta Google e clique em Criar chave (grátis)",
+                "groq": "Entre no Groq (grátis) e clique em Create API Key",
+                "openai": "Crie uma chave (precisa de saldo na conta OpenAI)",
+                "claude": "Crie uma chave (precisa de créditos na Anthropic)"}
+
     def _cb_tem(self, prov) -> bool:
         try:
+            if prov == "auto":
+                return any(_jv()._chave_prov(p) for p in ("groq", "gemini"))
             return prov == "local" or bool(_jv()._chave_prov(prov))
         except Exception:  # noqa: BLE001
             return False
 
     def _cb_escolher(self, prov) -> None:
-        if self._cb_tem(prov):
+        self.cb_auto = prov == "auto"
+        if prov == "local" and not self._ollama_ok():
+            self.cb_sel = ""
+            self.cb_chave.hide()
+            self._baixar_local()
+        elif self._cb_tem(prov):
             self.cb_sel = ""
             self.cb_chave.hide()
             import threading
             threading.Thread(target=lambda: _jv().cerebro_usar(prov), daemon=True).start()
         else:
-            self.cb_sel = prov
+            self.cb_sel = "groq" if prov == "auto" else prov      # Automatico gratis sem chave: comeca pelo Groq
             try:
                 _jv().CEREBRO_ESTADO[:] = ["", ""]
             except Exception:  # noqa: BLE001
                 pass
             QTimer.singleShot(250, lambda: self.cb_chave.setFocus())
+        self.update()
+
+    def _ollama_ok(self) -> bool:
+        try:
+            import jarvis_conexoes
+            return jarvis_conexoes.ollama_pronto()
+        except Exception:  # noqa: BLE001
+            return True
+
+    def _baixar_local(self) -> None:
+        """Cerebro no PC: baixa o Ollama (versao sem instalar, dentro da pasta do Jarvis) e o Gemma em segundo plano."""
+        try:
+            import jarvis_conexoes
+            jarvis_conexoes.preparar_local_fundo(lambda ok: _jv().cerebro_usar("local") if ok else None)
+        except Exception as e:  # noqa: BLE001
+            print("cerebro local:", e)
         self.update()
 
     def _cb_remover(self, prov) -> None:
@@ -747,98 +910,205 @@ class Central(QWidget):
             self.cb_chave.setFocus()
             return
         self.cb_chave.clear()
+        auto = getattr(self, "cb_auto", False)
 
         def _fazer():
-            _jv().cerebro_conectar(prov, chave)
-            if _jv().cerebro_atual() == prov:
+            jv = _jv()
+            jv.cerebro_conectar(prov, chave)
+            if jv._chave_prov(prov):
+                if auto:
+                    jv.cerebro_usar("auto")
                 self.cb_sel = ""
         threading.Thread(target=_fazer, daemon=True).start()
+
+    def _linha_opcao(self, p, rr, titulo, selo, desc, marcado, ac, selo_ruim=False, direita="", cor_dir=None):
+        self._cartao(p, rr, 12, forte=marcado or self._sob(rr))
+        if marcado:
+            p.setPen(QPen(QColor(ac.red(), ac.green(), ac.blue(), 190), 1.4))
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(rr, 12, 12)
+        p.setPen(QPen(TINTA2, 1.5))
+        p.setBrush(LIMA_FORTE if marcado else Qt.NoBrush)
+        p.drawEllipse(QPointF(rr.left() + 20, rr.center().y()), 6.5, 6.5)
+        fm = QFontMetrics(_f(10, QFont.DemiBold))
+        wt = min(fm.horizontalAdvance(titulo) + 4, rr.width() - 150)
+        self._texto(p, QRectF(rr.left() + 38, rr.top() + 5, wt, 20), titulo, 10, BRANCO, QFont.DemiBold)
+        if selo:
+            fs = _f(7.5, QFont.DemiBold)
+            ws = QFontMetrics(fs).horizontalAdvance(selo) + 14
+            rs = QRectF(rr.left() + 44 + wt, rr.top() + 8, ws, 16)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(180, 35, 24, 28) if selo_ruim else QColor(166, 222, 30, 90))
+            p.drawRoundedRect(rs, 8, 8)
+            self._texto(p, rs, selo, 0, ERRO if selo_ruim else MUSGO, alin=Qt.AlignCenter, fonte=fs)
+        larg_dir = 82 if direita else 0
+        if rr.height() > 50:          # linha alta: a descricao quebra em ate duas linhas
+            self._texto(p, QRectF(rr.left() + 38, rr.top() + 24, rr.width() - 50 - larg_dir, rr.height() - 27), desc, 8.3,
+                        CINZA, QFont.Normal, Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
+        else:
+            self._texto(p, QRectF(rr.left() + 38, rr.top() + 24, rr.width() - 50 - larg_dir, 16), desc, 8.3, CINZA)
+        if direita:
+            self._texto(p, QRectF(rr.right() - larg_dir - 10, rr.top() + 3, larg_dir, 22), direita, 8.5,
+                        cor_dir or VERDE, QFont.DemiBold, Qt.AlignRight | Qt.AlignVCenter)
 
     def _pg_cerebro(self, p, area, ac) -> None:
         jv = _jv()
         self._texto(p, QRectF(area.left(), area.top(), area.width(), 30), "Cérebro", 16, BRANCO, QFont.Bold)
-        self._texto(p, QRectF(area.left(), area.top() + 32, area.width(), 18),
-                    "Quem entende e responde. A voz, o robô e os atalhos continuam iguais.", 9, CINZA)
         try:
+            modo = jv.cerebro_modo()
             atual = jv.cerebro_atual()
             fase, msg = jv.CEREBRO_ESTADO
         except Exception:  # noqa: BLE001
-            atual, fase, msg = "local", "", ""
-        nomes = {"local": "Gemma 4 local", "gemini": "Gemini", "openai": "ChatGPT", "claude": "Claude"}
-        r = QRectF(area.left(), area.top() + 62, area.width(), 64)
-        self._cartao(p, r, 16, forte=True)
-        p.setPen(Qt.NoPen)
-        p.setBrush(LIMA_FORTE)
-        p.drawEllipse(QPointF(r.left() + 24, r.center().y()), 5, 5)
-        self._texto(p, QRectF(r.left() + 42, r.top() + 10, r.width() - 60, 22), "Usando agora: " + nomes.get(atual, atual), 11.5, BRANCO, QFont.DemiBold)
-        det = (f"Modelo {getattr(jv, 'MODELO_LLM', '?')} no seu PC, nada sai daqui" if atual == "local"
-               else "Na nuvem. Se cair a internet ou a chave, volta sozinho para o Gemma local")
-        self._texto(p, QRectF(r.left() + 42, r.top() + 34, r.width() - 60, 20), det, 9, CINZA)
-        y = r.bottom() + 20
-        self._texto(p, QRectF(area.left(), y, 300, 18), "Escolha a IA", 10, TINTA2, QFont.DemiBold)
-        y += 26
-        opcoes = [("local", "Gemma 4 (local)", "Grátis · privado"), ("gemini", "Gemini (Google)", "Grátis com limite diário"),
-                  ("openai", "ChatGPT (OpenAI)", "Pago por uso"), ("claude", "Claude (Anthropic)", "Pago por uso")]
-        for prov, nome, tag in opcoes:
-            rr = QRectF(area.left(), y, area.width(), 46)
-            sel = prov == atual
-            self._cartao(p, rr, 14, forte=sel or self._sob(rr) or prov == self.cb_sel)
-            if sel or prov == self.cb_sel:
-                p.setPen(QPen(QColor(ac.red(), ac.green(), ac.blue(), 190), 1.4))
-                p.setBrush(Qt.NoBrush)
-                p.drawRoundedRect(rr, 14, 14)
-            p.setPen(QPen(TINTA2, 1.5))
-            p.setBrush(LIMA_FORTE if sel else Qt.NoBrush)
-            p.drawEllipse(QPointF(rr.left() + 24, rr.center().y()), 7, 7)
-            self._texto(p, QRectF(rr.left() + 46, rr.top(), 220, rr.height()), nome, 10.5, BRANCO, QFont.DemiBold)
-            self._texto(p, QRectF(rr.left() + 270, rr.top(), 240, rr.height()), tag, 9, CINZA)
-            tem = self._cb_tem(prov)
-            if prov != "local":
-                if tem:
-                    self._texto(p, QRectF(rr.right() - 230, rr.top(), 110, rr.height()), "ativo" if sel else "chave salva", 9,
-                                VERDE, QFont.DemiBold, Qt.AlignRight | Qt.AlignVCenter)
-                    br = QRectF(rr.right() - 104, rr.top() + 9, 88, rr.height() - 18)
-                    self._texto(p, br, "remover", 9, ERRO, QFont.DemiBold, Qt.AlignCenter)
-                    self.alvos.append((br, lambda pv=prov: self._cb_remover(pv)))
-                else:
-                    self._texto(p, QRectF(rr.right() - 200, rr.top(), 180, rr.height()), "adicionar chave", 9, VERDE, QFont.DemiBold, Qt.AlignRight | Qt.AlignVCenter)
+            modo = atual = "local"
+            fase, msg = "", ""
+        nomes = {"local": "Gemma no seu PC", "gemini": "Gemini", "openai": "ChatGPT", "claude": "Claude", "groq": "Groq"}
+        sub = (f"Automático grátis, agora pelo {nomes.get(atual, atual)}" if modo == "auto"
+               else "Usando agora: " + nomes.get(atual, atual))
+        self._texto(p, QRectF(area.left(), area.top() + 32, area.width(), 18),
+                    sub + ". A voz, o robô e os atalhos continuam iguais.", 9, CINZA)
+        col = (area.width() - 24) * 0.56
+        esq = QRectF(area.left(), area.top() + 64, col, area.height() - 64)
+        dir_ = QRectF(esq.right() + 24, esq.top(), area.width() - col - 24, esq.height())
+
+        # ------- coluna da esquerda: quem responde
+        self._texto(p, QRectF(esq.left(), esq.top(), esq.width(), 18), "QUEM RESPONDE", 0, MUSGO, fonte=_fm(10, 500, "mono", 0.9))
+        y = esq.top() + 24
+        local_ok = None
+        for prov, nome, selo, desc in self._CB_OPCOES:
+            rr = QRectF(esq.left(), y, esq.width(), 46)
+            sel = prov == modo or prov == self.cb_sel or (prov == "auto" and getattr(self, "cb_auto", False) and self.cb_sel)
+            direita, cor_d = "", None
+            if prov == "auto":
+                tem = [n for n, pv in (("Groq", "groq"), ("Gemini", "gemini")) if self._cb_tem(pv)]
+                direita = " + ".join(tem) if tem else "+ chave"
+            elif prov == "local":
+                if local_ok is None:
+                    local_ok = self._ollama_ok()
+                try:
+                    import jarvis_conexoes
+                    est = jarvis_conexoes.LOCAL_ESTADO.get("msg", "")
+                except Exception:  # noqa: BLE001
+                    est = ""
+                direita = "baixando…" if est else ("pronto" if local_ok else "baixar")
+                cor_d = AVISO if est else None
+            elif self._cb_tem(prov):
+                direita = "ativo" if prov == atual else "chave salva"
+            else:
+                direita = "+ chave"
+            self._linha_opcao(p, rr, nome, selo, desc, sel, ac, selo_ruim=prov == "local", direita=direita, cor_dir=cor_d)
             self.alvos.append((rr, lambda pv=prov: self._cb_escolher(pv)))
-            y += 54
-        y += 6
+            if prov not in ("auto", "local") and self._cb_tem(prov):
+                br = QRectF(rr.right() - 70, rr.bottom() - 16, 60, 13)
+                self._texto(p, br, "remover", 7.5, ERRO, QFont.DemiBold, Qt.AlignRight | Qt.AlignVCenter)
+                self.alvos.append((br.adjusted(-4, -2, 4, 2), lambda pv=prov: self._cb_remover(pv)))
+            y += 52
+        try:
+            import jarvis_conexoes
+            est = jarvis_conexoes.LOCAL_ESTADO.get("msg", "")
+        except Exception:  # noqa: BLE001
+            est = ""
         prov = self.cb_sel
-        if prov and not self._cb_tem(prov):
-            info = jv._PROVS[prov]
-            dica = {"gemini": "Entre com sua conta Google e clique em Criar chave (grátis)",
-                    "openai": "Crie uma chave (precisa de saldo na conta OpenAI)",
-                    "claude": "Crie uma chave (precisa de créditos na Anthropic)"}[prov]
-            box = QRectF(area.left(), y, area.width(), 128)
-            self._cartao(p, box, 14)
-            self._texto(p, QRectF(box.left() + 16, box.top() + 10, box.width() - 200, 26), "1.  " + dica, 9.5, TINTA2)
-            br = QRectF(box.right() - 176, box.top() + 10, 160, 28)
+        if prov and not self._cb_tem(prov) and prov in self._CB_DICA:
+            box = QRectF(esq.left(), y + 2, esq.width(), 124)
+            self._cartao(p, box, 12)
+            dica = self._CB_DICA[prov]
+            if getattr(self, "cb_auto", False):
+                dica = "Automático grátis: conecte o Groq (e, se quiser, o Gemini depois)"
+            self._texto(p, QRectF(box.left() + 14, box.top() + 4, box.width() - 150, 34), "1.  " + dica, 8.6, TINTA2,
+                        QFont.Normal, Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap, elide=False)
+            br = QRectF(box.right() - 134, box.top() + 8, 120, 26)
             p.setPen(QPen(QColor(ac.red(), ac.green(), ac.blue(), 190), 1))
             p.setBrush(QColor(ac.red(), ac.green(), ac.blue(), 90))
-            p.drawRoundedRect(br, 14, 14)
-            self._texto(p, br, "Abrir no navegador", 9, BRANCO, QFont.DemiBold, Qt.AlignCenter)
+            p.drawRoundedRect(br, 13, 13)
+            self._texto(p, br, "Pegar a chave ↗", 8.5, BRANCO, QFont.DemiBold, Qt.AlignCenter)
             self.alvos.append((br, self._cb_abrir))
-            self._texto(p, QRectF(box.left() + 16, box.top() + 48, 30, 30), "2.", 9.5, TINTA2)
-            self.cb_chave.setGeometry(int(box.left() + 44), int(box.top() + 46), int(box.width() - 44 - 130), 32)
+            self._texto(p, QRectF(box.left() + 14, box.top() + 42, 26, 30), "2.", 9, TINTA2)
+            self.cb_chave.setGeometry(int(box.left() + 38), int(box.top() + 40), int(box.width() - 38 - 112), 30)
             if not self.cb_chave.isVisible():
                 self.cb_chave.show()
-            bc = QRectF(box.right() - 106, box.top() + 46, 92, 32)
+            bc = QRectF(box.right() - 100, box.top() + 40, 86, 30)
             p.setPen(Qt.NoPen)
             p.setBrush(LIMA_FORTE if self.cb_chave.text().strip() else QColor(166, 222, 30, 110))
-            p.drawRoundedRect(bc, 16, 16)
-            self._texto(p, bc, "Conectar", 9.5, BRANCO, QFont.DemiBold, Qt.AlignCenter)
+            p.drawRoundedRect(bc, 15, 15)
+            self._texto(p, bc, "Conectar", 9, BRANCO, QFont.DemiBold, Qt.AlignCenter)
             self.alvos.append((bc, self._cb_ok))
             if fase in ("conectando", "erro"):
-                self._texto(p, QRectF(box.left() + 16, box.top() + 88, box.width() - 32, 30), msg, 9,
-                            AVISO if fase == "conectando" else ERRO, QFont.Normal, Qt.AlignLeft | Qt.AlignTop, elide=False)
+                self._texto(p, QRectF(box.left() + 14, box.top() + 78, box.width() - 28, 40), msg, 8.5,
+                            AVISO if fase == "conectando" else ERRO, QFont.Normal, Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap,
+                            elide=False)
             else:
-                self._texto(p, QRectF(box.left() + 16, box.top() + 88, box.width() - 32, 34),
-                            "Na nuvem, o que você pede (inclusive e-mails que ele resume) vai para esse serviço. A chave fica só neste PC.",
-                            8.5, CINZA2, QFont.Normal, Qt.AlignLeft | Qt.AlignTop, elide=False)
+                self._texto(p, QRectF(box.left() + 14, box.top() + 78, box.width() - 28, 40),
+                            "Na nuvem, o que você pede vai para esse serviço. A chave fica só neste PC.",
+                            8, CINZA2, QFont.Normal, Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
         else:
             self.cb_chave.hide()
+            if est:
+                self._texto(p, QRectF(esq.left(), y + 4, esq.width(), 36), est, 8.5, AVISO, QFont.Normal,
+                            Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
+
+        # ------- coluna da direita: quem entende sua voz + nome
+        self._texto(p, QRectF(dir_.left(), dir_.top(), dir_.width(), 18), "QUEM ENTENDE SUA VOZ", 0, MUSGO,
+                    fonte=_fm(10, 500, "mono", 0.9))
+        try:
+            import jarvis_stt as S
+            motor = S.motor()
+            opcoes = S.OPCOES
+            estado_voz = S.descricao_estado()
+        except Exception:  # noqa: BLE001
+            motor, opcoes, estado_voz = "whisper", [], "Motor de voz indisponível."
+        y = dir_.top() + 24
+        for chave, nome, selo, desc in opcoes:
+            rr = QRectF(dir_.left(), y, dir_.width(), 60)
+            self._linha_opcao(p, rr, nome, selo, desc, chave == motor, ac)
+            self.alvos.append((rr, lambda c=chave: self._voz_motor(c)))
+            y += 66
+        self._texto(p, QRectF(dir_.left(), y, dir_.width(), 34), estado_voz, 8.5, VERDE if "pelo" in estado_voz else AVISO,
+                    QFont.DemiBold, Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
+        y += 38
+        self._texto(p, QRectF(dir_.left(), y, dir_.width(), 18), "NOME DO ASSISTENTE", 0, MUSGO, fonte=_fm(10, 500, "mono", 0.9))
+        y += 24
+        self.nome_ia.setGeometry(int(dir_.left()), int(y), int(dir_.width() - 96), 32)
+        if not self.nome_ia.isVisible():
+            try:
+                self.nome_ia.setText(jv.nome_ia())
+            except Exception:  # noqa: BLE001
+                self.nome_ia.setText("Jarvis")
+            self.nome_ia.show()
+        bs = QRectF(dir_.right() - 86, y, 86, 32)
+        p.setPen(Qt.NoPen)
+        p.setBrush(LIMA_FORTE)
+        p.drawRoundedRect(bs, 16, 16)
+        self._texto(p, bs, "Salvar", 9, BRANCO, QFont.DemiBold, Qt.AlignCenter)
+        self.alvos.append((bs, self._salvar_nome_ia))
+        y += 40
+        dica_nome = getattr(self, "_nome_ok", "") or ("Escolha um nome fácil de reconhecer, com 2 ou 3 sílabas e som "
+                                                      "diferente das palavras do dia a dia (ex.: Max, Luna, Jarvis).")
+        self._texto(p, QRectF(dir_.left(), y, dir_.width(), 46), dica_nome, 8.3, VERDE if getattr(self, "_nome_ok", "") else CINZA2,
+                    QFont.Normal, Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
+
+    def _voz_motor(self, chave) -> None:
+        try:
+            import jarvis_stt as S
+            jv = _jv()
+            S.escolher(chave)
+            if chave == "parakeet" and not S.parakeet_ativo():
+                S.preparar_parakeet(lambda tit, txt: jv._ui("resposta", f"{tit}|||{txt}|||Voz"))
+            elif chave in ("whisper", "groq"):
+                S.descarregar_parakeet()                # devolve os ~700 MB do Parakeet
+            elif chave == "auto" and S.parakeet_instalado() and not S.parakeet_ativo():
+                S.preparar_parakeet()
+        except Exception as e:  # noqa: BLE001
+            print("motor de voz:", e)
+        self.update()
+
+    def _salvar_nome_ia(self) -> None:
+        try:
+            nome = _jv().definir_nome_ia(self.nome_ia.text())
+            self.nome_ia.setText(nome)
+            self._nome_ok = f"Pronto. Agora é só chamar: \"{nome}, …\"."
+        except Exception as e:  # noqa: BLE001
+            self._nome_ok = f"Não consegui salvar: {str(e)[:60]}"
+        self.update()
 
     # --- Voz
     def _set_voz(self, chave) -> None:

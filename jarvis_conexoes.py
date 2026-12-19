@@ -11,6 +11,7 @@ import json
 import os
 import sys
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -201,6 +202,7 @@ CEREBROS = {
     "openai": {"nome": "ChatGPT", "chave": "openai_api_key", "prefixo": ("sk-",), "url": "https://platform.openai.com/api-keys"},
     "claude": {"nome": "Claude", "chave": "anthropic_api_key", "prefixo": ("sk-ant-",),
                "url": "https://console.anthropic.com/settings/keys"},
+    "groq": {"nome": "Groq", "chave": "groq_api_key", "prefixo": ("gsk_",), "url": "https://console.groq.com/keys"},
 }
 MODELO_LOCAL = "gemma4:e4b"              # o mesmo MODELO_LLM do jarvis_voz
 MODELO_CLAUDE = "claude-haiku-5-5"       # o mesmo MODELO_CLAUDE_PADRAO do jarvis_voz
@@ -249,6 +251,14 @@ def testar_cerebro(prov: str, chave: str, baixar=_baixar, postar=_postar):
             modelo = max(cand)[1] if cand else "gemini-flash-latest"
             postar(f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent",
                    {"contents": [{"role": "user", "parts": [{"text": pergunta}]}], "generationConfig": {"maxOutputTokens": 64}}, cab)
+        elif prov == "groq":
+            cab = {"Authorization": "Bearer " + chave}
+            d = json.loads(baixar("https://api.groq.com/openai/v1/models", cab).decode("utf-8"))
+            ids = [m.get("id", "") for m in d.get("data", [])]
+            modelo = next((m for m in ("llama-3.3-70b-versatile", "openai/gpt-oss-120b", "llama-3.1-8b-instant") if m in ids),
+                          "llama-3.3-70b-versatile")
+            postar("https://api.groq.com/openai/v1/chat/completions",
+                   {"model": modelo, "messages": [{"role": "user", "content": pergunta}], "max_tokens": 64}, cab)
         elif prov == "openai":
             cab = {"Authorization": "Bearer " + chave}
             d = json.loads(baixar("https://api.openai.com/v1/models", cab).decode("utf-8"))
@@ -285,13 +295,147 @@ def testar_cerebro(prov: str, chave: str, baixar=_baixar, postar=_postar):
     return True, f"Chave do {nome} conectada.", dados
 
 
+OLLAMA_PORTATIL = os.path.join(PASTA, "ollama", "ollama.exe")     # versao sem instalar, dentro da pasta do Jarvis
+OLLAMA_ZIP_URL = "https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip"
+# modelos do portatil tambem ficam na pasta do Jarvis: desinstalar o Jarvis devolve os ~10 GB do Gemma
+OLLAMA_MODELOS_PORTATIL = os.path.join(PASTA, "ollama", "models")
+
+
 def ollama_exe() -> str:
+    """O Ollama ja instalado no PC (se a pessoa tiver) ou o portatil do Jarvis."""
     import shutil
     c = shutil.which("ollama")
     if c:
         return c
-    cand = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Ollama", "ollama.exe")
-    return cand if os.path.exists(cand) else ""
+    for cand in (os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Ollama", "ollama.exe"), OLLAMA_PORTATIL):
+        if os.path.exists(cand):
+            return cand
+    return ""
+
+
+# Cerebro no PC baixado pela Central (fora do primeiro uso): msg = andamento ("" = parado), ok = resultado
+LOCAL_ESTADO = {"msg": "", "ok": None}
+_LOCAL_TRAVA = threading.Lock()
+
+
+def _baixar_ollama_portatil(progresso) -> bool:
+    """Baixa o zip oficial do Ollama (~1,8 GB) e extrai em <Jarvis>/ollama. Nada vai para Programas, nem bandeja,
+    nem inicio com o Windows: o Jarvis liga o "ollama serve" so quando o cerebro local e usado."""
+    import zipfile
+    destino = os.path.dirname(OLLAMA_PORTATIL)
+    arq = destino + ".zip.parcial"
+    try:
+        req = urllib.request.Request(OLLAMA_ZIP_URL, headers={"User-Agent": "jarvis-desktop"})
+        with urllib.request.urlopen(req, timeout=60) as r, open(arq, "wb") as f:
+            total = int(r.headers.get("Content-Length") or 0)
+            feito = 0
+            while True:
+                b = r.read(1 << 20)
+                if not b:
+                    break
+                f.write(b)
+                feito += len(b)
+                if total:
+                    progresso(f"Baixando o Ollama… {feito * 100 // total}% de {total // 2**20} MB")
+        progresso("Extraindo o Ollama…")
+        with zipfile.ZipFile(arq) as z:
+            base = os.path.realpath(destino)
+            for n in z.namelist():
+                if not os.path.realpath(os.path.join(destino, n)).startswith(base + os.sep):
+                    raise RuntimeError("arquivo inesperado no zip: " + n)
+            z.extractall(destino)
+        return os.path.exists(OLLAMA_PORTATIL)
+    except Exception as e:  # noqa: BLE001
+        print("Ollama portatil:", str(e)[:160])
+        return False
+    finally:
+        try:
+            os.remove(arq)
+        except OSError:
+            pass
+
+
+def _ollama_vivo() -> bool:
+    try:
+        _baixar("http://127.0.0.1:11434/api/version", tempo=2.0)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _ligar_ollama(exe: str) -> bool:
+    import subprocess
+    if _ollama_vivo():
+        return True
+    env = {**os.environ, "OLLAMA_MAX_LOADED_MODELS": "1", "OLLAMA_NUM_PARALLEL": "1"}
+    if os.path.normcase(exe) == os.path.normcase(OLLAMA_PORTATIL):
+        env["OLLAMA_MODELS"] = OLLAMA_MODELOS_PORTATIL
+    subprocess.Popen([exe, "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, env=env,
+                     creationflags=0x08000000 | 0x00000200 | 0x00004000)
+    fim = time.time() + 40
+    while time.time() < fim:
+        if _ollama_vivo():
+            return True
+        time.sleep(1)
+    return False
+
+
+def _puxar_modelo(progresso, modelo: str = MODELO_LOCAL) -> bool:
+    """POST /api/pull com andamento (o Ollama manda uma linha JSON por passo)."""
+    req = urllib.request.Request("http://127.0.0.1:11434/api/pull", data=json.dumps({"model": modelo}).encode("utf-8"),
+                                 headers={"content-type": "application/json"})
+    ok = False
+    with urllib.request.urlopen(req, timeout=120) as r:
+        for linha in r:
+            try:
+                d = json.loads(linha.decode("utf-8"))
+            except ValueError:
+                continue
+            if d.get("error"):
+                raise RuntimeError(d["error"])
+            tot, feito = d.get("total") or 0, d.get("completed") or 0
+            if tot:
+                progresso(f"Baixando o Gemma… {feito * 100 // tot}% de {tot // 2**20} MB")
+            if d.get("status") == "success":
+                ok = True
+    return ok
+
+
+def preparar_local_fundo(ao_terminar=None) -> None:
+    """Cerebro no PC sob demanda: Ollama portatil (se nao houver um no PC) + Gemma, em segundo plano.
+    LOCAL_ESTADO["msg"] mostra o andamento; ao_terminar(ok) roda no fim."""
+    def progresso(txt):
+        LOCAL_ESTADO["msg"] = txt
+
+    def run():
+        if not _LOCAL_TRAVA.acquire(blocking=False):
+            return
+        ok = False
+        try:
+            LOCAL_ESTADO.update(msg="Preparando o cérebro no PC…", ok=None)
+            exe = ollama_exe()
+            if not exe:
+                if not _baixar_ollama_portatil(progresso):
+                    LOCAL_ESTADO["msg"] = "Não consegui baixar o Ollama. Confira a internet e tente de novo."
+                    return
+                exe = OLLAMA_PORTATIL
+            progresso("Ligando o Ollama…")
+            if not _ligar_ollama(exe):
+                LOCAL_ESTADO["msg"] = "O Ollama não ligou. Tente de novo."
+                return
+            ok = ollama_pronto() or _puxar_modelo(progresso)
+            LOCAL_ESTADO["msg"] = "" if ok else "O Gemma não terminou de baixar. Tente de novo."
+        except Exception as e:  # noqa: BLE001
+            LOCAL_ESTADO["msg"] = f"O cérebro no PC falhou: {str(e)[:80]}"
+        finally:
+            LOCAL_ESTADO["ok"] = ok
+            _LOCAL_TRAVA.release()
+            if ao_terminar:
+                try:
+                    ao_terminar(ok)
+                except Exception:  # noqa: BLE001
+                    pass
+    threading.Thread(target=run, daemon=True).start()
 
 
 def ollama_pronto(modelo: str = MODELO_LOCAL) -> bool:
@@ -300,6 +444,8 @@ def ollama_pronto(modelo: str = MODELO_LOCAL) -> bool:
         return False
     nome, _, tag = modelo.partition(":")
     base = os.environ.get("OLLAMA_MODELS") or os.path.join(os.path.expanduser("~"), ".ollama", "models")
+    if ollama_exe() == OLLAMA_PORTATIL:
+        base = OLLAMA_MODELOS_PORTATIL
     if os.path.isfile(os.path.join(base, "manifests", "registry.ollama.ai", "library", nome, tag or "latest")):
         return True
     try:                                  # pasta de modelos fora do padrao: pergunta ao Ollama, se ele estiver ligado
@@ -316,6 +462,9 @@ def cerebro_pronto(cfg: dict | None = None) -> bool:
     """
     c = _ler() if cfg is None else cfg
     cer = str(c.get("cerebro") or "")
+    if cer == "auto":                     # Automatico gratis: basta uma das chaves gratis (Groq ou Gemini)
+        if any(str(c.get(CEREBROS[p]["chave"], "")).strip() for p in ("groq", "gemini")):
+            return True
     campo = (CEREBROS.get(cer) or {}).get("chave") or ("groq_api_key" if cer == "groq" else "")
     if campo and str(c.get(campo, "")).strip():
         return True
