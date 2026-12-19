@@ -127,26 +127,22 @@ def _fm(px, peso=400, tipo="inter", track=0.0):
 
 
 def _robo(p, t) -> None:
-    """Mascote do Jarvis (quadradinho do modelo do Kobi) na caixa de 268 x 220: corpo escuro, olhos verde-limao
-    que piscam e olham de um lado para o outro."""
+    """Robo do Jarvis (268 x 220 na origem, igual ao do primeiro uso) com o visor em onda."""
     import math
-    larg = 214.0
-    alt = larg * 0.74
-    cx, cy = 134.0, 116.0
+    preto = QColor("#0D100A")
     p.setPen(Qt.NoPen)
-    p.setBrush(QColor(13, 16, 10, 40))                                   # sombra no chao
-    p.drawEllipse(QPointF(cx, cy + alt / 2 + 22), larg * 0.36, 7)
-    p.setBrush(QColor("#0D100A"))
-    p.drawRoundedRect(QRectF(cx - larg / 2, cy - alt / 2, larg, alt), larg * 0.28, larg * 0.28)
-    ew, eh, gap = larg * 0.15, alt * 0.42, larg * 0.36
-    fase = (t + 0.7) % 3.9
-    if fase < 0.13:                                                      # pisca a cada ~4 s
-        eh *= max(0.15, abs(fase - 0.065) / 0.065)
-    dx = math.sin(t * 0.9) * larg * 0.05
+    p.setBrush(preto)
+    p.drawRoundedRect(QRectF(128, 19, 12, 70), 6, 6)
+    p.drawEllipse(QPointF(134, 20), 20, 20)
+    p.drawRoundedRect(QRectF(0, 120, 40, 68), 15, 15)
+    p.drawRoundedRect(QRectF(228, 120, 40, 68), 15, 15)
+    p.drawRoundedRect(QRectF(26, 70, 216, 150), 53, 53)
     p.setBrush(LIMA)
-    for lado in (-1, 1):
-        x = cx + lado * gap / 2 + dx
-        p.drawRoundedRect(QRectF(x - ew / 2, cy - eh / 2, ew, eh), ew / 2, ew / 2)
+    p.drawRoundedRect(QRectF(50, 95, 168, 100), 32, 32)
+    p.setBrush(preto)
+    for i, (x, h) in enumerate(((16, 17), (29, 35), (42, 26), (55, 13), (85, 13), (98, 26), (111, 35), (124, 18))):
+        hh = max(8.0, h * (0.55 + 0.45 * abs(math.sin(t * 3.1 + i * 0.85))))
+        p.drawRoundedRect(QRectF(60 + x, 142 - hh / 2, 8, hh), 4, 4)
 
 
 def _jv():
@@ -610,7 +606,7 @@ class Central(QWidget):
                 ("Celular", "Em breve", "Controle o Jarvis pelo celular", None)]
 
     def _pg_inicio(self, p, area, ac) -> None:
-        # boas-vindas: cartao verde-limao com o mascote (igual ao Espaco de trabalho)
+        # boas-vindas: cartao verde-limao com o robo (igual ao Espaco de trabalho)
         hero = QRectF(area.left(), area.top(), area.width(), 196)
         p.setPen(QPen(QColor("#A9DA1C"), 1))
         p.setBrush(LIMA)

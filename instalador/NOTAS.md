@@ -1,4 +1,8 @@
-## Novidades da 1.0.26
+## Novidades da 1.0.27
+
+- **O robozinho voltou ao cartão de boas-vindas da Central**, com o visor em onda, como era antes.
+
+## Da 1.0.26
 
 - **Versão certa em Aplicativos instalados:** as atualizações automáticas não mudavam o número que o Windows mostra na lista de desinstalar (ficava em 1.0.18). Agora o Jarvis acerta esse número sempre que abre.
 
