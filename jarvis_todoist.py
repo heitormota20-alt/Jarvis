@@ -30,8 +30,9 @@ PASTA = os.path.dirname(os.path.abspath(__file__))
 ARQ_CONFIG = os.path.join(PASTA, "jarvis_config.json")
 ARQ_CLIENTE = os.path.join(PASTA, "jarvis_todoist_cliente.json")
 
-# (client_id, client_secret, redirect_uri) do app "Jarvis" no Todoist. Vazio = ainda nao registrado.
-_CLIENTE_EMBUTIDO = ("", "", "http://127.0.0.1:53789/todoist")
+# (client_id, client_secret, redirect_uri) do app "Jarvis para Todoist" (App Management Console, conta do dono).
+# Vai dentro do app como o cliente do Google: serve para todos os usuarios; cada um so clica em Permitir.
+_CLIENTE_EMBUTIDO = ("fe81f89e06a2442bb18bf302ca17d401", "31ffc33c970c48cd88a61cce388cb032", "http://127.0.0.1:53789/todoist")
 ESCOPOS = "data:read_write,data:delete"
 URL_AUTORIZAR = "https://app.todoist.com/oauth/authorize"
 URL_TOKEN = "https://api.todoist.com/oauth/access_token"
