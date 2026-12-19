@@ -716,6 +716,16 @@ SITES_BUSCA = {
 }
 
 
+def _abrir_url(url: str) -> None:
+    """Abre site/link no navegador padrao direto pelo Windows (antes passava pelo PowerShell, que em alguns PCs
+    leva mais de 20 s so para iniciar e estourava o tempo)."""
+    try:
+        os.startfile(url)          # noqa: S606  (so existe no Windows)
+    except (AttributeError, OSError):
+        import webbrowser
+        webbrowser.open(url)
+
+
 def _ps(script: str, alvo: str = "", timeout: int = 20):
     return subprocess.run(
         ["powershell", "-NoProfile", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + script],
@@ -814,7 +824,7 @@ def _dispositivo_spotify(sp):
     if _SP["dev"]:
         return _SP["dev"]
     aberto = False
-    for _ in range(14):
+    for _ in range(24):             # ~36 s: o Spotify recem-aberto demora a aparecer como aparelho
         devs = sp.devices().get("devices", [])
         pcs = [d for d in devs if d.get("type") == "Computer"]
         if pcs:
@@ -942,7 +952,7 @@ def tocar_youtube(acao):
                 destino = "https://www.youtube.com/watch?v=" + m.group(1)
     except Exception:  # noqa: BLE001
         pass  # sem achar o video, abre a pagina de resultados mesmo
-    _ps(SCRIPT_URL, destino)
+    _abrir_url(destino)
     return True, destino
 
 
@@ -5164,14 +5174,14 @@ def executar_acao(acao):
                 return True, (r.stdout or alvo).strip()
             chave = _sem_acento(alvo).strip()
             if chave in SITES_CONHECIDOS:
-                _ps(SCRIPT_URL, "https://" + SITES_CONHECIDOS[chave])
+                _abrir_url("https://" + SITES_CONHECIDOS[chave])
                 return True, SITES_CONHECIDOS[chave]
             return False, f"Nao encontrei um programa chamado {alvo} instalado."
         if tipo == "abrir_site":
             url = _url_segura(str(acao.get("alvo", "")))
             if not url:
                 return False, "Esse endereco nao parece valido."
-            _ps(SCRIPT_URL, url)
+            _abrir_url(url)
             return True, url
         if tipo == "pesquisar":
             base = SITES_BUSCA.get(str(acao.get("site", "google")).lower(), SITES_BUSCA["google"])
@@ -5179,7 +5189,7 @@ def executar_acao(acao):
             if not termo:
                 return False, "Nao entendi o que pesquisar."
             url = base + urllib.parse.quote_plus(termo)
-            _ps(SCRIPT_URL, url)
+            _abrir_url(url)
             return True, url
         if tipo == "clima":
             return obter_clima(str(acao.get("cidade", "")), str(acao.get("quando", "hoje")))
