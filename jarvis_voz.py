@@ -912,7 +912,11 @@ def tocar_youtube(acao):
 
 # ------------------------------------------------------------ clima e noticias
 CIDADE_PADRAO = "São Bernardo do Campo"  # troque com "cidade" em jarvis_config.json
+<<<<<<< Updated upstream
 ACOES_COM_RESPOSTA = {"calc", "volume_app","whatsapp", "todoist", "clima", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
+=======
+ACOES_COM_RESPOSTA = {"futebol", "volume_app", "whatsapp", "todoist", "clima", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
+>>>>>>> Stashed changes
 SEM_ESPERA = {"todoist", "resumo_dia", "habito", "rotina", "memoria", "chat", "claude_perm", "versao", "letra_notch", "trocar_voz", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler"}  # nao precisam do "Um instante"  # o resultado delas e falado em voz alta
 
 CODIGOS_CLIMA = {
@@ -3006,6 +3010,243 @@ def _separar_cartao(resto: str):
     return resto.strip(" \"'“”.,"), lista.strip(" \"'“”.,"), prazo
 
 
+_FRASES_DIA = [
+    "Feito é melhor que perfeito; começa pelo menor passo.",
+    "Uma coisa de cada vez, e a primeira já está valendo.",
+    "Disciplina é lembrar do que você quer mais do que do que você quer agora.",
+    "Hoje não precisa ser incrível, só precisa ser um pouco melhor que ontem.",
+    "Quem planeja a manhã ganha o dia.",
+    "Pequenos hábitos, repetidos, viram grandes resultados.",
+    "Descansar também faz parte do plano.",
+    "O que der para fazer em dois minutos, faz agora.",
+    "Foco no que dá para controlar; o resto a gente contorna.",
+    "Começar é metade do caminho.",
+    "Bebe água, respira fundo e vai.",
+    "Consistência vence talento que não aparece.",
+    "Seja gentil com você: o progresso não é uma linha reta.",
+    "Uma tarefa importante resolvida já salva o dia.",
+    "Menos abas abertas, mais coisas fechadas.",
+    "O seu futuro agradece cada escolha boa de hoje.",
+    "Coragem é fazer mesmo com um pouco de medo.",
+    "Termine o dia com uma coisa a menos na cabeça.",
+    "Tudo fica mais leve quando vira lista.",
+    "Ninguém faz tudo; faça o que importa.",
+]
+
+
+def frase_do_dia() -> str:
+    return _FRASES_DIA[time.localtime().tm_yday % len(_FRASES_DIA)]
+
+
+def _cotacoes() -> str:
+    """Dolar e Bitcoin em reais (AwesomeAPI, gratis, sem chave)."""
+    try:
+        req = urllib.request.Request("https://economia.awesomeapi.com.br/json/last/USD-BRL,BTC-BRL", headers={"User-Agent": "Jarvis"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            d = json.load(r)
+        usd = float(d["USDBRL"]["bid"])
+        btc = float(d["BTCBRL"]["bid"])
+        var = float(d["USDBRL"].get("pctChange", 0) or 0)
+        tend = " em alta" if var > 0.3 else " em queda" if var < -0.3 else ""
+        btc_txt = f"{btc / 1000:.0f} mil reais" if btc < 1_000_000 else f"{btc / 1_000_000:.2f} milhões de reais".replace(".", ",")
+        return f"O dólar está a {usd:.2f}{tend}".replace(".", ",") + f", e o Bitcoin a {btc_txt}."
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _emails_novos() -> str:
+    if not gmail_conectado():
+        return ""
+    try:
+        lista, total = _gmail_buscar(["UNSEEN"], 2)
+    except Exception:  # noqa: BLE001
+        return ""
+    if not total:
+        return "Nenhum e-mail novo."
+    um = lista[0] if lista else None
+    txt = f"Você tem {total} e-mail{'s' if total > 1 else ''} não lido{'s' if total > 1 else ''}"
+    return txt + (f"; o mais recente é de {um['de']}: {um['assunto']}." if um else ".")
+
+
+def _saude_pc_curta() -> str:
+    partes, alerta = [], False
+    ram = _ram_pct()
+    if ram:
+        partes.append(f"memória em {ram:.0f}%")
+        alerta |= ram > 85
+    try:
+        import shutil
+        livre = shutil.disk_usage(os.environ.get("SystemDrive", "C:") + "\\")
+        gb = livre.free / 1024 ** 3
+        partes.append(f"{gb:.0f} GB livres no disco")
+        alerta |= livre.free / livre.total < 0.1
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import ctypes
+
+        class _P(ctypes.Structure):
+            _fields_ = [("ac", ctypes.c_byte), ("flag", ctypes.c_byte), ("pct", ctypes.c_byte), ("r", ctypes.c_byte),
+                        ("vida", ctypes.c_ulong), ("total", ctypes.c_ulong)]
+        st = _P()
+        if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(st)) and 0 <= st.pct <= 100 and st.flag != -128:
+            partes.append(f"bateria em {st.pct}%" + (" na tomada" if st.ac == 1 else ""))
+            alerta |= st.ac == 0 and st.pct < 25
+    except Exception:  # noqa: BLE001
+        pass
+    if not partes:
+        return ""
+    return ("Atenção no PC: " if alerta else "PC tranquilo: ") + ", ".join(partes) + "."
+
+
+_MESES = {"janeiro": 1, "fevereiro": 2, "marco": 3, "abril": 4, "maio": 5, "junho": 6, "julho": 7, "agosto": 8,
+          "setembro": 9, "outubro": 10, "novembro": 11, "dezembro": 12}
+
+
+def contagem_criar(nome: str, dia: int, mes: int, ano: int = 0) -> str:
+    hoje = dt.date.today()
+    try:
+        alvo = dt.date(ano or hoje.year, mes, dia)
+        if not ano and alvo < hoje:
+            alvo = dt.date(hoje.year + 1, mes, dia)
+    except ValueError:
+        return "Essa data não existe."
+    cfg = _config()
+    lista = [c for c in (cfg.get("contagens") or []) if _sem_acento(c.get("nome", "")) != _sem_acento(nome)][:19]
+    lista.append({"nome": nome.strip(), "data": alvo.isoformat()})
+    cfg["contagens"] = lista
+    _salvar_config(cfg)
+    return f"Combinado. Faltam {(alvo - hoje).days} dias para {nome.strip()}; eu falo no bom dia."
+
+
+def _contagens_txt() -> str:
+    hoje = dt.date.today()
+    out, manter = [], []
+    for c in _config().get("contagens") or []:
+        try:
+            d = (dt.date.fromisoformat(c["data"]) - hoje).days
+        except (KeyError, ValueError):
+            continue
+        if d < 0:
+            continue
+        manter.append(c)
+        out.append(f"é hoje: {c['nome']}!" if d == 0 else f"amanhã é {c['nome']}" if d == 1 else f"faltam {d} dias para {c['nome']}")
+    return ("E " + "; ".join(out[:3]) + ".") if out else ""
+
+
+def _habitos_txt() -> str:
+    if HAB is None:
+        return ""
+    try:
+        sn = HAB.snapshot()
+        meta = sn["agua"]["meta"]
+        hoje_lemb = [l for l in sn.get("lembretes", []) if l.get("recorrente") or l.get("data") == dt.date.today().isoformat()]
+        rem = [l for l in hoje_lemb if l.get("remedio")]
+        txt = f"Meta de água: {meta / 1000:g} litros".replace(".", ",")
+        if rem:
+            txt += f"; e {len(rem)} lembrete{'s' if len(rem) > 1 else ''} de remédio hoje"
+        elif hoje_lemb:
+            txt += f"; e {len(hoje_lemb)} lembrete{'s' if len(hoje_lemb) > 1 else ''} hoje"
+        return txt + "."
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+# ------------------------------------------------ placar de futebol ao vivo (placar publico da ESPN, sem chave)
+_LIGAS = ["bra.1", "bra.2", "bra.copa_do_brazil", "conmebol.libertadores", "conmebol.sudamericana", "uefa.champions",
+          "eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "fifa.world", "fifa.cwc"]
+_SEGUINDO = {}      # time -> {"placar": "1x0", "ate": epoch}
+
+
+def _jogos_hoje():
+    from concurrent.futures import ThreadPoolExecutor
+
+    def liga(cod):
+        try:
+            req = urllib.request.Request(f"https://site.api.espn.com/apis/site/v2/sports/soccer/{cod}/scoreboard?lang=pt&region=br",
+                                         headers={"User-Agent": "Jarvis"})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                d = json.load(r)
+            nome_liga = ((d.get("leagues") or [{}])[0].get("name")) or cod
+            saida = []
+            for ev in d.get("events", []):
+                comp = (ev.get("competitions") or [{}])[0]
+                lados = comp.get("competitors") or []
+                casa = next((c for c in lados if c.get("homeAway") == "home"), lados[0] if lados else {})
+                fora = next((c for c in lados if c.get("homeAway") == "away"), lados[-1] if lados else {})
+                st = (ev.get("status") or comp.get("status") or {}).get("type", {})
+                saida.append({"liga": nome_liga, "casa": casa.get("team", {}).get("shortDisplayName") or casa.get("team", {}).get("displayName", ""),
+                              "fora": fora.get("team", {}).get("shortDisplayName") or fora.get("team", {}).get("displayName", ""),
+                              "gc": casa.get("score", ""), "gf": fora.get("score", ""), "estado": st.get("state", ""),
+                              "detalhe": st.get("shortDetail") or st.get("detail", ""), "data": ev.get("date", "")})
+            return saida
+        except Exception:  # noqa: BLE001
+            return []
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        return [j for lista in ex.map(liga, _LIGAS) for j in lista]
+
+
+def _frase_jogo(j) -> str:
+    if j["estado"] == "pre":
+        try:
+            hora = dt.datetime.fromisoformat(j["data"].replace("Z", "+00:00")).astimezone().strftime("%H:%M")
+        except ValueError:
+            hora = j["detalhe"]
+        return f"{j['casa']} e {j['fora']} jogam hoje às {hora}, pela {j['liga']}."
+    placar = f"{j['casa']} {j['gc']} x {j['gf']} {j['fora']}"
+    if j["estado"] == "post":
+        return f"Terminou: {placar}."
+    return f"Agora: {placar}, {j['detalhe']}."
+
+
+def placar_futebol(time_nome: str = "", seguir: bool = False):
+    jogos = _jogos_hoje()
+    if not jogos:
+        return False, "Não consegui ver os jogos agora."
+    if time_nome:
+        alvo = _sem_acento(time_nome)
+        achados = [j for j in jogos if alvo in _sem_acento(j["casa"]) or alvo in _sem_acento(j["fora"])
+                   or _sem_acento(j["casa"]) in alvo or _sem_acento(j["fora"]) in alvo]
+        if not achados:
+            return True, f"Não achei jogo do {time_nome} hoje."
+        j = achados[0]
+        if seguir and j["estado"] != "post":
+            _SEGUINDO[alvo] = {"placar": f"{j['gc']}x{j['gf']}", "ate": time.time() + 4 * 3600, "nome": time_nome}
+            if len(_SEGUINDO) == 1:
+                threading.Thread(target=_vigiar_placar, daemon=True).start()
+            return True, _frase_jogo(j) + " Te aviso a cada gol."
+        return True, _frase_jogo(j)
+    ao_vivo = [j for j in jogos if j["estado"] == "in"]
+    lista = ao_vivo or [j for j in jogos if j["estado"] == "pre"][:4]
+    if not lista:
+        return True, "Não tem jogo rolando agora nas ligas que eu acompanho."
+    return True, " ".join(_frase_jogo(j) for j in lista[:4])
+
+
+def _vigiar_placar() -> None:
+    while _SEGUINDO:
+        time.sleep(60)
+        try:
+            jogos = _jogos_hoje()
+        except Exception:  # noqa: BLE001
+            continue
+        for alvo, info in list(_SEGUINDO.items()):
+            j = next((x for x in jogos if alvo in _sem_acento(x["casa"]) or alvo in _sem_acento(x["fora"])), None)
+            if j is None or time.time() > info["ate"]:
+                _SEGUINDO.pop(alvo, None)
+                continue
+            agora = f"{j['gc']}x{j['gf']}"
+            if agora != info["placar"]:
+                info["placar"] = agora
+                txt = f"Gol! {j['casa']} {j['gc']} x {j['gf']} {j['fora']}."
+                _ui("resposta", f"Gol!|||{j['casa']} {j['gc']} x {j['gf']} {j['fora']} · {j['detalhe']}|||Futebol")
+                falar(txt)
+            if j["estado"] == "post":
+                _ui("resposta", f"Fim de jogo|||{j['casa']} {j['gc']} x {j['gf']} {j['fora']}|||Futebol")
+                falar(f"Fim de jogo: {j['casa']} {j['gc']} a {j['gf']} {j['fora']}.")
+                _SEGUINDO.pop(alvo, None)
+
+
 def resumo_dia():
     """Bom dia do Jarvis: clima, compromissos de hoje, noticias de tecnologia e de jogos (buscados em paralelo)."""
     from concurrent.futures import ThreadPoolExecutor
@@ -3019,6 +3260,8 @@ def resumo_dia():
         f_tech = ex.submit(_buscar_manchetes, "tecnologia", 3)
         f_jogos = ex.submit(_buscar_manchetes, "jogos", 3)
         f_todo = ex.submit(todoist_acao, {"op": "ver", "quando": "hoje"}) if _todoist_conectado() else None
+        f_mail = ex.submit(_emails_novos)
+        f_cot = ex.submit(_cotacoes)
         # ja cumprimenta enquanto as buscas rodam (nao fica mudo esperando a internet)
         falar(f"{periodo}, {NOME}! Bora ver como tá o dia." if _tom() == "amigo" else f"{periodo}, {NOME}.")
         try:
@@ -3052,12 +3295,28 @@ def resumo_dia():
                 partes.append(txt_td)
         except Exception:  # noqa: BLE001
             pass
+    extras = {}
+    for nome_f, fut in (("mail", f_mail), ("cot", f_cot)):
+        try:
+            extras[nome_f] = fut.result(timeout=20) or ""
+        except Exception:  # noqa: BLE001
+            extras[nome_f] = ""
+    for x in (extras["mail"], extras["cot"], _saude_pc_curta(), _habitos_txt(), _contagens_txt()):
+        if x:
+            partes.append(x)
     if tech:
         partes.append("No mundo da tecnologia: " + " ".join(t.rstrip(".") + "." for t, _ in tech))
     if jogos:
         partes.append("E nos games: " + " ".join(t.rstrip(".") + "." for t, _ in jogos))
     if not tech and not jogos:
         partes.append("Nao consegui buscar as noticias agora.")
+    frase = frase_do_dia()
+    partes.append("Frase do dia: " + frase)
+    try:     # painel final na ilha: o resumo em poucas linhas
+        linhas = [x for x in (clima.split(".")[0] if ok_c else "", extras["cot"], extras["mail"], _contagens_txt()) if x]
+        _ui("resposta", f"{periodo}, {NOME}|||" + " · ".join(l.rstrip(".") for l in linhas[:3]) + f"|||Seu dia")
+    except Exception:  # noqa: BLE001
+        pass
     return True, " ".join(partes)
 
 
@@ -4047,6 +4306,7 @@ def atalho_direto(fala: str):
         if g and re.fullmatch(rf"(?:jarvis,?\s+)?{re.escape(g)}(?:,?\s+jarvis)?", t):
             return str(fr.get("resposta", "")).replace("{nome}", NOME), {"tipo": "nada"}
 
+<<<<<<< Updated upstream
     # "procura atualizacao", "tem atualizacao?", "atualiza o jarvis"
     if len(t) < 60 and re.search(r"\b(procur\w*|verific\w*|ve|olha|busca\w*|tem|checa\w*)\b.*\batualiza(cao|coes|r)\b|"
                                  r"^(?:se )?atualiz\w*(?: o)?(?: jarvis| voce)?(?: agora)?$", t):
@@ -4064,6 +4324,31 @@ def atalho_direto(fala: str):
     r_saude = _resposta_saude(t)
     if r_saude:
         return r_saude, {"tipo": "nada"}
+=======
+    # futebol: "placar do flamengo", "como ta o jogo do corinthians", "me avisa dos gols do palmeiras", "jogos de hoje"
+    m = re.search(r"\b(?:placar|resultado|como (?:ta|esta|foi) o jogo|quanto (?:ta|esta|ficou) o jogo|avisa (?:dos|os|quando sair) gols?)\s+(?:do|da|de|dos)\s+(.{3,30})", t)
+    if m and not re.search(r"\b(eleicao|votos?)\b", t):
+        seguir = bool(re.search(r"\bavisa\b", t))
+        time_nome = re.sub(r"\s+(hoje|agora|ai|por favor|jarvis)$", "", m.group(1).strip())
+        return "Um instante.", {"tipo": "futebol", "time": time_nome, "seguir": seguir}
+    if re.search(r"\b(jogos de hoje|jogos de futebol|tem jogo (hoje|agora)|placar dos jogos|jogos ao vivo)\b", t):
+        return "Um instante.", {"tipo": "futebol", "time": ""}
+
+    # contagem de dias: "conta os dias para a viagem em 20 de janeiro" / "quantos dias faltam para a viagem"
+    m = re.search(r"\b(?:conta|contar|faz|cria|crie|comeca)\s+(?:uma\s+)?(?:contagem|os dias|a contagem)(?:\s+regressiva)?\s+(?:ate|para|pro|pra)\s+(?:o |a |os |as )?(.+?)\s+(?:em|no dia|dia|que e|que cai)\s+(?:dia\s+)?(\d{1,2})(?:\s*(?:/|de)\s*)(\d{1,2}|[a-z]+)(?:\s*(?:/|de)\s*(\d{4}))?", t)
+    if m:
+        mes_txt = m.group(3)
+        mes = int(mes_txt) if mes_txt.isdigit() else _MESES.get(mes_txt, 0)
+        if 1 <= mes <= 12:
+            return contagem_criar(_recorte_original(fala, m.group(1)), int(m.group(2)), mes, int(m.group(4) or 0)), {"tipo": "nada"}
+    m = re.search(r"\bquantos dias (?:faltam|falta)\s+(?:para|pro|pra|ate)\s+(?:o |a |os |as )?(.+)", t)
+    if m:
+        alvo = m.group(1).strip()
+        for c in _config().get("contagens") or []:
+            if _sem_acento(c.get("nome", "")).startswith(alvo[:12]) or alvo in _sem_acento(c.get("nome", "")):
+                d = (dt.date.fromisoformat(c["data"]) - dt.date.today()).days
+                return (f"Faltam {d} dias para {c['nome']}." if d > 1 else "É amanhã!" if d == 1 else "É hoje!"), {"tipo": "nada"}
+>>>>>>> Stashed changes
 
     # agradecimento: resposta de amigo na hora, sem passar pelo modelo
     if re.fullmatch(r"(?:muito |mto )?(?:obrigad[oa]|brigad[oa]|valeu|vlw|tmj|show)(?: demais| mesmo| viu)?(?: jarvis| cara| mano| amigo)?", t):
@@ -4784,6 +5069,8 @@ def executar_acao(acao):
             return obter_noticias(str(acao.get("assunto", "geral")), acao.get("quantas", 5))
         if tipo == "resumo_dia":
             return resumo_dia()
+        if tipo == "futebol":
+            return placar_futebol(str(acao.get("time", "")), bool(acao.get("seguir")))
         if tipo == "tocar_spotify":
             r = tocar_spotify(acao)
             if r and r[0]:
