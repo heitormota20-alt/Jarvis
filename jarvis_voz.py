@@ -6061,7 +6061,35 @@ def _nuvem_com_reserva(mensagens, tokens, json_modo, principal: str) -> str:
                 return r
         except Exception as e:  # noqa: BLE001
             print(f"({_PROVS[p]['nome']} indisponivel: {str(e)[:80]})")
+            _ERROS_CEREBRO.append(f"{_PROVS[p]['nome']}: {_motivo_curto(e)}")
     return ""
+
+
+_ERROS_CEREBRO: list = []      # por que cada IA falhou no ultimo pedido (para avisar a pessoa em vez de ficar calado)
+
+
+def _motivo_curto(e: BaseException) -> str:
+    t = str(e).lower()
+    cod = getattr(e, "code", None)
+    if cod == 429 or "429" in t or "quota" in t or "rate" in t:
+        return "limite de uso atingido"
+    if cod in (401, 403) or "401" in t or "403" in t or "api key" in t or "chave" in t:
+        return "chave recusada"
+    if "timed out" in t or "timeout" in t:
+        return "demorou demais"
+    if "getaddrinfo" in t or "urlopen error" in t or "connection" in t:
+        return "sem internet"
+    return str(e)[:60]
+
+
+def aviso_cerebro_falhou() -> str:
+    """Frase para quando nenhuma IA respondeu (antes o Jarvis so ficava calado)."""
+    motivos = list(dict.fromkeys(_ERROS_CEREBRO))[:3]
+    _ERROS_CEREBRO.clear()
+    base = "Nao consegui falar com o meu cerebro agora"
+    if motivos:
+        base += " (" + "; ".join(motivos) + ")"
+    return base + ". Tente de novo daqui a pouco ou confira a chave na Central, em Cerebro."
 
 
 def _chamar_nuvem(prov, mensagens, tokens=400, json_modo=True) -> str:
@@ -6394,6 +6422,7 @@ def _chamar_ollama(mensagens, com_think: bool) -> str:
 
 
 def perguntar(mensagens) -> str:
+    _ERROS_CEREBRO.clear()
     _prov = cerebro_atual()
     if _prov != "local":
         r = _nuvem_com_reserva(mensagens, 400, True, _prov)
@@ -7138,7 +7167,7 @@ def processar_texto(fala: str, rapido: bool = False) -> None:
                 ok, detalhe = executar_acao(acao)
                 texto_fala = aplicar_resultado(acao, ok, detalhe, texto_fala)
         except Exception as e:  # noqa: BLE001
-            texto_fala = f"Deu um erro aqui: {str(e)[:90]}"
+            texto_fala = aviso_cerebro_falhou() if _ERROS_CEREBRO else f"Deu um erro aqui: {str(e)[:90]}"
         texto_fala = acentuar(texto_fala or "")
         registrar_chat("jarvis", texto_fala, "texto")
     if rapido:
@@ -7443,7 +7472,14 @@ def main() -> None:
                 recente = historico[:1] + historico[1:][-4:]  # so as ultimas 2 trocas (prompt menor = resposta mais rapida)
                 resposta = perguntar(recente + [{"role": "user", "content": conteudo}])
             except Exception as e:  # noqa: BLE001
-                print("Erro ao falar com o Ollama:", e)
+                print("Erro ao falar com o cerebro:", e)
+                if cerebro_atual() == "local" and not _ERROS_CEREBRO:
+                    _ERROS_CEREBRO.append("Gemma local: " + _motivo_curto(e))
+                aviso = acentuar(aviso_cerebro_falhou())
+                _ui("humor", "triste")
+                registrar_chat("jarvis", aviso, "voz")
+                falar(aviso)
+                conversa_ate = time.time() + _janela_sem_nome()
                 continue
             t_llm = time.time() - t_ini
             texto_fala, acao = interpretar(resposta)
