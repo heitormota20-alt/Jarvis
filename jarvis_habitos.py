@@ -605,6 +605,7 @@ def _vigia() -> None:
         try:
             _tick_foco()
             _tick_lembretes()
+            _tick_confirmar()
             _tick_todoist()
             _tick_agua()
         except Exception:  # noqa: BLE001
@@ -697,7 +698,8 @@ def _tick_todoist() -> None:
                 with _L:
                     _salvar()
             for t in no_prazo:
-                _disparar({"id": t["id"], "texto": t["nome"], "remedio": bool(t.get("remedio")),
+                _disparar({"id": t["id"], "texto": t["nome"], "remedio": bool(t.get("remedio")), "td": True,
+                           "recorrente": bool(t.get("recorrente")),
                            "prioridade": t.get("prioridade") == 4 or t.get("priority") == 4}, "")
             if perdidos:
                 itens = "; ".join(f"{t['nome']} ({t['hora']})" for t in perdidos)
@@ -793,6 +795,7 @@ def _tick_lembretes() -> None:
 
 # ------------------------------------------------------------------ alarme de prioridade maxima
 _TOCANDO: dict = {}          # chave -> {"texto", "remedio", "urgente", "ate"}: apita ate a pessoa clicar
+_CONFIRMAR: dict = {}        # "conf:<id>|<dia>|<hora>" -> {"texto","remedio","td","lid","hora","quando","aberto"}
 
 
 def _cfg_bool(chave: str, padrao: bool) -> bool:
@@ -804,9 +807,9 @@ def _cfg_bool(chave: str, padrao: bool) -> bool:
         return padrao
 
 
-def _apitar(chave: str) -> None:
+def _apitar(chave: str, limite_s: float = 15 * 60) -> None:
     """Apita de 2 em 2 s ate confirmar/adiar (no maximo 15 min, para nao apitar a noite toda com o PC sozinho)."""
-    fim = time.time() + 15 * 60
+    fim = time.time() + limite_s
     while chave in _TOCANDO and time.time() < fim:
         try:
             import winsound
@@ -831,6 +834,8 @@ def alarme_max(l: dict) -> None:
 
 def alarme_ok(chave: str):
     """Botao 'Ok, tomei' / 'Ok' do alarme (ou 'tomei o remedio' por voz)."""
+    if str(chave).startswith("conf:"):
+        return confirmar_feito(str(chave))
     a = _TOCANDO.pop(str(chave), None)
     if a and a.get("remedio"):
         return remedio_tomei()
@@ -839,6 +844,8 @@ def alarme_ok(chave: str):
 
 def alarme_adiar(chave: str, minutos: int = 5):
     """Botao '+5 min': para de apitar e toca de novo daqui a N minutos, com a mesma prioridade."""
+    if str(chave).startswith("conf:"):
+        return confirmar_adiar(str(chave), minutos)
     a = _TOCANDO.pop(str(chave), None)
     if not a:
         return False, "Esse alarme ja tinha sido fechado."
@@ -861,7 +868,84 @@ def alarme_parar_todos() -> bool:
     return tinha
 
 
+# ------------------------------------------------------------------ "voce ja realizou a tarefa?" (lembretes que se repetem)
+def _min_confirmar() -> int:
+    """Minutos depois do horario para perguntar se a tarefa foi feita (config "lembrete_confirmar_min", 0 desliga)."""
+    try:
+        return max(0, int(_cfg().get("lembrete_confirmar_min", 5)))
+    except (TypeError, ValueError):
+        return 5
+
+
+def _agendar_confirmacao(l: dict, h: str) -> None:
+    """Lembrete diario (ou em dias da semana, local ou do Todoist) tocou: daqui a 5 min pergunta se foi feito."""
+    mins = _min_confirmar()
+    if not mins or not (l.get("recorrente") or l.get("dias") is not None):
+        return
+    chave = f"conf:{l['id']}|{_hoje()}|{h or time.strftime('%H:%M')}"
+    _CONFIRMAR[chave] = {"texto": l["texto"], "remedio": bool(l.get("remedio")), "td": bool(l.get("td")), "lid": l["id"],
+                         "hora": h or time.strftime("%H:%M"), "quando": time.time() + mins * 60, "aberto": False}
+    if l.get("remedio") and l["id"] in _ALERTAS:
+        _ALERTAS[l["id"]]["renag"] = True        # a pergunta com botoes substitui o reaviso falado de 20 min
+
+
+def _tick_confirmar() -> None:
+    agora = time.time()
+    for chave, c in list(_CONFIRMAR.items()):
+        if c["aberto"] or agora < c["quando"]:
+            continue
+        if c["remedio"] and _ALERTAS.get(c["lid"], {}).get("ok"):
+            _CONFIRMAR.pop(chave, None)          # ja confirmou ("Ok, tomei" no alarme ou "tomei o remedio")
+            continue
+        c["aberto"] = True
+        _TOCANDO[chave] = {"texto": c["texto"], "remedio": c["remedio"], "urgente": False, "confirmar": True}
+        texto = _CB["acentuar"](c["texto"][:1].upper() + c["texto"][1:])
+        _CB["ui"]("alarme_max", json.dumps({"id": chave, "modo": "confirmar", "texto": texto, "hora": c["hora"],
+                                            "remedio": c["remedio"], "tela_cheia": False}))
+        threading.Thread(target=_apitar, args=(chave, 60.0), daemon=True).start()   # alerta: apita 1 min, a janela fica
+        _CB["falar"](f"{_CB['nome']}, voce ja realizou a tarefa: {c['texto']}?")
+
+
+def confirmar_feito(chave: str):
+    """'Sim, realizei a tarefa': fecha a pergunta e anota (remedio: conta como tomado; Todoist: conclui a ocorrencia)."""
+    c = _CONFIRMAR.pop(chave, None)
+    _TOCANDO.pop(chave, None)
+    if not c:
+        return True, "Ok."
+    if c["remedio"]:
+        with _L:
+            a = _ALERTAS.get(c["lid"])
+            if not (a and a.get("ok")):             # ja contado pelo "Ok, tomei" do alarme: nao conta duas vezes
+                if a is not None:
+                    a["ok"] = True
+                D["tomadas"].setdefault(_hoje(), []).append({"id": c["lid"], "quando": time.time()})
+                _salvar()
+    if c["td"] and _TD:
+        try:
+            _TD["concluir"](c["lid"])
+        except Exception:  # noqa: BLE001
+            pass
+    with _L:
+        D.setdefault("feitos", {}).setdefault(_hoje(), []).append({"id": c["lid"], "texto": c["texto"], "quando": time.time()})
+        for k in sorted(D["feitos"])[:-60]:
+            del D["feitos"][k]
+        _salvar()
+    _CB["ui"]("humor", "apaixonado" if c["remedio"] else "feliz")
+    return True, "Boa! Anotado como feito."
+
+
+def confirmar_adiar(chave: str, minutos: int = 5):
+    """'Adiar alarme para daqui 5 min': fecha agora e pergunta de novo depois."""
+    c = _CONFIRMAR.get(chave)
+    _TOCANDO.pop(chave, None)
+    if not c:
+        return False, "Esse lembrete ja tinha sido fechado."
+    c.update(aberto=False, quando=time.time() + int(minutos) * 60)
+    return True, f"Te pergunto de novo em {minutos} minutos."
+
+
 def _disparar(l: dict, h: str) -> None:
+    _agendar_confirmacao(l, h)
     texto = l["texto"]
     if l.get("prioridade") or (l.get("remedio") and _cfg_bool("alarme_remedio_max", True)):
         alarme_max(l)

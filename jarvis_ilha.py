@@ -6983,6 +6983,7 @@ class AlarmeMax(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.d = dados
+        self.confirmar = dados.get("modo") == "confirmar"     # "Voce ja realizou a tarefa?" (5 min depois do lembrete)
         self.cheia = bool(dados.get("tela_cheia"))
         self.t0 = time.time()
         self.botoes: list = []
@@ -6991,7 +6992,8 @@ class AlarmeMax(QWidget):
         if self.cheia:
             self.setGeometry(g)
         else:
-            self.setGeometry(int(g.center().x() - 220), int(g.top() + 70), 440, 214)
+            alt = 246 if self.confirmar else 214
+            self.setGeometry(int(g.center().x() - 230), int(g.top() + 70), 460, alt)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update)
         self.timer.start(33)
@@ -7017,6 +7019,10 @@ class AlarmeMax(QWidget):
         p.setBrush(grad)
         p.drawRoundedRect(r, 22, 22)
         esc = 1.25 if self.cheia else 1.0
+        if self.confirmar:
+            self._pintar_confirmar(p, r, pulso)
+            p.end()
+            return
         x = r.left() + 24 * esc
         p.setPen(QColor(255, 225, 225))
         p.setFont(fonte(8 * esc, QFont.Bold))
@@ -7045,6 +7051,74 @@ class AlarmeMax(QWidget):
             self.botoes.append((rect, acao))
         p.end()
 
+    @staticmethod
+    def _sirene(p, cx, cy, s, t):
+        """Sirene: cupula vermelha acesa sobre a base, com raios de luz piscando."""
+        p.save()
+        p.translate(cx, cy)
+        luz = 0.5 + 0.5 * math.sin(t * 9.0)
+        p.setPen(QPen(QColor(255, 236, 160, int(90 + 165 * luz)), s * 0.08, Qt.SolidLine, Qt.RoundCap))
+        for ang in (-150, -115, -65, -30):                    # raios em volta da cupula
+            a = math.radians(ang)
+            p.drawLine(QPointF(math.cos(a) * s * 0.78, math.sin(a) * s * 0.78 - s * 0.05),
+                       QPointF(math.cos(a) * s * 1.02, math.sin(a) * s * 1.02 - s * 0.05))
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, int(40 + 50 * luz)))
+        p.drawEllipse(QPointF(0, -s * 0.05), s * 0.72, s * 0.72)
+        cup = QPainterPath()
+        cup.moveTo(-s * 0.46, s * 0.30)
+        cup.lineTo(-s * 0.46, -s * 0.05)
+        cup.arcTo(QRectF(-s * 0.46, -s * 0.51, s * 0.92, s * 0.92), 180, -180)
+        cup.lineTo(s * 0.46, s * 0.30)
+        cup.closeSubpath()
+        g = QLinearGradient(0, -s * 0.5, 0, s * 0.3)
+        g.setColorAt(0, QColor(255, 190, 120) if luz > 0.5 else QColor(255, 120, 110))
+        g.setColorAt(1, QColor(235, 40, 40))
+        p.setBrush(g)
+        p.drawPath(cup)
+        p.setBrush(QColor(255, 255, 255, 200))                 # reflexo
+        p.drawRoundedRect(QRectF(-s * 0.26, -s * 0.30, s * 0.12, s * 0.38), s * 0.06, s * 0.06)
+        p.setBrush(QColor(60, 16, 20))                         # base
+        p.drawRoundedRect(QRectF(-s * 0.62, s * 0.30, s * 1.24, s * 0.24), s * 0.08, s * 0.08)
+        p.restore()
+
+    def _pintar_confirmar(self, p, r, pulso):
+        """Cartao de confirmacao: sirene | "Voce ja realizou a tarefa?" | tarefa e horario | Sim / Adiar 5 min."""
+        t = time.time() - self.t0
+        p.setPen(Qt.NoPen)                                     # disco claro atras da sirene
+        p.setBrush(QColor(255, 255, 255, int(200 + 40 * pulso)))
+        p.drawEllipse(QPointF(r.left() + 50, r.top() + 62), 25, 25)
+        self._sirene(p, r.left() + 50, r.top() + 58, 30, t)
+        x = r.left() + 96
+        larg = r.right() - 22 - x
+        p.setPen(QColor(255, 225, 225))
+        p.setFont(fonte(8, QFont.Bold))
+        p.drawText(QRectF(x, r.top() + 20, larg, 16), Qt.AlignLeft | Qt.AlignVCenter, "LEMBRETE · CONFIRMAÇÃO")
+        p.setPen(QColor(255, 255, 255))
+        p.setFont(fonte(16, QFont.Bold))
+        p.drawText(QRectF(x, r.top() + 38, larg, 28), Qt.AlignLeft | Qt.AlignVCenter, "Você já realizou a tarefa?")
+        p.setPen(QColor(255, 236, 236))
+        p.setFont(fonte(11, QFont.DemiBold))
+        p.drawText(QRectF(x, r.top() + 68, larg, 40), Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap,
+                   QFontMetrics(fonte(11, QFont.DemiBold)).elidedText(str(self.d.get("texto") or "Lembrete"), Qt.ElideRight, int(larg * 2 - 20)))
+        p.setPen(QColor(255, 205, 205))
+        p.setFont(fonte(8.5))
+        p.drawText(QRectF(x, r.top() + 110, larg, 16), Qt.AlignLeft | Qt.AlignVCenter, f"Lembrete das {self.d.get('hora', '')}")
+        self.botoes = []
+        bh = 38
+        y = r.bottom() - bh - 18
+        x0 = r.left() + 22
+        b1 = QRectF(x0, y, (r.width() - 44) * 0.56, bh)
+        b2 = QRectF(b1.right() + 10, y, r.right() - 22 - b1.right() - 10, bh)
+        for rect, rot, forte, acao in ((b1, "Sim, realizei a tarefa", True, "ok"), (b2, "Adiar alarme 5 min", False, "adiar")):
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255) if forte else QColor(255, 255, 255, 46))
+            p.drawRoundedRect(rect, bh / 2, bh / 2)
+            p.setPen(QColor(170, 14, 26) if forte else QColor(255, 255, 255))
+            p.setFont(fonte(10, QFont.Bold))
+            p.drawText(rect, Qt.AlignCenter, rot)
+            self.botoes.append((rect, acao))
+
     def mousePressEvent(self, e):
         for rect, acao in self.botoes:
             if rect.contains(e.position()):
@@ -7062,7 +7136,10 @@ class AlarmeMax(QWidget):
             try:
                 hab = _jv().HAB
                 ok, msg = hab.alarme_ok(chave) if acao == "ok" else hab.alarme_adiar(chave, 5)
-                _jv()._ui("ok", "Tomado" if (acao == "ok" and self.d.get("remedio")) else ("+5 min" if acao != "ok" else "Ok"))
+                if self.confirmar:
+                    _jv()._ui("ok", "Feito" if acao == "ok" else "+5 min")
+                else:
+                    _jv()._ui("ok", "Tomado" if (acao == "ok" and self.d.get("remedio")) else ("+5 min" if acao != "ok" else "Ok"))
             except Exception as ex:  # noqa: BLE001
                 print("alarme:", str(ex)[:120])
         threading.Thread(target=tarefa, daemon=True).start()

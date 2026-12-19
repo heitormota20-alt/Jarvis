@@ -1,4 +1,8 @@
-## Novidades da 1.0.21
+## Novidades da 1.0.22
+
+- **Confirmação dos lembretes diários:** 5 minutos depois do horário de um lembrete que se repete (por exemplo, "tomar o remédio todo dia às 10h"), aparece um alerta vermelho com uma sirene perguntando "Você já realizou a tarefa?". Clique em "Sim, realizei a tarefa" para marcar como feita (no Todoist também) ou em "Adiar alarme 5 min" para ser lembrado de novo. Por voz também vale: "sim", "já fiz", "realizei". Lembretes de uma vez só não pedem confirmação.
+
+## Da 1.0.21
 
 - **Mascote novo também no painel:** o quadradinho do Kobi, com uma aura na sua cor, aparece no Início, na aba Robô e no cabeçalho. O robô antigo continua em Robô › Estilo › "Robô clássico".
 - **Ícones de verdade nos atalhos rápidos:** Chrome, Photoshop, Spotify e qualquer app do menu Iniciar mostram o próprio ícone, não mais uma letra.

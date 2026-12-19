@@ -4290,7 +4290,7 @@ def atalho_direto(fala: str):
             m = re.search(r"\b(adia|adiar|soneca|mais|daqui a)\b\D*(\d{1,2})?\s*(min|minuto)", t)
             if m:
                 return f"{ok}", {"tipo": "habito", "op": "alarme_adiar", "min": int(m.group(2) or 5)}
-            if re.search(r"^(ok|okay|beleza|ta bom|tomei|ja tomei|feito|pronto|para|pare|chega|desliga|cala a boca)\b|\b(para|desliga|desligar|parar)\s+(o\s+)?(alarme|apito|barulho)\b", t):
+            if re.search(r"^(ok|okay|beleza|ta bom|tomei|ja tomei|feito|pronto|sim|ja fiz|fiz|realizei|ja realizei|para|pare|chega|desliga|cala a boca)\b|\b(para|desliga|desligar|parar)\s+(o\s+)?(alarme|apito|barulho)\b", t):
                 return f"{ok}", {"tipo": "habito", "op": "alarme_ok"}
         if re.search(r"\b(tomei|ja tomei|acabei de tomar)\b.*\b(remedio|remedios|comprimido|medicacao|vitamina|pilula|insulina|antibiotico)\b", t):
             return f"{ok}", {"tipo": "habito", "op": "tomei"}
