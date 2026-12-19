@@ -560,6 +560,8 @@ Quando o usuario pedir algo que uma acao resolve, preencha "acao". As acoes poss
 Fechar programas e apertar atalhos de teclado sao feitos fora de voce (com confirmacao); se chegar um pedido de fechar programa ou de atalho aqui, diga que nao reconheceu esse programa ou atalho, nunca diga que fechou ou apertou.
 11. {"tipo":"trello","op":"resumo","quando":"hoje" ou "amanha" ou "semana" ou "atrasados"} - cartoes do Trello com prazo. Tambem: {"tipo":"trello","op":"criar","titulo":"...","lista":"...","prazo":"sexta"}, {"tipo":"trello","op":"mover","cartao":"...","lista":"..."}, {"tipo":"trello","op":"concluir","cartao":"..."}. So use op "criar" quando ele pedir EXPLICITAMENTE para criar/adicionar/anotar; quando ele pedir para ver/mostrar/listar/saber, use op "resumo" (ou "lista"), nunca crie. "Tarefa" do @NOME@ SEMPRE significa cartao do Trello: nunca pergunte em qual ferramenta, crie direto (se faltar o titulo use {"tipo":"trello","op":"perguntar_titulo"}), {"tipo":"trello","op":"lista","nome":"..."}.
 
+VARIOS PEDIDOS NA MESMA FRASE: se o usuario pedir mais de uma coisa ("abre o Claude e toca Iron Man no Spotify", "abre o Chrome e depois pesquisa receita de bolo"), use "acao" como uma LISTA com uma acao para cada pedido, na ordem em que ele falou (no maximo 4). Ex.: {"fala":"Abrindo o Claude e tocando Iron Man.","acao":[{"tipo":"abrir_app","alvo":"Claude"},{"tipo":"tocar_spotify","busca":"musica","consulta":"Iron Man"}]}. Nunca deixe um dos pedidos de fora.
+
 Exemplos:
 @EXEMPLOS@
 
@@ -3660,6 +3662,11 @@ _PALAVRA_OK = {"timer": "Timer ligado", "timer_cancelar": "Cancelado", "nota": "
 def aplicar_resultado(acao, ok, detalhe, texto_fala):
     """Decide o que o Jarvis fala depois de executar a acao."""
     tipo = acao.get("tipo") if isinstance(acao, dict) else ""
+    if tipo == "varias":
+        if not ok:
+            _ui("humor", "triste")
+            return detalhe        # a fala do cerebro diria que fez tudo; o detalhe conta o que falhou
+        return (f"{texto_fala} {detalhe}" if detalhe else texto_fala).strip()
     if not ok:
         _ui("humor", "triste")
         return detalhe  # nunca dizer que fez quando nao conseguiu
@@ -4318,6 +4325,20 @@ def _agenda_quando(t: str) -> str:
     return "amanha" if re.search(r"\b(amanha|pra manha|pramanha)\b", t) else "hoje"
 
 
+_VERBO_PEDIDO = (r"(abre|abra|abrir|toca|toque|tocar|coloca|coloque|bota|bote|poe|ponha|reproduz\w*|pesquisa|pesquise|"
+                 r"procura|busca|pausa|pausar|liga|desliga|manda|mande|envia|aumenta|abaixa|diminui|sobe|muda|troca|"
+                 r"cria|crie|adiciona|anota|marca|inicia|comeca|pula|passa|mostra|le|lê|fala|diz|me (?:lembra|fala|diz|mostra))")
+_RE_COMPOSTO = re.compile(r"\b(?:e|e depois|depois|e tambem|e ja|e ai|ai|entao)\s+(?:me\s+|ja\s+|tambem\s+)?"
+                          + _VERBO_PEDIDO + r"\b")
+_RE_COMECA_PEDIDO = re.compile(r"^\s*(?:jarvis\W*\s*)?(?:por favor\s*)?" + _VERBO_PEDIDO + r"\b")
+
+
+def _pedido_composto(t: str) -> bool:
+    """'abre o claude e toca iron man' = dois pedidos; 'toca chitaozinho e xororo' = um (depois do 'e' nao vem verbo)."""
+    t = _sem_acento(t)
+    return bool(_RE_COMECA_PEDIDO.search(t) and _RE_COMPOSTO.search(t))
+
+
 def atalho_direto(fala: str):
     """Pedidos comuns resolvidos sem o modelo (rapido e sem erro). Devolve (fala, acao) ou None."""
     t = _sem_acento(fala).strip(" .!?,;")
@@ -4328,6 +4349,11 @@ def atalho_direto(fala: str):
         for r in _rot_carregar():
             if ROT.frase_bate(r, t):
                 return f"{ok}", {"tipo": "rotina", "op": "executar", "nome": r["nome"]}
+
+    # varios pedidos na mesma frase ("abre o Claude e toca Iron Man no Spotify"): os atalhos so entendem um,
+    # entao o cerebro monta a lista de acoes
+    if _pedido_composto(t):
+        return None
 
     # calculadora e cambio ("quanto e 100 dolares em reais", "quanto ta o dolar", "23 vezes 47", "15% de 200")
     if CALC is not None and len(t) < 90 and not re.search(
@@ -5086,11 +5112,39 @@ def controlar_midia(alvo: str, vezes=1):
     return True, ""
 
 
+def _executar_varias(acoes: list):
+    """Varios pedidos na mesma frase, um depois do outro, na ordem falada. Devolve (tudo_ok, texto): o texto junta
+    as respostas que precisam ser faladas (clima, conta...) e diz com honestidade o que falhou."""
+    falas, falhas, feitas = [], [], 0
+    for i, sub in enumerate(acoes[:MAX_ACOES_SEGUIDAS]):
+        if not isinstance(sub, dict) or sub.get("tipo") == "varias":
+            continue
+        try:
+            ok, det = executar_acao(sub)
+        except Exception as e:  # noqa: BLE001
+            ok, det = False, f"Deu erro: {str(e)[:80]}"
+        aplicar_resultado(sub, ok, det, "")          # mesmo efeito na ilha (Abrindo, Anotado...) de um pedido sozinho
+        if not ok:
+            falhas.append(str(det or "Nao consegui fazer um dos pedidos.").strip())
+            continue
+        feitas += 1
+        if sub.get("tipo") in ACOES_COM_RESPOSTA and det:
+            falas.append(str(det).strip())
+        if sub.get("tipo") == "abrir_app" and i < len(acoes) - 1:
+            time.sleep(1.5)                          # da tempo do programa abrir antes do proximo passo
+    if falhas:
+        inicio = "Fiz parte do que você pediu. " if feitas else ""
+        return False, (inicio + " ".join(falas + falhas)).strip()
+    return True, " ".join(falas)
+
+
 def executar_acao(acao):
     """Executa uma das poucas acoes permitidas. Devolve (ok, texto_do_resultado)."""
     if not isinstance(acao, dict):
         return True, ""
     tipo = str(acao.get("tipo", "")).lower()
+    if tipo == "varias":
+        return _executar_varias(acao.get("acoes") or [])
     try:
         if tipo == "mutar":
             MUDO_PENDENTE[0] = True      # o mudo liga ao fim da fala de confirmacao
@@ -5264,18 +5318,32 @@ def executar_acao(acao):
     return False, "Nao sei fazer essa acao ainda."
 
 
+MAX_ACOES_SEGUIDAS = 4
+
+
+def _juntar_acoes(acao):
+    """Varios pedidos na mesma frase chegam como lista; viram {"tipo":"varias","acoes":[...]} (o resto do codigo
+    espera um dict). Uma lista com uma acao so vira essa acao."""
+    if not isinstance(acao, list):
+        return acao
+    acoes = [a for a in acao if isinstance(a, dict) and a.get("tipo")][:MAX_ACOES_SEGUIDAS]
+    if not acoes:
+        return None
+    return acoes[0] if len(acoes) == 1 else {"tipo": "varias", "acoes": acoes}
+
+
 def interpretar(resposta_bruta: str):
     """Le o JSON do modelo. Se vier texto solto, trata tudo como fala, sem acao."""
     try:
         dados = json.loads(resposta_bruta)
         fala = str(dados.get("fala", "")).strip()
-        return fala, dados.get("acao")
+        return fala, _juntar_acoes(dados.get("acao"))
     except (ValueError, AttributeError):
         achado = re.search(r"\{.*\}", resposta_bruta, re.S)
         if achado:
             try:
                 dados = json.loads(achado.group(0))
-                return str(dados.get("fala", "")).strip(), dados.get("acao")
+                return str(dados.get("fala", "")).strip(), _juntar_acoes(dados.get("acao"))
             except (ValueError, AttributeError):
                 pass
         return resposta_bruta.strip(), None
