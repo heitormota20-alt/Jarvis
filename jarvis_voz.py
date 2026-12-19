@@ -4032,6 +4032,11 @@ def atalho_direto(fala: str):
         if g and re.fullmatch(rf"(?:jarvis,?\s+)?{re.escape(g)}(?:,?\s+jarvis)?", t):
             return str(fr.get("resposta", "")).replace("{nome}", NOME), {"tipo": "nada"}
 
+    # hora e data: resposta na hora, com o cartao do relogio na ilha
+    r_hora = _resposta_hora(t)
+    if r_hora:
+        return r_hora, {"tipo": "nada"}
+
     # agradecimento: resposta de amigo na hora, sem passar pelo modelo
     if re.fullmatch(r"(?:muito |mto )?(?:obrigad[oa]|brigad[oa]|valeu|vlw|tmj|show)(?: demais| mesmo| viu)?(?: jarvis| cara| mano| amigo)?", t):
         if _tom() == "amigo":
@@ -4579,6 +4584,30 @@ def _midia_spotify(alvo: str):
     return None
 
 
+def _cartao_musica_depois(espera: float = 0.9) -> None:
+    """Depois de um comando de musica, a ilha mostra o cartao com capa e titulo (modelo do Kobi). Espera um pouco
+    para o Windows/Spotify trocarem a faixa; o cartao le os dados ao vivo, entao se atualiza sozinho."""
+    threading.Timer(espera, lambda: _ui("musica_card", "")).start()
+
+
+def _resposta_hora(t: str):
+    """'que horas sao', 'que dia e hoje': resposta na hora, sem o cerebro, com o cartao do relogio. t sem acento."""
+    if len(t) > 60:
+        return None   # frase inteira tem que bater: "que horas sao em Toquio" continua com o cerebro
+    agora = dt.datetime.now()
+    if re.fullmatch(r"(?:me )?(?:diz |fala |ve )?(?:que|quais?) (?:horas?|hora) (?:sao|e|tem|ta|esta)(?: agora)?|"
+                    r"(?:me )?(?:diz|fala) (?:as|a) horas?(?: agora)?|horas,? por favor", t):
+        _ui("hora_card", "")
+        return f"São {_hora_falada(agora)}." if agora.hour != 1 else f"É 1 hora{'' if agora.minute == 0 else f' e {agora.minute:02d}'}."
+    if re.fullmatch(r"(?:que|qual) (?:dia|data) (?:e|eh) hoje|hoje e que dia|(?:que|qual) (?:e )?a data de hoje", t):
+        _ui("hora_card", "")
+        dias = ("segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo")
+        meses = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro",
+                 "novembro", "dezembro")
+        return f"Hoje é {dias[agora.weekday()]}, {agora.day} de {meses[agora.month - 1]}."
+    return None
+
+
 def controlar_midia(alvo: str, vezes=1):
     codigo = TECLAS_MIDIA.get(alvo)
     if codigo is None:
@@ -4644,7 +4673,10 @@ def executar_acao(acao):
         if tipo == "resumo_dia":
             return resumo_dia()
         if tipo == "tocar_spotify":
-            return tocar_spotify(acao)
+            r = tocar_spotify(acao)
+            if r and r[0]:
+                _cartao_musica_depois()
+            return r
         if tipo == "tocar_youtube":
             return tocar_youtube(acao)
         if tipo == "timer":
@@ -4749,7 +4781,11 @@ def executar_acao(acao):
         if tipo in ("audio_status", "audio_listar"):
             return status_audio("Recording" if acao.get("entrada") else "Playback")
         if tipo == "midia":
-            return controlar_midia(str(acao.get("alvo", "")).lower(), acao.get("vezes", 1))
+            alvo = str(acao.get("alvo", "")).lower()
+            r = controlar_midia(alvo, acao.get("vezes", 1))
+            if r and r[0] and alvo in ("proxima", "anterior", "tocar_pausar"):
+                _cartao_musica_depois()
+            return r
         if tipo == "volume_app":
             import jarvis_volapp
             return jarvis_volapp.executar(acao)

@@ -53,7 +53,9 @@ EXP_W, EXP_H = 860, 480
 SIDE_W = 150   # menu lateral do painel
 BARRA_H = 8    # folga no pe do painel
 MINI_H = 26    # altura do notch minimo (so os olhinhos)
-SUTIL_H = 30   # altura da ilha em repouso no visual sutil
+SUTIL_H = 34   # altura da ilha em repouso no visual sutil (34 no modelo do Kobi: uma linha so, com folga)
+SUTIL_X = 68   # onde comeca o conteudo da linha (depois do mascote e do ponto de status)
+SUTIL_FIM = 16  # folga no fim da linha
 TOPO = 10      # distancia da pilula ate o topo da tela
 MARGEM = 24    # espaco em volta (sombra)
 CORES_APP = {"WhatsApp": "#25d366", "Chrome": "#4d8dff", "Spotify": "#1ed760", "Agenda": "#7c9cff",
@@ -1211,6 +1213,14 @@ class Ilha(QWidget):
             self.empurrar_aviso({"app": "Agenda", "titulo": d.get("titulo", "Agenda"), "texto": d.get("texto", ""),
                                  "tipo": "notif", "dur": 15.0})
             return
+        if estado == "hora_card":                   # "que horas sao?": cartao do relogio (modelo do Kobi)
+            self._cartao_unico({"app": "Relógio", "titulo": "", "texto": "", "tipo": "hora", "w": 330.0, "h": 96.0, "dur": 6.0})
+            return
+        if estado == "musica_card":                 # comando de musica: cartao com capa, titulo e progresso por ~4 s
+            self._cartao_unico({"app": "Música", "titulo": "", "texto": "", "tipo": "musica", "w": 372.0, "h": 88.0, "dur": 4.5})
+            return
+        if estado in ("pensando", "falando") and self.estado == "ouvindo" and not self._ditando():
+            self._t_cmd = time.time()               # comando entendido: brilho atravessa a ilha e ela estica um pouco
         if self.estado == "falando" and estado == "ocioso":
             self.humor, self.humor_ate = "feliz", time.time() + 2.4
         if estado != self.estado:
@@ -1252,9 +1262,8 @@ class Ilha(QWidget):
             self._bt_aviso(ev, dev)
         m = d.get("musica")
         if m and m.get("titulo") != self.ultima_musica:
-            if self.ultima_musica is not None:
-                self.empurrar_aviso({"app": "Spotify", "titulo": m.get("titulo", ""), "texto": m.get("artista", ""),
-                                     "tipo": "notif", "dur": 4.0})
+            if self.ultima_musica is not None and m.get("tocando"):   # musica nova: cartao com capa (modelo do Kobi)
+                self._cartao_unico({"app": "Música", "titulo": "", "texto": "", "tipo": "musica", "w": 372.0, "h": 88.0, "dur": 4.0})
             self.ultima_musica = m.get("titulo")
         self.dados.update(d)
 
@@ -1391,6 +1400,15 @@ class Ilha(QWidget):
         self._zap_jan.abrir(contato, self.geometry())
         self.aviso = None                      # fecha a previa enquanto escreve
 
+    def _cartao_unico(self, av: dict) -> None:
+        """Mostra um cartao que so existe um por vez (relogio, musica): se ja esta na tela, so renova o tempo."""
+        if self.aviso and self.aviso.get("tipo") == av["tipo"]:
+            self.aviso["t_ini"] = time.time()
+            self.aviso["dur"] = av["dur"]
+            return
+        self.avisos = [a for a in self.avisos if a.get("tipo") != av["tipo"]]
+        self.avisos.insert(0, av)
+
     def empurrar_aviso(self, av: dict) -> None:
         fm = QFontMetrics(fonte(8.5))
         larg = 440.0 if av["tipo"] == "resposta" else 372.0
@@ -1448,9 +1466,9 @@ class Ilha(QWidget):
             self.aviso = self.avisos.pop(0)
             self.aviso["t_ini"] = agora
         av = self.aviso
-        if not av or self.estado == "ouvindo" or (self.estado == "pensando" and av["tipo"] not in ("noticias", "zap", "zapmsg")):
+        if not av or self.estado == "ouvindo" or (self.estado == "pensando" and av["tipo"] not in ("noticias", "zap", "zapmsg", "musica", "hora")):
             return None
-        if self.estado == "falando" and av["tipo"] not in ("resposta", "clima", "noticias", "zap", "zapmsg"):
+        if self.estado == "falando" and av["tipo"] not in ("resposta", "clima", "noticias", "zap", "zapmsg", "musica", "hora"):
             return None
         return av
 
@@ -1477,14 +1495,31 @@ class Ilha(QWidget):
             return float(max(124, 85 + fm.horizontalAdvance("00:00")))
         mus = self.dados.get("musica")
         if mus and mus.get("tocando") and mus.get("titulo"):
-            tit = QFontMetrics(fonte(9.5, QFont.DemiBold)).elidedText(str(mus["titulo"]), Qt.ElideRight, 190)
-            extra = 104 if (self.capa is not None and not self.capa.isNull()) else 96   # capa maior empurra o titulo
-            return float(max(156, extra + QFontMetrics(fonte(9.5, QFont.DemiBold)).horizontalAdvance(tit)))
+            tit, art = self._musica_linha(mus)
+            x_tit = self._x_titulo_musica()
+            w = QFontMetrics(fonte(9.5, QFont.Bold)).horizontalAdvance(tit)
+            if art:
+                w += 8 + QFontMetrics(fonte(9)).horizontalAdvance(art)
+            return float(max(170, min(470, x_tit + w + SUTIL_FIM)))
         chips = self._bt_chips()
         if chips:
             fm2 = QFontMetrics(fonte(8.5, QFont.DemiBold))
-            return float(max(124, 58 + sum(28 + fm2.horizontalAdvance(d.get("bat_txt") or f"{d['bateria']}%") for d in chips)))
-        return float(max(124, 72 + self._repouso_larg()))
+            return float(max(132, 62 + sum(28 + fm2.horizontalAdvance(d.get("bat_txt") or f"{d['bateria']}%") for d in chips)))
+        return float(max(132, SUTIL_X + SUTIL_FIM + self._repouso_larg()))
+
+    @staticmethod
+    def _musica_linha(mus):
+        """Titulo (negrito) e artista (cinza) da linha recolhida, ja cortados com reticencias."""
+        tit = QFontMetrics(fonte(9.5, QFont.Bold)).elidedText(str(mus.get("titulo", "")), Qt.ElideRight, 190)
+        art = QFontMetrics(fonte(9)).elidedText(str(mus.get("artista", "") or ""), Qt.ElideRight, 130)
+        return tit, art
+
+    def _x_titulo_musica(self) -> float:
+        """Onde o titulo comeca: ponto | mini capa (se houver) | equalizador | titulo."""
+        x = SUTIL_X
+        if self.capa is not None and not self.capa.isNull():
+            x += 22 + 8
+        return float(x + 3 * 5 + 8)
 
     _DIAS_PT = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
     _MESES_PT = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
@@ -1504,12 +1539,12 @@ class Ilha(QWidget):
 
     def _repouso_larg(self) -> float:
         hora, data, agua = self._repouso_itens()
-        w = QFontMetrics(fonte(9.5, QFont.DemiBold)).horizontalAdvance(hora)
-        fm = QFontMetrics(fonte(8.5))
+        w = QFontMetrics(fonte(9.5, QFont.Bold)).horizontalAdvance(hora)
+        fm = QFontMetrics(fonte(9))
         if data:
-            w += 8 + fm.horizontalAdvance(data)
+            w += 10 + fm.horizontalAdvance(data)
         if agua:
-            w += 12 + 10 + fm.horizontalAdvance(agua)
+            w += 14 + 12 + fm.horizontalAdvance(agua)
         return float(w)
 
     def _alvo(self):
@@ -1525,16 +1560,18 @@ class Ilha(QWidget):
             return 130.0, 6.0
         if self.sutil and self.estilo == "notch" and not self.minimo:
             fm = QFontMetrics(fonte(9.5, QFont.DemiBold))
+            # comando entendido: a ilha estica um pouco enquanto o brilho passa (como o Kobi), depois volta
+            estica = 44.0 if time.time() - getattr(self, "_t_cmd", 0.0) < 0.55 else 0.0
             if self.estado == "falando" and self.texto:
                 self._modo_sutil = True
-                return float(min(460, 98 + fm.horizontalAdvance(self.texto) + 6)), float(SUTIL_H)
+                return float(min(480, 112 + fm.horizontalAdvance(self.texto)) + estica), float(SUTIL_H)
             if self.estado in ("ouvindo", "pensando"):
                 self._modo_sutil = True
-                return (200.0 if self._ditando() else 176.0), float(SUTIL_H)
+                return (214.0 if self._ditando() else 190.0) + estica, float(SUTIL_H)
             letra = self._texto_letra()
             if letra:
                 self._modo_sutil = True
-                return float(max(150, min(460, 98 + fm.horizontalAdvance(letra) + 6))), float(SUTIL_H)
+                return float(max(160, min(480, 112 + fm.horizontalAdvance(letra)))), float(SUTIL_H)
         if self.estado == "falando" and self.texto:
             tw = min(300, QFontMetrics(fonte(10)).horizontalAdvance(self.texto) + 6)
             return float(min(500, 112 + tw + 56)), float(COMPACTO_H)
@@ -2170,6 +2207,9 @@ class Ilha(QWidget):
         else:
             self._borda(p, caminho, r, raio)
         p.restore()
+        dt_cmd = time.time() - getattr(self, "_t_cmd", 0.0)
+        if 0.0 <= dt_cmd < 0.9 and not self.expandida:
+            self._brilho_comando(p, caminho, R, dt_cmd)
 
         if escuta:
             self._desenhar_escuta(p, r, cor, t, humor)
@@ -2334,8 +2374,8 @@ class Ilha(QWidget):
 
     def _desenhar_sutil(self, p, r, cor, t, humor) -> None:
         cy = r.top() + SUTIL_H / 2 - 0.5
-        desenhar_mascote(p, r.left() + 21, cy + 0.5, 21, self.estado, t, cor,
-                         self._olhar(MARGEM + 21, MARGEM + SUTIL_H / 2), humor)
+        desenhar_mascote(p, r.left() + 25, cy + 0.5, 22, self.estado, t, cor,
+                         self._olhar(MARGEM + 25, MARGEM + SUTIL_H / 2), humor)
         letra = self._texto_letra()
         if self.estado != "ocioso" or letra:
             ativo = self.estado != "ocioso"
@@ -2343,9 +2383,9 @@ class Ilha(QWidget):
             pulso = 0.75 + 0.25 * math.sin(t * 6)
             p.setPen(Qt.NoPen)
             p.setBrush(com_alfa(c, 0.28 * pulso))
-            p.drawEllipse(QPointF(r.left() + 52, cy), 5.6, 5.6)
+            p.drawEllipse(QPointF(r.left() + 54, cy), 5.6, 5.6)
             p.setBrush(c)
-            p.drawEllipse(QPointF(r.left() + 52, cy), 2.8, 2.8)
+            p.drawEllipse(QPointF(r.left() + 54, cy), 2.8, 2.8)
             for i in range(4):   # ondas na cor do estado
                 if self.estado == "ouvindo":
                     a = 0.3 + 0.7 * abs(math.sin(t * 6 + i * 1.7) * math.sin(t * 2.3 + i))
@@ -2355,16 +2395,18 @@ class Ilha(QWidget):
                     a = 0.2 + 0.6 * max(0, math.sin(t * 5 - i * 0.8))
                 else:
                     a = 0.4 + 0.6 * abs(math.sin(t * 5.5 + i * 1.5))
-                hh = 3 + 11 * a
+                hh = 3 + 12 * a
                 p.setBrush(c)
-                p.drawRoundedRect(QRectF(r.left() + 66 + i * 5, cy - hh / 2, 3, hh), 1.5, 1.5)
+                p.drawRoundedRect(QRectF(r.left() + SUTIL_X + i * 5, cy - hh / 2, 3, hh), 1.5, 1.5)
             rot = {"ouvindo": "Ditando", "pensando": "Transcrevendo"} if self._ditando() else {"ouvindo": "Ouvindo", "pensando": "Pensando"}
             txt = rot.get(self.estado) or (self.texto if self.estado == "falando" else letra) or ""
-            p.setPen(QColor(235, 238, 247, 245) if ativo else QColor(190, 198, 222, 235))
+            p.setPen(QColor(240, 242, 250, 250) if ativo else QColor(190, 198, 222, 235))
             p.setFont(fonte(9.5, QFont.DemiBold))
             fm = QFontMetrics(p.font())
-            p.drawText(QRectF(r.left() + 90, r.top(), r.width() - 98, r.height()), Qt.AlignVCenter | Qt.AlignLeft,
-                       fm.elidedText(str(txt), Qt.ElideRight, int(r.width() - 98)))
+            x_txt = SUTIL_X + 4 * 5 + 8
+            larg = r.width() - x_txt - SUTIL_FIM
+            p.drawText(QRectF(r.left() + x_txt, r.top(), larg, r.height()), Qt.AlignVCenter | Qt.AlignLeft,
+                       fm.elidedText(str(txt), Qt.ElideRight, int(larg)))
             return
         if self.mudo:
             self._icone_mic(p, r.left() + 50, cy, 10.0, QColor(235, 238, 247, 230), True)
@@ -2380,41 +2422,47 @@ class Ilha(QWidget):
             return
         mus = self.dados.get("musica")
         if mus and mus.get("tocando") and mus.get("titulo"):
+            # modelo do Kobi: ponto | mini capa | equalizador | Titulo (negrito)  artista (cinza)
             verde = QColor(61, 220, 151)
             p.setPen(Qt.NoPen)
-            lado = SUTIL_H - 6                                        # capa quase da altura da ilha (24 px)
-            x_eq = r.left() + 44 + 8                                  # sem capa: equalizador logo depois do ponto
+            p.setBrush(com_alfa(verde, 0.20))
+            p.drawEllipse(QPointF(r.left() + 54, cy), 5.2, 5.2)
+            p.setBrush(verde)
+            p.drawEllipse(QPointF(r.left() + 54, cy), 2.6, 2.6)
+            x_eq = r.left() + SUTIL_X
             if self.capa is not None and not self.capa.isNull():      # mini capa do album
-                ret = QRectF(r.left() + 42, cy - lado / 2, lado, lado)
+                lado = 22.0
+                ret = QRectF(x_eq, cy - lado / 2, lado, lado)
                 caminho = QPainterPath()
-                caminho.addRoundedRect(ret, 6, 6)
+                caminho.addRoundedRect(ret, 5, 5)
                 p.save()
                 p.setClipPath(caminho)
                 p.drawPixmap(ret, self._capa_mini(int(lado)), QRectF())
                 p.restore()
                 p.setPen(QPen(QColor(255, 255, 255, 28), 1))          # filete claro: a capa nao some no preto
                 p.setBrush(Qt.NoBrush)
-                p.drawRoundedRect(ret.adjusted(0.5, 0.5, -0.5, -0.5), 6, 6)
+                p.drawRoundedRect(ret.adjusted(0.5, 0.5, -0.5, -0.5), 5, 5)
                 p.setPen(Qt.NoPen)
-                p.setBrush(verde)
-                x_eq = ret.right() + 7
-            else:
-                p.setBrush(com_alfa(verde, 0.20))
-                p.drawEllipse(QPointF(r.left() + 52, cy), 5.2, 5.2)
-                p.setBrush(verde)
-                p.drawEllipse(QPointF(r.left() + 52, cy), 2.6, 2.6)
-                x_eq = r.left() + 66
+                x_eq = ret.right() + 8
+            p.setBrush(verde)
             for i, base in enumerate((0.5, 1.0, 0.7)):   # barrinhas de equalizador
                 a = base * (0.55 + 0.45 * abs(math.sin(t * 5.5 + i * 1.6)))
-                hh = 3 + 11 * a
+                hh = 3 + 12 * a
                 p.drawRoundedRect(QRectF(x_eq + i * 5, cy - hh / 2, 3, hh), 1.5, 1.5)
-            x_txt = x_eq + 21
-            larg = r.right() - 8 - x_txt
-            fm = QFontMetrics(fonte(9.5, QFont.DemiBold))
-            p.setPen(QColor(190, 198, 222, 235))
-            p.setFont(fonte(9.5, QFont.DemiBold))
-            p.drawText(QRectF(x_txt, r.top(), larg, r.height()), Qt.AlignVCenter | Qt.AlignLeft,
-                       fm.elidedText(str(mus["titulo"]), Qt.ElideRight, int(larg)))
+            x_txt = r.left() + self._x_titulo_musica()
+            larg = r.right() - SUTIL_FIM - x_txt
+            tit, art = self._musica_linha(mus)
+            p.setFont(fonte(9.5, QFont.Bold))
+            fm = QFontMetrics(p.font())
+            tit = fm.elidedText(tit, Qt.ElideRight, int(larg))
+            p.setPen(QColor(244, 246, 252))
+            p.drawText(QRectF(x_txt, r.top(), larg, r.height()), Qt.AlignVCenter | Qt.AlignLeft, tit)
+            sobra = larg - fm.horizontalAdvance(tit) - 8
+            if art and sobra > 24:
+                p.setFont(fonte(9))
+                p.setPen(QColor(150, 158, 182, 230))
+                p.drawText(QRectF(x_txt + larg - sobra, r.top(), sobra, r.height()), Qt.AlignVCenter | Qt.AlignLeft,
+                           QFontMetrics(p.font()).elidedText(art, Qt.ElideRight, int(sobra)))
             return
         if self._bt_chips():
             self._chips_bt(p, r, cy)
@@ -2422,24 +2470,24 @@ class Ilha(QWidget):
         verde = QColor(61, 220, 151)
         p.setPen(Qt.NoPen)
         p.setBrush(com_alfa(verde, 0.20))
-        p.drawEllipse(QPointF(r.left() + 52, cy), 5.2, 5.2)
+        p.drawEllipse(QPointF(r.left() + 54, cy), 5.2, 5.2)
         p.setBrush(verde)
-        p.drawEllipse(QPointF(r.left() + 52, cy), 2.6, 2.6)
+        p.drawEllipse(QPointF(r.left() + 54, cy), 2.6, 2.6)
         hora, data, agua = self._repouso_itens()
-        p.setPen(QColor(222, 226, 238, 215))
-        p.setFont(fonte(9.5, QFont.DemiBold))
-        x = r.left() + 64
+        p.setPen(QColor(244, 246, 252, 240))
+        p.setFont(fonte(9.5, QFont.Bold))
+        x = r.left() + SUTIL_X
         p.drawText(QRectF(x, r.top(), 60, r.height()), Qt.AlignVCenter | Qt.AlignLeft, hora)
         x += QFontMetrics(p.font()).horizontalAdvance(hora)
-        p.setFont(fonte(8.5))
+        p.setFont(fonte(9))
         fm = QFontMetrics(p.font())
         if data:
-            x += 8
+            x += 10
             p.setPen(QColor(150, 158, 182, 220))
             p.drawText(QRectF(x, r.top(), fm.horizontalAdvance(data) + 4, r.height()), Qt.AlignVCenter | Qt.AlignLeft, data)
             x += fm.horizontalAdvance(data)
         if agua:
-            x += 12
+            x += 14
             azul = QColor(88, 190, 255)
             gota = QPainterPath()                       # gotinha d'agua
             gota.moveTo(x + 4, cy - 6)
@@ -2448,7 +2496,7 @@ class Ilha(QWidget):
             p.setPen(Qt.NoPen)
             p.setBrush(azul)
             p.drawPath(gota)
-            x += 10
+            x += 12
             p.setPen(QColor(190, 222, 255, 230))
             p.drawText(QRectF(x, r.top(), fm.horizontalAdvance(agua) + 4, r.height()), Qt.AlignVCenter | Qt.AlignLeft, agua)
 
@@ -2682,6 +2730,110 @@ class Ilha(QWidget):
             p.drawRoundedRect(QRectF(bx, by + 24, bw, 4), 2, 2)
             p.setBrush(QColor(110, 190, 255))
             p.drawRoundedRect(QRectF(bx, by + 24, max(4.0, bw * min(100, int(chuva)) / 100.0), 4), 2, 2)
+
+    def _aviso_musica(self, p, r, t):
+        """Cartao de musica (modelo do Kobi): capa grande, titulo, artista, barra de progresso e equalizador."""
+        m = self.dados.get("musica") or {}
+        lado = r.height() - 28
+        capa = QRectF(r.left() + 16, r.top() + 14, lado, lado)
+        if self.capa is not None and not self.capa.isNull():
+            caminho = QPainterPath()
+            caminho.addRoundedRect(capa, 10, 10)
+            p.save()
+            p.setClipPath(caminho)
+            p.drawPixmap(capa, self._capa_mini(int(lado)), QRectF())
+            p.restore()
+        else:
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255, 22))
+            p.drawRoundedRect(capa, 10, 10)
+            desenhar_icone(p, "letra", capa.center().x(), capa.center().y(), 9.0, QColor(170, 178, 200))
+        x = capa.right() + 14
+        larg = r.right() - 52 - x
+        p.setPen(QColor(247, 249, 253))
+        p.setFont(fonte(11, QFont.Bold))
+        p.drawText(QRectF(x, r.top() + 16, larg, 20), Qt.AlignLeft | Qt.AlignVCenter,
+                   QFontMetrics(p.font()).elidedText(str(m.get("titulo", "")), Qt.ElideRight, int(larg)))
+        p.setPen(QColor(160, 168, 190))
+        p.setFont(fonte(9))
+        p.drawText(QRectF(x, r.top() + 36, larg, 16), Qt.AlignLeft | Qt.AlignVCenter,
+                   QFontMetrics(p.font()).elidedText(str(m.get("artista", "") or ""), Qt.ElideRight, int(larg)))
+        dur = float(m.get("duracao") or 0)
+        frac = max(0.0, min(1.0, self._pos_ms() / dur)) if dur > 0 else 0.0
+        barra = QRectF(x, r.bottom() - 22, r.right() - 20 - x, 4)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 34))
+        p.drawRoundedRect(barra, 2, 2)
+        p.setBrush(_ac())
+        p.drawRoundedRect(QRectF(barra.left(), barra.top(), max(4.0, barra.width() * frac), barra.height()), 2, 2)
+        verde = QColor(61, 220, 151)                  # equalizador no canto, como no Kobi
+        p.setBrush(verde)
+        tocando = bool(m.get("tocando"))
+        for i, base in enumerate((0.5, 1.0, 0.7)):
+            a = base * ((0.55 + 0.45 * abs(math.sin(t * 5.5 + i * 1.6))) if tocando else 0.35)
+            hh = 3 + 12 * a
+            p.drawRoundedRect(QRectF(r.right() - 36 + i * 5, r.top() + 34 - hh, 3, hh), 1.5, 1.5)
+
+    _DIAS_LONGOS = ("SEGUNDA-FEIRA", "TERÇA-FEIRA", "QUARTA-FEIRA", "QUINTA-FEIRA", "SEXTA-FEIRA", "SÁBADO", "DOMINGO")
+    _MESES_LONGOS = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro",
+                     "outubro", "novembro", "dezembro")
+
+    def _aviso_hora(self, p, r):
+        """Cartao do relogio (modelo do Kobi): mostrador, dia da semana, hora grande e data por extenso."""
+        agora = time.localtime()
+        cx, cy, raio = r.left() + 44, r.top() + r.height() / 2, 22.0
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(226, 229, 238))
+        p.drawEllipse(QPointF(cx, cy), raio, raio)
+        p.setBrush(QColor(255, 255, 255))
+        p.drawEllipse(QPointF(cx, cy), raio - 3, raio - 3)
+        p.setPen(QPen(QColor(150, 156, 172), 1.2))
+        for i in range(12):                           # marquinhas das horas
+            a = math.radians(i * 30)
+            p.drawLine(QPointF(cx + math.sin(a) * (raio - 6), cy - math.cos(a) * (raio - 6)),
+                       QPointF(cx + math.sin(a) * (raio - 4), cy - math.cos(a) * (raio - 4)))
+        ang_h = math.radians((agora.tm_hour % 12 + agora.tm_min / 60.0) * 30)
+        ang_m = math.radians((agora.tm_min + agora.tm_sec / 60.0) * 6)
+        p.setPen(QPen(QColor(40, 44, 58), 2.4, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(cx, cy), QPointF(cx + math.sin(ang_h) * 9, cy - math.cos(ang_h) * 9))
+        p.setPen(QPen(QColor(40, 44, 58), 1.6, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(cx, cy), QPointF(cx + math.sin(ang_m) * 13.5, cy - math.cos(ang_m) * 13.5))
+        p.setPen(QPen(QColor(235, 70, 80), 1.0, Qt.SolidLine, Qt.RoundCap))   # ponteiro dos segundos
+        ang_s = math.radians(agora.tm_sec * 6)
+        p.drawLine(QPointF(cx, cy), QPointF(cx + math.sin(ang_s) * 15, cy - math.cos(ang_s) * 15))
+        x = r.left() + 82
+        larg = r.width() - 82 - 16
+        p.setPen(_ac())
+        p.setFont(fonte(7.5, QFont.Bold))
+        p.drawText(QRectF(x, r.top() + 16, larg, 13), Qt.AlignLeft | Qt.AlignVCenter, self._DIAS_LONGOS[agora.tm_wday])
+        p.setPen(QColor(247, 249, 253))
+        p.setFont(fonte(24, QFont.Bold))
+        p.drawText(QRectF(x, r.top() + 28, larg, 38), Qt.AlignLeft | Qt.AlignVCenter, time.strftime("%H:%M"))
+        p.setPen(QColor(160, 168, 190))
+        p.setFont(fonte(8.5))
+        p.drawText(QRectF(x, r.top() + 66, larg, 16), Qt.AlignLeft | Qt.AlignVCenter,
+                   f"{agora.tm_mday} de {self._MESES_LONGOS[agora.tm_mon - 1]} de {agora.tm_year}")
+
+    def _brilho_comando(self, p, caminho, R, dt) -> None:
+        """Comando entendido: uma faixa de luz na cor de destaque atravessa a ilha (0,9 s), como no Kobi."""
+        e = 1.0 - (1.0 - min(1.0, dt / 0.75)) ** 3
+        some = 1.0 if dt < 0.6 else max(0.0, 1.0 - (dt - 0.6) / 0.3)
+        c = _acento_base()
+        meio = R.left() - 90 + (R.width() + 180) * e
+        g = QLinearGradient(meio - 110, 0, meio + 110, 0)
+        g.setColorAt(0.0, com_alfa(c, 0.0))
+        g.setColorAt(0.5, com_alfa(c, 0.62 * some))
+        g.setColorAt(1.0, com_alfa(c, 0.0))
+        p.save()
+        p.setClipPath(caminho)
+        p.fillRect(R, g)
+        p.restore()
+        p.save()
+        p.setBrush(Qt.NoBrush)
+        for larg, alfa in ((5.0, 0.18), (1.6, 0.85)):  # contorno acende junto e apaga
+            p.setPen(QPen(com_alfa(c, alfa * some), larg))
+            p.drawPath(caminho)
+        p.restore()
 
     @staticmethod
     def _capa(p, rect, im, raio=8.0):
@@ -2920,6 +3072,10 @@ class Ilha(QWidget):
             return self._aviso_bt(p, r, av)
         if av["tipo"] == "clima":
             return self._aviso_clima(p, r, av)
+        if av["tipo"] == "musica":
+            return self._aviso_musica(p, r, t)
+        if av["tipo"] == "hora":
+            return self._aviso_hora(p, r)
         if av["tipo"] == "noticias":
             return self._aviso_noticias(p, r, av)
         if av["tipo"] == "zap":
