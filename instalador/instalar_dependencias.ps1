@@ -321,15 +321,25 @@ if ($ok -and $Ollama -and -not $pulouOllama) {
     $c = Get-Command ollama -ErrorAction SilentlyContinue
     if ($c) { $oll = $c.Source }
     $cand = Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama.exe"
+    $pastaOll = Join-Path $app "ollama"
+    $port = Join-Path $pastaOll "ollama.exe"
     $ok3 = $true
-    if (-not $oll -and -not (Test-Path $cand)) {
-        # baixa o instalador oficial do Ollama e instala sem perguntas (nao depende do winget)
-        $setup = Join-Path $env:TEMP "OllamaSetup.exe"
-        $ok3 = Passo 3 (3 * $fatia) (3 * $fatia + 40) 3 "curl.exe" ("-L --fail --retry 3 -o " + $q + $setup + $q + " https://ollama.com/download/OllamaSetup.exe")
-        if ($ok3) { $ok3 = Passo 3 (3 * $fatia + 40) (3 * $fatia + 60) 3 $setup "/VERYSILENT /NORESTART /SUPPRESSMSGBOXES" }
-        Remove-Item $setup -ErrorAction SilentlyContinue
+    if (-not $oll -and -not (Test-Path $cand) -and -not (Test-Path $port)) {
+        # Ollama portatil (zip oficial) dentro da pasta do Jarvis: sem instalar, sem icone na bandeja, sem iniciar com o
+        # Windows. O Jarvis liga o "ollama serve" so quando o cerebro local e usado; desinstalar o Jarvis apaga tudo.
+        $zip = Join-Path $env:TEMP "ollama-jarvis.zip"
+        $ok3 = Passo 3 (3 * $fatia) (3 * $fatia + 40) 4 "curl.exe" ("-L --fail --retry 3 -o " + $q + $zip + $q + " https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip")
+        if ($ok3) {
+            New-Item -ItemType Directory -Force $pastaOll | Out-Null
+            $ok3 = Passo 3 (3 * $fatia + 40) (3 * $fatia + 60) 2 "tar.exe" ("-xf " + $q + $zip + $q + " -C " + $q + $pastaOll + $q) { Test-Path $port }
+        }
+        Remove-Item $zip -ErrorAction SilentlyContinue
     }
     if (-not $oll -and (Test-Path $cand)) { $oll = $cand }
+    if (-not $oll -and (Test-Path $port)) {
+        $oll = $port
+        $env:OLLAMA_MODELS = Join-Path $pastaOll "models"     # o Gemma do portatil tambem fica na pasta do Jarvis
+    }
     if ($ok3 -and $oll) {
         $det.Text = "Ligando o Ollama..."
         if (-not (Ligar-Ollama $oll)) { $ok3 = $false; $det.Text = "O Ollama não ligou. O Jarvis funciona com o Gemini até lá." }

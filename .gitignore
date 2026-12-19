@@ -20,3 +20,5 @@ jarvis_rotinas_estado.json
 
 # fotos de perfil do WhatsApp (cache local do card)
 .fotos_zap/
+ollama/
+boards/

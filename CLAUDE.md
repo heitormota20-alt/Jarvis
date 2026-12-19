@@ -14,7 +14,7 @@ Esses documentos guardam o cronograma oficial. Quando um item for concluído e v
 ## O que o Jarvis já tem
 
 - **Voz:** chamar por "Jarvis" (Whisper local), ditado em qualquer app (Ctrl + Win), microfone aberto por 20 s depois das boas-vindas.
-- **Cérebro (IA):** Gemma local via Ollama (`gemma4:e4b`), ou nuvem: Gemini, ChatGPT ou Claude. O primeiro uso recomenda o cérebro conforme a memória do PC e pode ligar o **cérebro local como reserva** caso a internet ou a chave falhe (`cerebro_reserva_local`). O Ollama só sobe quando o cérebro local está em uso.
+- **Cérebro (IA):** "Automático grátis" (Groq + Gemini, troca sozinho no limite), ou Gemini, Groq, ChatGPT, Claude, ou Gemma local via Ollama (`gemma4:e4b`, não recomendado). O primeiro uso recomenda o cérebro conforme a memória do PC e pode ligar o **cérebro local como reserva** caso a internet ou a chave falhe (`cerebro_reserva_local`). O Ollama só sobe quando o cérebro local está em uso.
 - **Ilha recolhida:** pílula preta grudada no topo, mascote à esquerda, ponto verde de status, hora e data. Com música tocando, mostra barras verdes de equalizador, título e mini capa.
 - **Ilha expandida:** painéis de música (qualquer áudio do PC via leitura de mídia do Windows, letra sincronizada), notícias (carrossel, Próxima/Pular), hidratação (copos/dia + lembrete), saúde do PC (RAM, CPU, disco, VRAM, alertas, limpeza com Aprovar e Lixeira), clima, foco de 25 min e histórico "Copiados".
 - **Integrações:** Gmail, Todoist (fonte única de tarefas e lembretes), Trello, agenda, notificações do Windows, baterias Bluetooth, WhatsApp (prévia, resposta por voz ou texto com confirmação, abrir conversa) e Claude Code.
@@ -84,6 +84,16 @@ No código:
 ## Pendências atuais (atualizado na 1.0.16, 18/12/2026)
 
 **Próximo:** publicar o app no Google (páginas públicas + "Publicar app") para qualquer e-mail conseguir entrar; depois a instalação do zero com a 1.0.14 e o teste do WAHA. Veja "Onde paramos" acima.
+
+**Inspirado no Kobi + motion v2 (19/12/2026, branch `kobi-voz-cerebro-motion`, ainda não juntado na `main`)**
+Tudo feito no código, com autotestes passando; falta validar no PC:
+- [ ] Motion v2 da ilha (`jarvis_ilha._ajustar`, config `ilha_mola`: "suave" padrão, "firme" = antiga): ao abrir passa ~10% do tamanho e volta (~0,6 s); ao fechar não quica; o conteúdo do painel entra com fade 0,18 s depois, subindo 8 px. Simulado; falta ver no PC.
+- [ ] Quem entende sua voz (`jarvis_stt.py`, config `stt_motor`: auto | parakeet | whisper | groq). O Parakeet usa o **sherpa-onnx** (int8, ~490 MB, baixado sob demanda em `modelos/`). O int8 do onnx-asr devolvia lixo no Ryzen 5700G (CPU sem VNNI). Testado com o áudio dos reels: correto, carrega em 2 s, comando curto em ~0,2 s. O Groq só recebe o áudio do **pedido**, depois do nome (o nome é sempre procurado no PC). Falta: download pelo Jarvis instalado, uso real no microfone, Groq com chave real.
+- [ ] Nome do assistente (`nome_assistente`, `jarvis_voz.definir_nome_ia`): escuta aceita "ei/hey/oi + nome", tolera um erro de grafia; o cérebro passa a se chamar assim.
+- [ ] Cérebro "Automático grátis" (`cerebro: "auto"`): Groq primeiro, Gemini se ele falhar; recomendado no primeiro uso (a chave diz de quem é: `gsk_` = Groq, `AIza` = Gemini). Local (Gemma) virou "Não recomendado" e nunca vem primeiro.
+- [ ] Central > Cérebro no modelo do Kobi: duas colunas (Quem responde / Quem entende sua voz) + nome do assistente. Busca nos ajustes com Ctrl+K (`INDICE_BUSCA`). Renderizado fora da tela e conferido; falta no PC.
+- [ ] Ollama portátil: o instalador e a Central baixam o zip oficial (~1,8 GB) para `<Jarvis>/ollama` (modelos em `ollama/models`). Sem instalar, sem bandeja, sem iniciar com o Windows; o Jarvis liga o `ollama serve` só quando usa o cérebro local; desinstalar apaga tudo. Quem já tem o Ollama instalado continua usando o dele.
+- [ ] Board de referências por voz (`jarvis_board.py`): "monta um board da pasta X" → HTML local em `boards/` no navegador. Só lê as imagens.
 
 **Primeiro uso (instalador)**
 - [ ] Cérebro obrigatório (1.0.12): a chave é testada de verdade antes de seguir, o cérebro local só conclui com o Ollama e o Gemma prontos, e sem cérebro a ilha não abre (o Jarvis abre direto na tela do cérebro). Feito no código e testado com cliques simulados; falta validar no PC com uma chave real e com a instalação do Ollama
