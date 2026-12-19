@@ -53,6 +53,7 @@ Source: "..\jarvis_config.exemplo.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#ConfigTeste}"; DestDir: "{app}"; DestName: "jarvis_config.json"; Flags: onlyifdoesntexist
 #endif
 Source: "instalar_dependencias.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "VERSAO"; DestDir: "{app}"; DestName: ".jarvis_versao_instalador"; Flags: ignoreversion
 Source: "fechar_jarvis.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "uv.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Limpar_instalacao_antiga.ps1"; Flags: dontcopy

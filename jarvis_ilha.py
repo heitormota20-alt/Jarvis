@@ -14,6 +14,7 @@ Personalizar em jarvis_config.json:
   "notificacoes": true                                   (false = nao ler as notificacoes do Windows)
 """
 import bisect
+import glob
 import datetime as dt
 import html
 import json
@@ -1213,6 +1214,13 @@ class Ilha(QWidget):
             self.empurrar_aviso({"app": "Agenda", "titulo": d.get("titulo", "Agenda"), "texto": d.get("texto", ""),
                                  "tipo": "notif", "dur": 15.0})
             return
+        if estado == "att_info":                   # resultado do "Procurar atualizacao"
+            titulo, _, corpo = texto.partition("|||")
+            self.avisos = [a for a in self.avisos if a.get("app") != "Atualização"]
+            if self.aviso and self.aviso.get("app") == "Atualização":
+                self.aviso = None
+            self.empurrar_aviso({"app": "Atualização", "titulo": titulo, "texto": corpo, "tipo": "notif", "dur": 6.0})
+            return
         if estado == "hora_card":                   # "que horas sao?": cartao do relogio (modelo do Kobi)
             self._cartao_unico({"app": "Relógio", "titulo": "", "texto": "", "tipo": "hora", "w": 330.0, "h": 96.0, "dur": 6.0})
             return
@@ -2115,6 +2123,9 @@ class Ilha(QWidget):
             a = QAction("Desafixar painel" if self.fixa else "Fixar painel aberto", self)
             a.triggered.connect(lambda: (setattr(self, "fixa", not self.fixa), setattr(self, "ultimo_dentro", time.time())))
             m.addAction(a)
+            att = QAction("Procurar atualização", self)
+            att.triggered.connect(procurar_atualizacao)
+            m.addAction(att)
             aj = QAction("Abrir ajustes", self)
             aj.triggered.connect(lambda: (setattr(self, "pagina", 7), setattr(self, "fixa", True), setattr(self, "ultimo_dentro", time.time())))
             m.addAction(aj)
@@ -5386,7 +5397,8 @@ class Ilha(QWidget):
             ("Jeito de falar", [("Amigo", "amigo"), ("Sarcástico", "sarcastico"), ("Formal", "formal")], self._set_tom, lambda v: tom == v),
             ("Sarcasmo", [("Nenhum", "nenhum"), ("Leve", "leve"), ("Médio", "medio")], self._set_sarcasmo, lambda v: nivel == v),
             ("Ditado", [("Ligado", True), ("Desligado", False)], self._set_ditado, lambda v: ditado == v),
-            ("Atualizar sozinho", [("Ligado", True), ("Desligado", False)], self._set_atualizar, lambda v: atualizar == v),
+            ("Atualizar sozinho", [("Ligado", True), ("Desligado", False), ("Procurar agora", "procurar")],
+             lambda v: procurar_atualizacao() if v == "procurar" else self._set_atualizar(v), lambda v: atualizar is v),
             ("Alarme de remédio", [("Forte", True), ("Simples", False)], lambda v: _salvar_config("alarme_remedio_max", v), lambda v: al_rem == v),
             ("Alarme forte", [("Cartão", False), ("Tela toda", True)], lambda v: _salvar_config("alarme_tela_cheia", v), lambda v: al_cheia == v),
         ]
@@ -5413,7 +5425,7 @@ class Ilha(QWidget):
         textos = [
             "Sarcasmo: o humor seco de mordomo britânico nas respostas. Vale na próxima fala.",
             "Ditado: segure Ctrl+Windows, fale e solte; o texto é digitado onde estiver o cursor. Shift junto = polir o texto.",
-            "Atualizar sozinho: ao abrir, o Jarvis traz a versão mais nova do GitHub (vale na próxima abertura).",
+            "Atualizar sozinho: a cada 5 minutos o Jarvis olha o GitHub, baixa a versão nova e reinicia sozinho. \"Procurar agora\" olha na hora.",
             "Alarme forte: cartão vermelho que apita até você clicar em 'Ok' ou '+5 min'. Diga 'me lembra com prioridade máxima de...'.",
         ]
         for t in textos:
@@ -5714,7 +5726,15 @@ class Ilha(QWidget):
 
     def _aj_sobre(self, p, c):
         y = self._aj_texto(p, c, c.top() + 2, f"Jarvis {_versao()}", 22, cor=QColor(245, 247, 252), tam=11)
-        self._aj_texto(p, c, y, "Assistente de voz para Windows: Gemma (Ollama) ou nuvem, voz Kokoro/Edge, ilha em PySide6.", 40)
+        y = self._aj_texto(p, c, y, "Assistente de voz para Windows: Gemma (Ollama) ou nuvem, voz Kokoro/Edge, ilha em PySide6.", 40)
+        bt = QRectF(c.left() + 2, y + 6, 170, 30)
+        p.setPen(Qt.NoPen)
+        p.setBrush(_ac(200))
+        p.drawRoundedRect(bt, 15, 15)
+        p.setPen(QColor(255, 255, 255))
+        p.setFont(fonte(9, QFont.DemiBold))
+        p.drawText(bt, Qt.AlignCenter, "Procurar atualização")
+        self.alvos.append((bt, procurar_atualizacao))
 
     def _cartao(self, p, rect):
         p.setBrush(QColor(255, 255, 255, 9))             # cartao chapado: cinza quase preto com borda fina
@@ -5939,7 +5959,24 @@ def _focar_terminal() -> None:
         pass
 
 
+_PROCURAR_ATT = [None]   # "Procurar atualizacao agora" (menu, bandeja, ajustes, voz); definido no main()
+
+
+def procurar_atualizacao() -> None:
+    if _PROCURAR_ATT[0] is not None:
+        _PROCURAR_ATT[0]()
+
+
 def _versao():
+    """Numero da versao do Jarvis (1.0.18): gravado pelo instalador e renovado a cada atualizacao."""
+    for arq in (os.path.join(PASTA, ".jarvis_versao_instalador"), os.path.join(PASTA, "instalador", "VERSAO")):
+        try:
+            with open(arq, encoding="utf-8-sig") as f:
+                v = f.read().strip()
+            if v:
+                return v
+        except OSError:
+            pass
     try:
         m = sys.modules.get("jarvis_voz")
         return getattr(m, "VERSAO", "") or "?"
@@ -6723,6 +6760,9 @@ def iniciar(funcao_jarvis) -> None:
     acao_mudo.triggered.connect(lambda _c=False: jv.alternar_mudo())
     ponte.estado.connect(lambda e, t="": acao_mudo.setChecked(t == "1") if e == "mudo" else None)
     menu.addAction(acao_mudo)
+    acao_att = QAction("Procurar atualização")
+    acao_att.triggered.connect(procurar_atualizacao)
+    menu.addAction(acao_att)
     rein = QAction("Reiniciar Jarvis")
     rein.triggered.connect(lambda: _relancar() if _lancador() else ilha.empurrar_aviso(
         {"app": "Jarvis", "titulo": "Reiniciar", "texto": "Abra pelo atalho Jarvis para poder reiniciar por aqui.",
@@ -6767,10 +6807,9 @@ def iniciar(funcao_jarvis) -> None:
     QTimer.singleShot(6000, _novidades)
 
     # atualizacao automatica: quando os arquivos do Jarvis mudam na pasta, ele se reinicia sozinho
-    arquivos = [os.path.join(PASTA, n) for n in ("jarvis_voz.py", "jarvis_ilha.py", "jarvis_claude.py", "jarvis_hook.py", "jarvis_habitos.py", "jarvis_setup.py", "jarvis_barra.py", "jarvis_popups.py", "jarvis_paineis.py", "jarvis_presenca.py", "jarvis_ditado.py", "jarvis_central.py")]
-
     def _mtimes():
-        return tuple(os.path.getmtime(a) if os.path.exists(a) else 0.0 for a in arquivos)
+        arquivos = sorted(glob.glob(os.path.join(PASTA, "jarvis_*.py")))   # todos, inclusive os que vierem novos
+        return tuple((a, os.path.getmtime(a)) for a in arquivos if os.path.exists(a))
 
     base = _mtimes()
     vig = {"visto": None, "t": 0.0, "avisou": False}
@@ -6810,6 +6849,33 @@ def iniciar(funcao_jarvis) -> None:
                 print("[atualizador] erro:", str(e)[:100])
         threading.Thread(target=run, daemon=True).start()
 
+    def _procurar_agora():
+        """Botao "Procurar atualizacao": olha o GitHub na hora (mesmo com "Atualizar sozinho" desligado) e avisa."""
+        if getattr(ilha, "_procurando_att", False):
+            return
+        ilha._procurando_att = True
+        ponte.estado.emit("att_info", "Procurando atualização...|||Olhando o GitHub.")
+
+        def run():
+            try:
+                import importlib
+                import jarvis_atualizar
+                importlib.reload(jarvis_atualizar)
+                r = jarvis_atualizar.main(forcar=True)
+            except Exception as e:  # noqa: BLE001
+                print("[atualizador] erro:", str(e)[:100])
+                r = "erro"
+            finally:
+                ilha._procurando_att = False
+            msg = {"atualizado": "Atualização baixada|||Reinicio sozinho em instantes para usar a versão nova.",
+                   "em_dia": f"Você já está na versão mais nova|||Jarvis {_versao()}.",
+                   "sem_rede": "Sem acesso ao GitHub|||Confira a internet e tente de novo.",
+                   }.get(r, "Não consegui atualizar|||Tento de novo sozinho daqui a pouco.")
+            ponte.estado.emit("att_info", msg)
+        threading.Thread(target=run, daemon=True).start()
+
+    _PROCURAR_ATT[0] = _procurar_agora
+    jv.PROCURAR_ATT[0] = _procurar_agora    # "procura atualizacao" por voz (so emite sinais e abre uma thread)
     relogio = QTimer()
     relogio.timeout.connect(_vigiar)
     relogio.start(3000)

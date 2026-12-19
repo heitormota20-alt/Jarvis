@@ -29,18 +29,20 @@ def _sha_blob(dados: bytes) -> str:
     return hashlib.sha1(b"blob %d\0" % len(dados) + dados).hexdigest()
 
 
-def main() -> None:
+def main(forcar: bool = False) -> str:
+    """Devolve o que aconteceu: "atualizado", "em_dia", "sem_rede", "erro" ou "desligado".
+    forcar=True (botao "Procurar atualizacao"): procura mesmo com "atualizar_sozinho" desligado."""
     try:
         with open(os.path.join(PASTA, "jarvis_config.json"), encoding="utf-8-sig") as f:
-            if json.load(f).get("atualizar_sozinho", True) is False:
-                return
+            if not forcar and json.load(f).get("atualizar_sozinho", True) is False:
+                return "desligado"
     except (OSError, ValueError):
         pass
     try:
         novo = _get(f"https://api.github.com/repos/{REPO}/commits/main", "application/vnd.github.sha").decode().strip()
     except Exception as e:  # noqa: BLE001
         print("[atualizador] sem acesso ao GitHub agora:", str(e)[:80])
-        return
+        return "sem_rede"
     try:
         with open(ARQ_VERSAO, encoding="utf-8-sig") as f:
             atual = f.read().strip()
@@ -48,7 +50,7 @@ def main() -> None:
         atual = ""
     if not novo or novo == atual:
         print("[atualizador] ja esta na versao mais nova")
-        return
+        return "em_dia"
     try:
         itens = json.loads(_get(f"https://api.github.com/repos/{REPO}/contents/?ref={novo}"))
         alvo = [i for i in itens if i.get("type") == "file" and i["name"].startswith("jarvis_") and i["name"].endswith(".py")
@@ -67,9 +69,9 @@ def main() -> None:
             baixados[i["name"]] = dados
     except Exception as e:  # noqa: BLE001
         print("[atualizador] nao consegui baixar a atualizacao:", str(e)[:100])
-        return
+        return "erro"
     if not baixados:
-        return
+        return "em_dia"
     backup = os.path.join(PASTA, "_backup")
     os.makedirs(backup, exist_ok=True)
     mudou = []
@@ -90,7 +92,15 @@ def main() -> None:
             print("[atualizador] nao consegui trocar", nome, "-", str(e)[:60])
     with open(ARQ_VERSAO, "w", encoding="utf-8") as f:
         f.write(novo)
+    try:      # numero da versao (1.0.18...) para o menu e o "Procurar atualizacao"
+        v = _get(f"https://raw.githubusercontent.com/{REPO}/{novo}/instalador/VERSAO").decode("utf-8-sig").strip()
+        if v and v[0].isdigit():
+            with open(os.path.join(PASTA, ".jarvis_versao_instalador"), "w", encoding="utf-8") as f:
+                f.write(v)
+    except Exception:  # noqa: BLE001
+        pass
     print("[atualizador] atualizado:", ", ".join(mudou) if mudou else "nada mudou", "(" + novo[:7] + ")")
+    return "atualizado" if mudou else "em_dia"
 
 
 if __name__ == "__main__":

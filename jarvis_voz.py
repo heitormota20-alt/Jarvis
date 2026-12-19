@@ -166,6 +166,7 @@ def _ui(estado: str, texto: str = "", _dit: bool = False) -> None:
 
 # ---- mudo: o Jarvis para de ouvir (e de falar) ate voce desmutar (botao na ilha, bandeja ou Ctrl+Alt+M)
 MUDO = [False]
+PROCURAR_ATT = [None]   # a ilha preenche: "procura atualizacao" por voz
 MUDO_PENDENTE = [False]   # "mutar" por voz: fica mudo assim que terminar de falar a confirmacao
 
 
@@ -4031,6 +4032,14 @@ def atalho_direto(fala: str):
         g = _sem_acento(str(fr.get("gatilho", ""))).strip(" .!?,;")
         if g and re.fullmatch(rf"(?:jarvis,?\s+)?{re.escape(g)}(?:,?\s+jarvis)?", t):
             return str(fr.get("resposta", "")).replace("{nome}", NOME), {"tipo": "nada"}
+
+    # "procura atualizacao", "tem atualizacao?", "atualiza o jarvis"
+    if len(t) < 60 and re.search(r"\b(procur\w*|verific\w*|ve|olha|busca\w*|tem|checa\w*)\b.*\batualiza(cao|coes|r)\b|"
+                                 r"^(?:se )?atualiz\w*(?: o)?(?: jarvis| voce)?(?: agora)?$", t):
+        if PROCURAR_ATT[0] is not None:
+            PROCURAR_ATT[0]()
+            return "Vou olhar o GitHub. Se tiver versão nova, eu baixo e reinicio sozinho.", {"tipo": "nada"}
+        return "Agora não consigo procurar atualização. Tente pelo menu da ilha.", {"tipo": "nada"}
 
     # hora e data: resposta na hora, com o cartao do relogio na ilha
     r_hora = _resposta_hora(t)
