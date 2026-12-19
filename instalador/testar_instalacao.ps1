@@ -120,7 +120,7 @@ else { Write-Host "  OK    pasta antiga foi para a Lixeira" -ForegroundColor Gre
 Write-Host "== 6) Atalhos e cerebro local"
 Conferir "atalho no Menu Iniciar" (Test-Path (Join-Path ([Environment]::GetFolderPath("Programs")) "Jarvis.lnk"))
 Conferir "atalho na Area de Trabalho" (Test-Path (Join-Path ([Environment]::GetFolderPath("Desktop")) "Jarvis.lnk"))
-Conferir "Ollama instalado" (Test-Path (Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama.exe"))
+Conferir "Ollama instalado (portatil na pasta do Jarvis ou o do Windows)" ((Test-Path (Join-Path $app "ollama\ollama.exe")) -or (Test-Path (Join-Path $env:LOCALAPPDATA "Programs\Ollama\ollama.exe")))
 $ilogTxt = ""
 if (Test-Path $ilog) { $ilogTxt = Get-Content $ilog -Raw }
 Conferir "servidor do Ollama ligado pelo instalador" ($ilogTxt -match "servidor do Ollama ligado")
