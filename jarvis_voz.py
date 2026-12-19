@@ -912,11 +912,7 @@ def tocar_youtube(acao):
 
 # ------------------------------------------------------------ clima e noticias
 CIDADE_PADRAO = "São Bernardo do Campo"  # troque com "cidade" em jarvis_config.json
-<<<<<<< Updated upstream
-ACOES_COM_RESPOSTA = {"calc", "volume_app","whatsapp", "todoist", "clima", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
-=======
-ACOES_COM_RESPOSTA = {"futebol", "volume_app", "whatsapp", "todoist", "clima", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
->>>>>>> Stashed changes
+ACOES_COM_RESPOSTA = {"futebol", "calc", "volume_app","whatsapp", "todoist", "clima", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
 SEM_ESPERA = {"todoist", "resumo_dia", "habito", "rotina", "memoria", "chat", "claude_perm", "versao", "letra_notch", "trocar_voz", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler"}  # nao precisam do "Um instante"  # o resultado delas e falado em voz alta
 
 CODIGOS_CLIMA = {
@@ -4306,7 +4302,6 @@ def atalho_direto(fala: str):
         if g and re.fullmatch(rf"(?:jarvis,?\s+)?{re.escape(g)}(?:,?\s+jarvis)?", t):
             return str(fr.get("resposta", "")).replace("{nome}", NOME), {"tipo": "nada"}
 
-<<<<<<< Updated upstream
     # "procura atualizacao", "tem atualizacao?", "atualiza o jarvis"
     if len(t) < 60 and re.search(r"\b(procur\w*|verific\w*|ve|olha|busca\w*|tem|checa\w*)\b.*\batualiza(cao|coes|r)\b|"
                                  r"^(?:se )?atualiz\w*(?: o)?(?: jarvis| voce)?(?: agora)?$", t):
@@ -4324,7 +4319,7 @@ def atalho_direto(fala: str):
     r_saude = _resposta_saude(t)
     if r_saude:
         return r_saude, {"tipo": "nada"}
-=======
+
     # futebol: "placar do flamengo", "como ta o jogo do corinthians", "me avisa dos gols do palmeiras", "jogos de hoje"
     m = re.search(r"\b(?:placar|resultado|como (?:ta|esta|foi) o jogo|quanto (?:ta|esta|ficou) o jogo|avisa (?:dos|os|quando sair) gols?)\s+(?:do|da|de|dos)\s+(.{3,30})", t)
     if m and not re.search(r"\b(eleicao|votos?)\b", t):
@@ -4348,7 +4343,6 @@ def atalho_direto(fala: str):
             if _sem_acento(c.get("nome", "")).startswith(alvo[:12]) or alvo in _sem_acento(c.get("nome", "")):
                 d = (dt.date.fromisoformat(c["data"]) - dt.date.today()).days
                 return (f"Faltam {d} dias para {c['nome']}." if d > 1 else "É amanhã!" if d == 1 else "É hoje!"), {"tipo": "nada"}
->>>>>>> Stashed changes
 
     # agradecimento: resposta de amigo na hora, sem passar pelo modelo
     if re.fullmatch(r"(?:muito |mto )?(?:obrigad[oa]|brigad[oa]|valeu|vlw|tmj|show)(?: demais| mesmo| viu)?(?: jarvis| cara| mano| amigo)?", t):
