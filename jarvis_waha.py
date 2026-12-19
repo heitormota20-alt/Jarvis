@@ -559,6 +559,7 @@ def instalar_docker(mostrar, parar=lambda: False, janela: int = 0) -> tuple[bool
                     "  dism.exe /online /enable-feature /featurename:$r /all /norestart | Out-Null\r\n"
                     "  if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010) { $c = $LASTEXITCODE }\r\n"
                     "}\r\n"
+                    "bcdedit.exe /set '{current}' hypervisorlaunchtype auto | Out-Null\r\n"   # alguns PCs vem com o hipervisor desligado na inicializacao
                     "wsl.exe --version | Out-Null\r\n"
                     "if ($LASTEXITCODE -ne 0) {\r\n"
                     "  wsl.exe --install --no-distribution | Out-Null\r\n"
