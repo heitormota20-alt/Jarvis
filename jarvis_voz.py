@@ -4593,6 +4593,32 @@ def _midia_spotify(alvo: str):
     return None
 
 
+_SOM_CMD = [None]
+
+
+def som_comando() -> None:
+    """Efeito sonoro de comando executado (como no Kobi): duas notas curtas e suaves, num canal de audio proprio
+    (nao corta a voz do Jarvis). Desligar: "som_comando": false no jarvis_config.json."""
+    if _config().get("som_comando", True) is False:
+        return
+
+    def tocar():
+        try:
+            taxa = 44100
+            if _SOM_CMD[0] is None:
+                def nota(freq, dur, amp):
+                    tt = np.arange(int(taxa * dur)) / taxa
+                    env = np.minimum(1.0, tt / 0.004) * np.exp(-tt * 14.0)
+                    return amp * env * (np.sin(2 * np.pi * freq * tt) + 0.25 * np.sin(2 * np.pi * 2 * freq * tt))
+                som = np.concatenate([nota(987.8, 0.085, 0.16), nota(1479.98, 0.30, 0.14)])
+                _SOM_CMD[0] = np.ascontiguousarray(som.astype(np.float32).reshape(-1, 1))
+            with sd.OutputStream(samplerate=taxa, channels=1, dtype="float32") as st:
+                st.write(_SOM_CMD[0])
+        except Exception as e:  # noqa: BLE001
+            print("(som do comando:", str(e)[:60] + ")")
+    threading.Thread(target=tocar, daemon=True).start()
+
+
 def _cartao_musica_depois(espera: float = 0.9) -> None:
     """Depois de um comando de musica, a ilha mostra o cartao com capa e titulo (modelo do Kobi). Espera um pouco
     para o Windows/Spotify trocarem a faixa; o cartao le os dados ao vivo, entao se atualiza sozinho."""
@@ -6876,6 +6902,8 @@ def main() -> None:
                 ok, detalhe = executar_acao(acao)
                 if not ok:
                     print(f"(falhou: {detalhe})")
+                elif acao.get("tipo") not in ("conversa",):
+                    som_comando()
                 texto_fala = aplicar_resultado(acao, ok, detalhe, texto_fala)
                 print(f"Jarvis: {acentuar(texto_fala)}")
                 registrar_chat("jarvis", acentuar(texto_fala), "voz")
@@ -6909,6 +6937,8 @@ def main() -> None:
                 ok, detalhe = executar_acao(acao)
                 if not ok:
                     print(f"(falhou: {detalhe})")
+                elif str(acao.get("tipo", "")).lower() not in ("", "nada", "conversa", "responder"):
+                    som_comando()
                 texto_fala = aplicar_resultado(acao, ok, detalhe, texto_fala)
             historico.append({"role": "user", "content": fala})
             historico.append({"role": "assistant", "content": resposta})

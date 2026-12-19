@@ -54,8 +54,8 @@ EXP_W, EXP_H = 860, 480
 SIDE_W = 150   # menu lateral do painel
 BARRA_H = 8    # folga no pe do painel
 MINI_H = 26    # altura do notch minimo (so os olhinhos)
-SUTIL_H = 34   # altura da ilha em repouso no visual sutil (34 no modelo do Kobi: uma linha so, com folga)
-SUTIL_X = 68   # onde comeca o conteudo da linha (depois do mascote e do ponto de status)
+SUTIL_H = 32   # altura da ilha em repouso no visual sutil (modelo do Kobi: uma linha so, fina e com folga)
+SUTIL_X = 54   # onde comeca o conteudo da linha (depois do mascote e do ponto de status)
 SUTIL_FIM = 16  # folga no fim da linha
 TOPO = 10      # distancia da pilula ate o topo da tela
 MARGEM = 24    # espaco em volta (sombra)
@@ -662,6 +662,38 @@ def desenhar_mascote(p, cx, cy, tam, estado, t, cor, olhar=(0.0, 0.0), humor=Non
         desenhar_orbe(p, cx, cy, tam, estado, t, cor)
     else:
         desenhar_robo(p, cx, cy, tam, estado, t, cor, olhar, humor)
+
+
+LAVANDA = QColor(167, 139, 250)     # roxo do modelo do Kobi: escuta, pontinhos do microfone e brilho do comando
+CIANO = QColor(56, 214, 224)       # ponto de status na ilha recolhida
+
+
+def desenhar_mascote_simples(p, cx, cy, larg, t, olhar=(0.0, 0.0), estado="ocioso", humor=None):
+    """Mascote do modelo do Kobi: um quadradinho branco com dois olhos. Pisca, olha para o mouse e pensa de lado."""
+    p.save()
+    alt = larg * 0.74
+    ret = QRectF(cx - larg / 2, cy - alt / 2, larg, alt)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(246, 247, 251))
+    p.drawRoundedRect(ret, larg * 0.28, larg * 0.28)
+    ew, eh = larg * 0.15, alt * 0.42
+    gap = larg * 0.36
+    dx = olhar[0] * larg * 0.07
+    dy = olhar[1] * alt * 0.06
+    if estado == "pensando":
+        dx = math.sin(t * 3.2) * larg * 0.08
+    fase = (t + 0.7) % 3.9                     # pisca a cada ~4 s
+    if fase < 0.13:
+        eh *= max(0.15, abs(fase - 0.065) / 0.065)
+    p.setBrush(QColor(22, 24, 32))
+    if humor == "dormindo":
+        p.setPen(QPen(QColor(22, 24, 32), max(1.0, larg * 0.08), Qt.SolidLine, Qt.RoundCap))
+        for s in (-1, 1):
+            p.drawLine(QPointF(cx + s * gap / 2 - ew, cy + 1), QPointF(cx + s * gap / 2 + ew, cy + 1))
+    else:
+        for s in (-1, 1):
+            p.drawRoundedRect(QRectF(cx + s * gap / 2 - ew / 2 + dx, cy - eh / 2 + dy, ew, eh), ew / 2, ew / 2)
+    p.restore()
 
 
 def desenhar_olhos_mini(p, cx, cy, h, estado, t, cor, olhar=(0.0, 0.0), humor=None):
@@ -1441,6 +1473,8 @@ class Ilha(QWidget):
             return True
         if self.aviso and self.aviso.get("tipo") in ("noticias", "zap", "zapmsg") and self.estado != "ouvindo":
             return True          # card de noticias tem botoes: passar o mouse nao expande a ilha
+        if self.estado == "ouvindo" and not self._ditando():
+            return True          # barra de escuta tem X/expandir/fechar: passar o mouse nao pode abrir o painel
         agora = time.time()
         return any(x["estado"] == "terminou" and not x.get("visto") and agora - x.get("fim", 0) < 15
                    for x in self.cc.get("sessoes", {}).values())
@@ -1563,7 +1597,7 @@ class Ilha(QWidget):
         if av:
             return av["w"], av["h"]
         if self.estado == "ouvindo" and not self._ditando():
-            return 318.0, 36.0                       # barra de escuta: mascote, "Fale...", nivel do microfone, X e expandir
+            return 404.0, 36.0                       # barra de escuta (modelo do Kobi): mascote, "Fale...", pontinhos, 3 botoes
         if self.estilo == "linha" and self.estado == "ocioso":
             return 130.0, 6.0
         if self.sutil and self.estilo == "notch" and not self.minimo:
@@ -2207,9 +2241,9 @@ class Ilha(QWidget):
         if self.estilo == "notch":
             p.setClipRect(QRectF(r.left() - 30, r.top() + 1.0, r.width() + 60, r.height() + 40))
         if escuta:
-            p.setBrush(Qt.NoBrush)                  # contorno verde com brilho: a ilha esta te ouvindo
-            for larg, alfa in ((6.0, 0.16), (3.2, 0.34), (1.6, 0.95)):
-                p.setPen(QPen(com_alfa(cor, alfa), larg))
+            p.setBrush(Qt.NoBrush)                  # contorno fino lilas com brilho suave (modelo do Kobi)
+            for larg, alfa in ((5.0, 0.10), (2.4, 0.22), (1.1, 0.75)):
+                p.setPen(QPen(com_alfa(LAVANDA, alfa), larg))
                 p.drawPath(caminho)
         elif sutil or av or self.expandida:
             p.setBrush(Qt.NoBrush)
@@ -2311,50 +2345,56 @@ class Ilha(QWidget):
         p.end()
 
     def _desenhar_escuta(self, p, r, cor, t, humor) -> None:
-        """Barra de escuta: mascote | ponto vermelho + "Fale..." | barras do nivel do microfone | X | expandir."""
+        """Barra de escuta (modelo do Kobi): mascote | ponto vermelho + "Fale..." | 5 pontinhos lilas | X, expandir, fechar."""
         cy = r.top() + r.height() / 2
-        desenhar_mascote(p, r.left() + 22, cy + 0.5, 24, "ouvindo", t, cor, self._olhar(MARGEM + 22, MARGEM + r.height() / 2), humor)
+        desenhar_mascote_simples(p, r.left() + 24, cy, 18, t, self._olhar(MARGEM + 24, MARGEM + r.height() / 2), "ouvindo", humor)
         pulso = 0.7 + 0.3 * math.sin(t * 6)
-        vermelho = QColor(255, 68, 68)
+        vermelho = QColor(255, 72, 88)
         p.setPen(Qt.NoPen)
-        p.setBrush(com_alfa(vermelho, 0.30 * pulso))
-        p.drawEllipse(QPointF(r.left() + 52, cy), 6.2, 6.2)
+        p.setBrush(com_alfa(vermelho, 0.28 * pulso))
+        p.drawEllipse(QPointF(r.left() + 46, cy), 5.6, 5.6)
         p.setBrush(vermelho)
-        p.drawEllipse(QPointF(r.left() + 52, cy), 3.4, 3.4)
-        p.setPen(QColor(205, 210, 225, 235))
-        p.setFont(fonte(9.5, QFont.DemiBold))
-        p.drawText(QRectF(r.left() + 66, r.top(), 90, r.height()), Qt.AlignVCenter | Qt.AlignLeft, "Fale...")
-        # nivel do microfone (suavizado)
+        p.drawEllipse(QPointF(r.left() + 46, cy), 3.2, 3.2)
+        p.setPen(QColor(150, 156, 176))
+        p.setFont(fonte(9, QFont.DemiBold))
+        p.drawText(QRectF(r.left() + 58, r.top(), 90, r.height()), Qt.AlignVCenter | Qt.AlignLeft, "Fale...")
         try:
             alvo = float(_jv().NIVEL_MIC[0])
         except Exception:  # noqa: BLE001
             alvo = 0.0
         self._nv_mic = getattr(self, "_nv_mic", 0.0) + (alvo - getattr(self, "_nv_mic", 0.0)) * 0.4
         nv = max(0.0, min(1.0, self._nv_mic))
-        x0 = r.right() - 124
+        # 5 pontinhos lilas: parados sao bolinhas; com a sua voz viram barrinhas que pulam
+        x0 = r.right() - 122
         p.setPen(Qt.NoPen)
-        for i in range(10):
-            vari = 0.55 + 0.45 * abs(math.sin(t * 9 + i * 1.35))
-            hh = 4 + 17 * nv * vari
-            p.setBrush(vermelho if nv > 0.04 else QColor(255, 68, 68, 120))
-            p.drawRoundedRect(QRectF(x0 + i * 5.4, cy - hh / 2, 3.2, hh), 1.6, 1.6)
-        # X (cancelar) e expandir
-        for cx, nome in ((r.right() - 46, "x"), (r.right() - 21, "exp")):
-            rb = QRectF(cx - 10, cy - 10, 20, 20)
+        p.setBrush(LAVANDA if nv > 0.04 else com_alfa(LAVANDA, 0.75))
+        for i in range(5):
+            vari = 0.5 + 0.5 * abs(math.sin(t * 9 + i * 1.3))
+            hh = 3.2 + 12 * nv * vari
+            p.drawRoundedRect(QRectF(x0 + i * 5.6, cy - hh / 2, 3.2, hh), 1.6, 1.6)
+        # X (cancelar), expandir (abre a conversa) e fechar
+        botoes = ((r.right() - 70, "x", self._cancelar_escuta), (r.right() - 46, "exp", self._expandir_escuta),
+                  (r.right() - 22, "fechar", self._cancelar_escuta))
+        for cx, nome, fn in botoes:
+            rb = QRectF(cx - 9.5, cy - 9.5, 19, 19)
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(255, 255, 255, 30))
+            p.setBrush(QColor(255, 255, 255, 24))
             p.drawEllipse(rb)
-            p.setPen(QPen(QColor(225, 229, 242), 1.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             c = rb.center()
             if nome == "x":
-                p.drawLine(QPointF(c.x() - 3.4, c.y() - 3.4), QPointF(c.x() + 3.4, c.y() + 3.4))
-                p.drawLine(QPointF(c.x() - 3.4, c.y() + 3.4), QPointF(c.x() + 3.4, c.y() - 3.4))
-                self.alvos_aviso.append((rb, self._cancelar_escuta))
+                p.setPen(QPen(QColor(225, 229, 242), 1.6, Qt.SolidLine, Qt.RoundCap))
+                p.drawLine(QPointF(c.x() - 3.3, c.y() - 3.3), QPointF(c.x() + 3.3, c.y() + 3.3))
+                p.drawLine(QPointF(c.x() - 3.3, c.y() + 3.3), QPointF(c.x() + 3.3, c.y() - 3.3))
+            elif nome == "fechar":
+                p.setPen(QPen(QColor(170, 176, 196), 1.2, Qt.SolidLine, Qt.RoundCap))
+                p.drawLine(QPointF(c.x() - 2.3, c.y() - 2.3), QPointF(c.x() + 2.3, c.y() + 2.3))
+                p.drawLine(QPointF(c.x() - 2.3, c.y() + 2.3), QPointF(c.x() + 2.3, c.y() - 2.3))
             else:
-                p.drawLine(QPointF(c.x() - 3.2, c.y() + 3.2), QPointF(c.x() + 3.2, c.y() - 3.2))
-                p.drawPolyline([QPointF(c.x() + 0.6, c.y() - 3.2), QPointF(c.x() + 3.2, c.y() - 3.2), QPointF(c.x() + 3.2, c.y() - 0.6)])
-                p.drawPolyline([QPointF(c.x() - 0.6, c.y() + 3.2), QPointF(c.x() - 3.2, c.y() + 3.2), QPointF(c.x() - 3.2, c.y() + 0.6)])
-                self.alvos_aviso.append((rb, self._expandir_escuta))
+                p.setPen(QPen(QColor(225, 229, 242), 1.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+                p.drawLine(QPointF(c.x() - 3.0, c.y() + 3.0), QPointF(c.x() + 3.0, c.y() - 3.0))
+                p.drawPolyline([QPointF(c.x() + 0.6, c.y() - 3.0), QPointF(c.x() + 3.0, c.y() - 3.0), QPointF(c.x() + 3.0, c.y() - 0.6)])
+                p.drawPolyline([QPointF(c.x() - 0.6, c.y() + 3.0), QPointF(c.x() - 3.0, c.y() + 3.0), QPointF(c.x() - 3.0, c.y() + 0.6)])
+            self.alvos_aviso.append((rb, fn))
 
     def _cancelar_escuta(self) -> None:
         try:
@@ -2385,8 +2425,8 @@ class Ilha(QWidget):
 
     def _desenhar_sutil(self, p, r, cor, t, humor) -> None:
         cy = r.top() + SUTIL_H / 2 - 0.5
-        desenhar_mascote(p, r.left() + 25, cy + 0.5, 22, self.estado, t, cor,
-                         self._olhar(MARGEM + 25, MARGEM + SUTIL_H / 2), humor)
+        desenhar_mascote_simples(p, r.left() + 21, cy, 17, t, self._olhar(MARGEM + 21, MARGEM + SUTIL_H / 2),
+                                 self.estado, humor)
         letra = self._texto_letra()
         if self.estado != "ocioso" or letra:
             ativo = self.estado != "ocioso"
@@ -2394,9 +2434,9 @@ class Ilha(QWidget):
             pulso = 0.75 + 0.25 * math.sin(t * 6)
             p.setPen(Qt.NoPen)
             p.setBrush(com_alfa(c, 0.28 * pulso))
-            p.drawEllipse(QPointF(r.left() + 54, cy), 5.6, 5.6)
+            p.drawEllipse(QPointF(r.left() + 40, cy), 5.6, 5.6)
             p.setBrush(c)
-            p.drawEllipse(QPointF(r.left() + 54, cy), 2.8, 2.8)
+            p.drawEllipse(QPointF(r.left() + 40, cy), 2.8, 2.8)
             for i in range(4):   # ondas na cor do estado
                 if self.estado == "ouvindo":
                     a = 0.3 + 0.7 * abs(math.sin(t * 6 + i * 1.7) * math.sin(t * 2.3 + i))
@@ -2436,10 +2476,10 @@ class Ilha(QWidget):
             # modelo do Kobi: ponto | mini capa | equalizador | Titulo (negrito)  artista (cinza)
             verde = QColor(61, 220, 151)
             p.setPen(Qt.NoPen)
-            p.setBrush(com_alfa(verde, 0.20))
-            p.drawEllipse(QPointF(r.left() + 54, cy), 5.2, 5.2)
-            p.setBrush(verde)
-            p.drawEllipse(QPointF(r.left() + 54, cy), 2.6, 2.6)
+            p.setBrush(com_alfa(CIANO, 0.20))
+            p.drawEllipse(QPointF(r.left() + 40, cy), 5.0, 5.0)
+            p.setBrush(CIANO)
+            p.drawEllipse(QPointF(r.left() + 40, cy), 2.6, 2.6)
             x_eq = r.left() + SUTIL_X
             if self.capa is not None and not self.capa.isNull():      # mini capa do album
                 lado = 22.0
@@ -2478,12 +2518,11 @@ class Ilha(QWidget):
         if self._bt_chips():
             self._chips_bt(p, r, cy)
             return
-        verde = QColor(61, 220, 151)
         p.setPen(Qt.NoPen)
-        p.setBrush(com_alfa(verde, 0.20))
-        p.drawEllipse(QPointF(r.left() + 54, cy), 5.2, 5.2)
-        p.setBrush(verde)
-        p.drawEllipse(QPointF(r.left() + 54, cy), 2.6, 2.6)
+        p.setBrush(com_alfa(CIANO, 0.20))
+        p.drawEllipse(QPointF(r.left() + 40, cy), 5.0, 5.0)
+        p.setBrush(CIANO)
+        p.drawEllipse(QPointF(r.left() + 40, cy), 2.6, 2.6)
         hora, data, agua = self._repouso_itens()
         p.setPen(QColor(244, 246, 252, 240))
         p.setFont(fonte(9.5, QFont.Bold))
@@ -2829,7 +2868,7 @@ class Ilha(QWidget):
         """Comando entendido: uma faixa de luz na cor de destaque atravessa a ilha (0,9 s), como no Kobi."""
         e = 1.0 - (1.0 - min(1.0, dt / 0.75)) ** 3
         some = 1.0 if dt < 0.6 else max(0.0, 1.0 - (dt - 0.6) / 0.3)
-        c = _acento_base()
+        c = LAVANDA
         meio = R.left() - 90 + (R.width() + 180) * e
         g = QLinearGradient(meio - 110, 0, meio + 110, 0)
         g.setColorAt(0.0, com_alfa(c, 0.0))
