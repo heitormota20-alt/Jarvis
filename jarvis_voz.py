@@ -88,6 +88,15 @@ except Exception as _e:  # noqa: BLE001
     ROT = None
     print("(criador de rotinas indisponivel:", _e, ")")
 try:
+    import jarvis_board as BOARD    # board de referencias de uma pasta (so le as imagens)
+except Exception as _e:  # noqa: BLE001
+    BOARD = None
+try:
+    import jarvis_stt as STT        # quem entende sua voz: Whisper, Parakeet ou Groq
+except Exception as _e:  # noqa: BLE001
+    STT = None
+    print("(motor de voz extra indisponivel:", _e, ")")
+try:
     import jarvis_calc as CALC
 except Exception as _e:  # noqa: BLE001
     CALC = None
@@ -410,6 +419,23 @@ def definir_sarcasmo(nivel: str) -> None:
     _HIST[0]["content"] = SISTEMA
 
 
+def definir_nome_ia(nome: str) -> str:
+    """Troca o nome pelo qual o assistente e chamado (vale na hora para a escuta e para o cerebro)."""
+    global SISTEMA
+    nome = " ".join(str(nome or "").split())[:20]
+    if len(re.sub(r"\W", "", nome)) < 3:
+        nome = "Jarvis"
+    cfg = _config()
+    if nome.lower() == "jarvis":
+        cfg.pop("nome_assistente", None)
+    else:
+        cfg["nome_assistente"] = nome
+    _salvar_config(cfg)
+    SISTEMA = _montar_sistema(NOME)
+    _HIST[0]["content"] = SISTEMA
+    return nome
+
+
 def _tom() -> str:
     """'amigo' (padrao: papo de amigo, sem formalidade) ou 'formal' (mordomo)."""
     try:
@@ -463,7 +489,25 @@ Usuario: tudo bem? -> {"fala":"Tudo tranquilo por aqui, e contigo? Em que eu aju
 Usuario: valeu, jarvis -> {"fala":"Tamo junto!","acao":null}"""
 
 
+def _nome_ia_cfg() -> str:
+    """Nome que a pessoa deu ao assistente (config "nome_assistente"; padrao Jarvis). Usado antes de _config existir."""
+    try:
+        n = " ".join(str(_config().get("nome_assistente") or "").split())[:20]
+    except Exception:  # noqa: BLE001
+        n = ""
+    return n or "Jarvis"
+
+
 def _montar_sistema(nome: str) -> str:
+    base = _montar_sistema_base(nome)
+    ia = _nome_ia_cfg()
+    if ia.lower() != "jarvis":
+        base = (f"IMPORTANTE: seu nome agora e {ia} (o usuario te chama assim). Quando falar de voce mesmo, use {ia}, "
+                "nao Jarvis.\n\n") + base
+    return base
+
+
+def _montar_sistema_base(nome: str) -> str:
     try:
         nivel = str(_config().get("sarcasmo", "leve")).lower()
     except Exception:  # noqa: BLE001
@@ -3955,6 +3999,16 @@ def atalho_direto(fala: str):
             _ui("ok", "Calculado")
             return r_calc, {"tipo": "nada"}
 
+    # board de referencias: "monta um board da pasta Referencias" (le as imagens e abre um HTML local no navegador)
+    if BOARD is not None and "board" in t and len(t) < 100:
+        try:
+            r_board = BOARD.responder(fala)
+        except Exception as e:  # noqa: BLE001
+            r_board = f"Não consegui montar o board: {str(e)[:60]}"
+        if r_board:
+            _ui("ok", "Board")
+            return r_board, {"tipo": "nada"}
+
     # criar evento na Agenda do Google: ainda nao da (so leitura). Avisa em vez de virar lembrete com a frase inteira
     if _RE_AGENDA.search(t) and _RE_CRIAR_EVENTO.search(t) and not _RE_RECADO.search(t):
         return ("Ainda não consigo criar eventos na sua Agenda do Google, só ler. "
@@ -4961,10 +5015,27 @@ def _janela_sem_nome() -> float:
         return 10.0
 
 
+def nome_ia() -> str:
+    """Como a pessoa chama o assistente ("nome_assistente" no config; padrao Jarvis)."""
+    return _nome_ia_cfg()
+
+
+def _re_chamado():
+    """Regex do nome. Jarvis tem a lista de grafias conhecidas; um nome proprio aceita "ei/hey/oi" antes."""
+    n = _sem_acento(nome_ia())
+    if n == "jarvis":
+        return RE_CHAMADO, "jarvis"
+    partes = [re.escape(x) for x in re.findall(r"\w+", n)]
+    if not partes:
+        return RE_CHAMADO, "jarvis"
+    return re.compile(r"(?:\b(?:ei|ey|hey|oi|o)\b[\s,]*)?\b" + r"[\s,.-]*".join(partes) + r"\b[\s,.!?:;-]*"), n
+
+
 def tirar_chamado(texto: str):
-    """Devolve (ouviu_jarvis, resto_da_frase). Aceita grafias parecidas (Jarvir, Jarves...)."""
+    """Devolve (ouviu_o_nome, resto_da_frase). Aceita grafias parecidas (Jarvir, Jarves...) e nome personalizado."""
     normal = _sem_acento(texto)
-    m = RE_CHAMADO.search(normal)
+    rx, alvo = _re_chamado()
+    m = rx.search(normal)
     if m:
         resto = (texto[: m.start()] + " " + texto[m.end():]).strip(" ,.!?:;-")
         return True, resto
@@ -4973,8 +5044,15 @@ def tirar_chamado(texto: str):
     candidatas = palavras[:3] + palavras[-2:]
     for w in candidatas:
         tok = w.group(0)
-        if 5 <= len(tok) <= 8 and tok[0] in "jgch" and difflib.SequenceMatcher(None, tok, "jarvis").ratio() >= 0.75:
+        if alvo == "jarvis":
+            parece = 5 <= len(tok) <= 8 and tok[0] in "jgch" and difflib.SequenceMatcher(None, tok, "jarvis").ratio() >= 0.75
+        else:          # nome personalizado de uma palavra: tolera um erro de grafia (nomes curtos exigem mais)
+            parece = (" " not in alvo and len(alvo) >= 3 and abs(len(tok) - len(alvo)) <= 2 and tok[:1] == alvo[:1]
+                      and difflib.SequenceMatcher(None, tok, alvo).ratio() >= (0.8 if len(alvo) <= 4 else 0.75))
+        if parece:
             resto = (texto[: w.start()] + " " + texto[w.end():]).strip(" ,.!?:;-")
+            if alvo != "jarvis":          # "Ei, Maxi, abre..." -> "abre..."
+                resto = re.sub(r"^(?:ei|ey|hey|oi)\b[\s,]*", "", resto, flags=re.I).strip(" ,.!?:;-")
             return True, resto
     return False, texto
 
@@ -5066,12 +5144,20 @@ def _fios_stt_cpu() -> int:
     return max(1, min(4, (os.cpu_count() or 4) // 2))
 
 
+def _dica_stt() -> str:
+    return f"{nome_ia()}, quais são as notícias de hoje? Toca minha playlist no Spotify. Abre o Chrome."
+
+
 def transcrever(modelo: WhisperModel, audio: np.ndarray) -> str:
     if audio.size < TAXA * 0.4:  # menos de 0,4 s: ignora
         return ""
+    if STT is not None and STT.usar_parakeet():          # "quem entende sua voz" = Parakeet (no PC)
+        texto = STT.transcrever_parakeet(audio)
+        if texto is not None:
+            return "" if _eh_fantasma(texto) else texto
     segmentos, _ = modelo.transcribe(
         audio, language="pt", beam_size=1, vad_filter=False,
-        initial_prompt="Jarvis, quais são as notícias de hoje? Toca minha playlist no Spotify. Abre o Chrome.",
+        initial_prompt=_dica_stt(),
     )
     partes = []
     for s in segmentos:
@@ -5096,7 +5182,23 @@ def _eh_fantasma(texto: str) -> bool:
     t = _sem_acento(texto.lower())
     if not t:
         return False
-    return bool(_FANTASMAS.search(t)) and "jarvis" not in t
+    return bool(_FANTASMAS.search(t)) and "jarvis" not in t and _sem_acento(nome_ia()) not in t
+
+
+def _refinar_pedido(audio, fala: str) -> str:
+    """Modo Groq: refaz a transcricao do PEDIDO no Whisper grande do Groq (so depois de ouvir o nome).
+    Se o Groq falhar (sem internet, limite do dia), fica o texto do PC."""
+    if STT is None or not STT.deve_refinar():
+        return fala
+    t0 = time.time()
+    melhor = STT.transcrever_groq(audio, _dica_stt())
+    if not melhor or _eh_fantasma(melhor):
+        return fala
+    ouviu, resto = tirar_chamado(melhor)
+    melhor = (resto if ouviu else melhor).strip()
+    if melhor:
+        print(f"   (Groq {time.time() - t0:.1f}s: {melhor})")
+    return melhor or fala
 
 
 # -------------------------------------------------------------------- Claude
@@ -5180,12 +5282,28 @@ def _chave_prov(prov: str) -> str:
     return str(_config().get(_PROVS[prov]["chave"], "")).strip() if prov in _PROVS else ""
 
 
+GRATIS = ("groq", "gemini")       # "Automatico gratis": as IAs com plano gratis, nesta ordem (o Groq e o mais rapido)
+
+
+def cerebro_modo() -> str:
+    """O que a pessoa escolheu: 'auto' (Automatico gratis) ou o mesmo que cerebro_atual()."""
+    if "--local" not in sys.argv and _config().get("cerebro") == "auto":
+        return "auto"
+    return cerebro_atual()
+
+
 def cerebro_atual() -> str:
-    """'local' (Gemma no Ollama), 'gemini', 'openai' ou 'claude'. Sem escolha salva, chave da Anthropic = Claude (como antes)."""
+    """'local' (Gemma no Ollama), 'gemini', 'openai', 'claude' ou 'groq'. Sem escolha salva, chave da Anthropic = Claude
+    (como antes). No 'auto' devolve a primeira IA gratis com chave; se ela falhar, _nuvens_em_ordem passa para a outra."""
     if "--local" in sys.argv:
         return "local"
     c = _config().get("cerebro")
     if c == "local":
+        return "local"
+    if c == "auto":
+        for p in GRATIS + ("openai", "claude"):
+            if _chave_prov(p):
+                return p
         return "local"
     if c in _PROVS and _chave_prov(c):
         return c
@@ -5425,16 +5543,22 @@ def cerebro_conectar(prov: str, chave: str) -> str:
         CEREBRO_ESTADO[:] = ["erro", msg]
         return msg
     cfg = _config()
-    cfg["cerebro"] = prov
+    if not (cfg.get("cerebro") == "auto" and prov in GRATIS):      # no Automatico gratis a chave nova so entra no rodizio
+        cfg["cerebro"] = prov
     _salvar_config(cfg)
     CEREBRO_ESTADO[:] = ["", ""]
     ganhar_xp(10, "cerebro")
+    if cfg.get("cerebro") == "auto":
+        return f"Conectado. O {info['nome']} entrou no Automático grátis."
     return f"Conectado. Agora o cérebro é o {info['nome']}."
 
 
 def cerebro_usar(prov: str) -> str:
-    """Troca o cerebro ativo ('local' sempre pode; as nuvens precisam de chave salva)."""
-    if prov != "local" and not _chave_prov(prov):
+    """Troca o cerebro ativo ('local' sempre pode; as nuvens precisam de chave salva; 'auto' precisa de uma gratis)."""
+    if prov == "auto":
+        if not any(_chave_prov(p) for p in GRATIS):
+            return "Falta a chave do Groq ou do Gemini."
+    elif prov != "local" and not _chave_prov(prov):
         return "Falta a chave desse cérebro."
     cfg = _config()
     cfg["cerebro"] = prov
@@ -5450,7 +5574,10 @@ def cerebro_remover(prov: str) -> str:
     cfg = _config()
     cfg.pop(info["chave"], None)
     cfg.pop("modelo_" + prov, None)
-    if cfg.get("cerebro") == prov or (prov == "claude" and not cfg.get("cerebro")):
+    if cfg.get("cerebro") == "auto":
+        if not any(str(cfg.get(_PROVS[p]["chave"], "")).strip() for p in GRATIS):
+            cfg["cerebro"] = "local"
+    elif cfg.get("cerebro") == prov or (prov == "claude" and not cfg.get("cerebro")):
         cfg["cerebro"] = "local"
     _salvar_config(cfg)
     CEREBRO_ESTADO[:] = ["", ""]
@@ -5484,6 +5611,10 @@ def garantir_ollama(espera: float = 90.0) -> bool:
                 if os.path.exists(cand):
                     exe = cand
                     break
+        if not exe:            # versao portatil baixada pelo Jarvis (sem instalar, sem bandeja)
+            cand = os.path.join(PASTA, "ollama", "ollama.exe")
+            if os.path.exists(cand):
+                exe = cand
         if not exe:
             print("   nao achei o Ollama instalado neste PC")
             return False
@@ -5491,6 +5622,8 @@ def garantir_ollama(espera: float = 90.0) -> bool:
         try:
             env = {**os.environ, "OLLAMA_FLASH_ATTENTION": "1", "OLLAMA_KV_CACHE_TYPE": "q8_0",   # menos memoria de video
                    "OLLAMA_MAX_LOADED_MODELS": "1", "OLLAMA_NUM_PARALLEL": "1"}
+            if os.path.normcase(exe) == os.path.normcase(os.path.join(PASTA, "ollama", "ollama.exe")):
+                env["OLLAMA_MODELS"] = os.path.join(PASTA, "ollama", "models")    # portatil: tudo na pasta do Jarvis
             subprocess.Popen([exe, "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env,
                              stdin=subprocess.DEVNULL, creationflags=0x08000000 | 0x00000200 | 0x00004000)  # prioridade baixa
         except Exception as e:  # noqa: BLE001
@@ -6559,6 +6692,8 @@ def main() -> None:
     print(f"Carregando o modelo de voz '{MODELO_STT}' (na primeira vez baixa o arquivo)...")
     stt = _carregar_stt()
     STT_ATUAL[0] = stt
+    if STT is not None:      # Parakeet em segundo plano (se escolhido); ate ficar pronto, o Whisper atende
+        STT.iniciar(lambda tit, txt: _ui("resposta", f"{tit}|||{txt}|||Voz"))
     global OUVINTE
     modo_enter = "--enter" in sys.argv
     if not modo_enter:
@@ -6678,6 +6813,7 @@ def main() -> None:
                 _ui("pensando")
                 esperando_ate = 0.0
                 fala = resto if ouviu else fala
+            fala = _refinar_pedido(audio, fala)
 
             print(f"Voce: {fala}")
             registrar_chat("voce", fala, "voz")
