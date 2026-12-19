@@ -1,4 +1,12 @@
-## Novidades da 1.0.18
+## Novidades da 1.0.19
+
+- **Todoist em um clique:** clique em "Conectar com Todoist", entre como você já entra no Todoist (pode ser com "Continuar com Google") e clique em Permitir. Sem copiar token. O Jarvis renova o acesso sozinho.
+- **Ilha igual à do Kobi:** o mascote virou um quadradinho branco com dois olhos. A linha recolhida ficou fina, com ponto ciano, capa, equalizador, título e artista.
+- **Modo escuta novo:** barra mais larga com contorno lilás, pontinhos que pulam com a sua voz e três botões (cancelar, abrir a conversa e fechar). O X agora funciona.
+- **Som ao executar um comando:** duas notas curtas e suaves, sem cortar a voz do Jarvis.
+- **Procurar atualização:** no botão direito da ilha, no ícone perto do relógio, em Ajustes ou por voz ("procura atualização"). O Jarvis avisa se já está na versão mais nova ou se baixou uma nova. O menu mostra o número da versão (1.0.19).
+
+## Da 1.0.18
 
 - **Ilha nova, no estilo do Kobi:** recolhida ela fica numa linha só, mais alta e com mais espaço. Com música, mostra a capa, o equalizador, o **título** e o artista.
 - **A ilha mostra que entendeu:** quando você termina de falar um comando, uma luz na cor de destaque atravessa a ilha e ela estica um pouquinho.
