@@ -4021,9 +4021,17 @@ class Ilha(QWidget):
         itens = self._menu_exibido()
         arr = getattr(self, "_aba_arr", None)
         n = len(itens)
-        lado = min(34.0, (rect.width() - 12) / n)
-        gap = min(5.0, max(0.0, (rect.width() - 12 - n * lado) / max(1, n - 1)))
-        x = rect.left() + (rect.width() - (n * lado + (n - 1) * gap)) / 2
+        lado, gap = 34.0, 5.0
+        total = n * lado + (n - 1) * gap
+        rolagem_max = max(0.0, total - (rect.width() - 12))
+        self._abas_rect = rect
+        self._abas_rolagem_max = rolagem_max
+        rolagem = max(0.0, min(rolagem_max, getattr(self, "_abas_rolagem", 0.0)))
+        self._abas_rolagem = rolagem
+        x = rect.left() + 6 - rolagem if rolagem_max > 0 else rect.left() + (rect.width() - total) / 2
+        p.save()
+        caminho = QPainterPath(); caminho.addRoundedRect(rect, 19, 19)
+        p.setClipPath(caminho)
         acento = _ac()
         centros = {}
         for idx, rotulo in itens:
@@ -4056,6 +4064,7 @@ class Ilha(QWidget):
             x += lado + gap
         if not arr:
             self._centros_abas = centros
+        p.restore()
 
 
     def _lateral(self, p, r, rect):
@@ -5687,7 +5696,13 @@ class Ilha(QWidget):
             pass
 
     def wheelEvent(self, e):
-        if self.expandida and self.pagina == 12:
+        rect = getattr(self, "_abas_rect", None)
+        if self.expandida and rect is not None and rect.contains(e.position()):
+            passo = 39.0 if e.angleDelta().y() < 0 else -39.0
+            self._abas_rolagem = max(0.0, min(getattr(self, "_abas_rolagem_max", 0.0),
+                                              getattr(self, "_abas_rolagem", 0.0) + passo))
+            e.accept()
+        elif self.expandida and self.pagina == 12:
             self.chat_scroll = max(0, self.chat_scroll + (1 if e.angleDelta().y() > 0 else -1) * 36)
             e.accept()
         else:
