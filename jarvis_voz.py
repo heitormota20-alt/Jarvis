@@ -5704,7 +5704,7 @@ class Ouvinte:
         while True:
             if not falando:   # acordado (ouviu o nome ou esta na janela de conversa): mostra "Ouvindo" ate expirar
                 try:
-                    ativo = bool(self.mostrar()) and not MUDO[0]
+                    ativo = bool(self.mostrar()) and not MUDO[0] and _REUNIAO_GRAVADOR[0] is None
                 except Exception:  # noqa: BLE001
                     ativo = False
                 if ativo != ativo_ui:
@@ -5718,6 +5718,8 @@ class Ouvinte:
                     t_bloco = time.time()
                 continue
             t_bloco = time.time()
+            if _REUNIAO_GRAVADOR[0] is not None:
+                continue  # gravando reuniao: mic de comando desligado, so o gravador escuta
             volume = float(np.sqrt(np.mean(b ** 2)))
             limite = max(VOLUME_MINIMO, self.ruido * SENSIBILIDADE)
             NIVEL_MIC[0] = min(1.0, volume / max(limite * 2.5, 1e-6))
