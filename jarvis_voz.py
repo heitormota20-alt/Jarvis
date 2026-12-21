@@ -5685,6 +5685,28 @@ def cancelar_escuta() -> None:
     CANCELAR[0] = True
 
 
+def _mic_escolhido():
+    """Indice do microfone escolhido no config ("microfone": parte do nome), ou None (padrao)."""
+    nome = str(_config().get("microfone", "") or "").strip().lower()
+    if not nome:
+        return None
+    try:
+        for i, d in enumerate(sd.query_devices()):
+            if d["max_input_channels"] > 0 and nome in d["name"].lower():
+                return i
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def microfones():
+    """[(indice, nome)] dos microfones disponiveis, para a Central/ilha listarem."""
+    try:
+        return [(i, d["name"]) for i, d in enumerate(sd.query_devices()) if d["max_input_channels"] > 0]
+    except Exception:  # noqa: BLE001
+        return []
+
+
 class Ouvinte:
     """Microfone sempre aberto: nada do que voce fala se perde entre uma resposta e outra."""
 
@@ -5694,7 +5716,7 @@ class Ouvinte:
         self.ruido = VOLUME_MINIMO
         self._t_reabriu = 0.0
         self._mudos = 0              # quantas vezes seguidas o microfone voltou mudo depois de reabrir
-        self.dispositivo = None      # None = o microfone padrao do Windows
+        self.dispositivo = _mic_escolhido()  # config "microfone": parte do nome; None = padrao do Windows
         self.stream = self._novo_stream()
 
     def _novo_stream(self):
