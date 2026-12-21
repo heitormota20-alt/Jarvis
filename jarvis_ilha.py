@@ -1292,7 +1292,7 @@ class Ilha(QWidget):
         self._criar_chat_campo()
         self._criar_rapida()
         ponte.chat.connect(lambda: setattr(self, "chat_scroll", 0))
-        ponte.abrir.connect(self.abrir_chat)
+        ponte.abrir.connect(lambda: getattr(self, "chat_win", None) and self.chat_win.mostrar())
         self.timer = QTimer(self)
         self.timer.setTimerType(Qt.PreciseTimer)
         self.timer.timeout.connect(self._tick)
@@ -7231,12 +7231,13 @@ class ChatJanela(QWidget):
     """Janelinha para conversar por texto e ver o historico das conversas (voz e texto)."""
 
     def __init__(self, ponte: Ponte):
-        super().__init__(None, Qt.Window | Qt.WindowStaysOnTopHint)
+        super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
+        self.setAttribute(Qt.WA_TranslucentBackground)
         from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTextBrowser, QVBoxLayout
         self.setWindowTitle("Jarvis - Chat")
         if os.path.exists(os.path.join(PASTA, "jarvis.ico")):
             self.setWindowIcon(QIcon(os.path.join(PASTA, "jarvis.ico")))
-        self.resize(640, 520)  # pop-up de conversa embaixo, no centro (igual ao Muse no desktop)
+        self.resize(680, 460)  # pop-up de conversa embaixo, no centro (igual ao Muse no desktop)
         self.setStyleSheet("""
             QWidget { background: #14161d; color: #e6e9f2; font-family: 'Segoe UI'; font-size: 10pt; }
             QTextBrowser { background: #101208; border: none; }
@@ -7245,6 +7246,8 @@ class ChatJanela(QWidget):
             QPushButton { background: @ACF@; border: none; border-radius: 10px; padding: 8px 14px; color: #fff; font-weight: 600; }
             QPushButton:hover { background: @AC@; }
             QPushButton#fraco { background: #232838; color: #aab1c8; font-weight: 400; padding: 4px 10px; }
+            QPushButton#redondo { background: transparent; color: #dfe5cf; font-size: 16pt; border-radius: 20px; padding: 2px 10px; }
+            QPushButton#enviar { background: #b6e61e; color: #0c0f08; font-size: 14pt; border-radius: 20px; padding: 4px 13px; }
             QCheckBox { color: #aab1c8; }
         """.replace("@AC@", _acento_base().name()).replace("@ACF@", _acento_base().darker(150).name()))
         lay = QVBoxLayout(self)
@@ -7266,12 +7269,23 @@ class ChatJanela(QWidget):
         self.falar.toggled.connect(lambda x: _jv().FALAR_TEXTO.__setitem__(0, bool(x)))
         lay.addWidget(self.falar)
         baixo = QHBoxLayout()
+        anexar = QPushButton("+")
+        anexar.setObjectName("redondo")
+        anexar.setToolTip("Anexar arquivo")
+        anexar.clicked.connect(self._anexar)
+        mic = QPushButton("🎙")
+        mic.setObjectName("redondo")
+        mic.setToolTip("Falar com o Jarvis")
+        mic.clicked.connect(lambda: _jv()._ui("ouvindo", ""))
         self.campo = QLineEdit()
         self.campo.setPlaceholderText("Mensagem")
         self.campo.returnPressed.connect(self._enviar)
-        enviar = QPushButton("Enviar")
+        enviar = QPushButton("↑")
+        enviar.setObjectName("enviar")
         enviar.clicked.connect(self._enviar)
+        baixo.addWidget(anexar)
         baixo.addWidget(self.campo, 1)
+        baixo.addWidget(mic)
         baixo.addWidget(enviar)
         lay.addLayout(baixo)
         ponte.chat.connect(self.atualizar)
@@ -7290,6 +7304,14 @@ class ChatJanela(QWidget):
             self.status.setText("Microfone mudo" if texto == "1" else "Pronto")
         elif estado in nomes:
             self.status.setText(nomes[estado])
+
+    def _anexar(self):
+        from PySide6.QtWidgets import QFileDialog
+        caminho, _ = QFileDialog.getOpenFileName(self, "Anexar arquivo")
+        if caminho:
+            _jv().ARQUIVO_ATUAL[0] = caminho
+            self.campo.setPlaceholderText(f"Arquivo: {os.path.basename(caminho)} — pergunta sobre ele")
+            self.campo.setFocus()
 
     def _enviar(self):
         txt = self.campo.text().strip()
@@ -7430,7 +7452,7 @@ class CapturaTrecho(QWidget):
                                              {"role": "user", "content": texto}])
                 except Exception:  # noqa: BLE001
                     pass
-            QTimer.singleShot(0, lambda: QApplication.clipboard().setText(texto))
+            _jv()._copiar_texto(texto)
             _jv()._ui("resposta", f"{'Traducao' if modo == 'traduzir' else 'Texto do trecho'}|||{texto[:1500]}|||OCR")
         threading.Thread(target=run, daemon=True).start()
 

@@ -3127,6 +3127,27 @@ def reuniao_acao(acao: dict):
         return False, f"Deu erro na reuniao: {str(e)[:100]}"
 
 
+def _copiar_texto(texto: str) -> bool:
+    """Area de transferencia do Windows direto (funciona de qualquer thread)."""
+    try:
+        import ctypes
+        u, k = ctypes.windll.user32, ctypes.windll.kernel32
+        dados = (texto + "\0").encode("utf-16-le")
+        if not u.OpenClipboard(None):
+            return False
+        try:
+            u.EmptyClipboard()
+            h = k.GlobalAlloc(0x0002, len(dados))
+            p = k.GlobalLock(h)
+            ctypes.memmove(p, dados, len(dados))
+            k.GlobalUnlock(h)
+            return bool(u.SetClipboardData(13, h))  # CF_UNICODETEXT
+        finally:
+            u.CloseClipboard()
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def ocr_acao(acao: dict):
     try:
         import jarvis_ocr as OCR
@@ -3142,12 +3163,7 @@ def ocr_acao(acao: dict):
         texto = OCR.ocr_tela()
     if not texto:
         return False, "Nao achei texto legivel ai. Confere se o OCR do Windows tem o portugues instalado."
-    try:
-        from PySide6.QtWidgets import QApplication
-        QApplication.clipboard().setText(texto)
-        copiado = " Ja copiei para voce colar onde quiser."
-    except Exception:  # noqa: BLE001
-        copiado = ""
+    copiado = " Ja copiei para voce colar onde quiser." if _copiar_texto(texto) else ""
     _ui("resposta", f"Texto lido|||{texto[:1500]}|||OCR")
     return True, f"Li {len(texto.split())} palavras.{copiado}"
 
@@ -4534,6 +4550,8 @@ def atalho_direto(fala: str):
         return f"{ok}", {"tipo": "shelf", "op": "converter", "formato": m.group(2)}
     if re.search(r"\b(comprime|compacta|zipa)\b", t) and ARQUIVO_ATUAL[0]:
         return f"{ok}", {"tipo": "shelf", "op": "converter", "formato": "zip"}
+    if re.match(r"^(o que (e|sao|significa)|quem (e|foi|sao|ganhou|descobriu|inventou)|quando (foi|aconteceu|nasceu)|onde (fica|nasceu)|quanto (custa|vale|e)|qual (e|foi|era) (a|o) |como (se )?(faz|funciona|fazer)|me explica|explica|por que|me fala sobre|fala sobre|conta sobre)", t) and not re.search(r"\b(voce|jarvis|seu nome|minha|meu)\b", t):
+        return f"{ok} Um instante.", {"tipo": "responder", "consulta": t}
     m = re.match(r"^(?:pesquisa|pesquisar|busca|buscar|procura|procurar)\s+(.+)$", t)
     if m:
         c = m.group(1)
