@@ -3094,9 +3094,14 @@ def reuniao_acao(acao: dict):
             md, pdf = REUNIAO.salvar_ata(ata, trechos)
             _REUNIAO_ATA[0] = (ata, pdf)
             n = len(ata.get("tarefas", []))
-            _ui("resposta", f"{ata.get('titulo','Ata')}|||{ata.get('resumo','')}\n\nAta salva em {pdf}\n{n} tarefa(s) detectada(s). Fala 'manda pro Trello' para criar os cartoes.|||reuniao")
-            return True, (f"Ata pronta: {ata.get('titulo','')}. {n} tarefa(s) detectada(s). "
-                          "Se quiser os cartoes no Trello, fala: manda pro Trello.")
+            criados_msg = ""
+            if n and _config().get("reuniao_trello_auto", True):
+                criados = REUNIAO.tarefas_para_trello(ata, lambda t, p, d: trello_criar(t, "", p, d), pdf)
+                ok_n = sum(1 for c, _ in criados if c)
+                criados_msg = f" Criei {ok_n} de {n} cartoes no Trello."
+                _REUNIAO_ATA[0] = None
+            _ui("resposta", f"{ata.get('titulo','Ata')}|||{ata.get('resumo','')}\n\nAta salva em {pdf}\n{n} tarefa(s) detectada(s).{criados_msg}|||reuniao")
+            return True, f"Ata pronta: {ata.get('titulo','')}. {n} tarefa(s) detectada(s).{criados_msg}"
         if op == "entrar":
             link = str(acao.get("link", ""))
             if not link:
