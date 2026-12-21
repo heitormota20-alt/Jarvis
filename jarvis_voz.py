@@ -4534,9 +4534,9 @@ def atalho_direto(fala: str):
 
 
     # reuniao / OCR / shelf / busca: antes da agenda e do cerebro (senao "reuniao" vira agenda)
-    if re.search(r"\b(grava|gravar|inicia|comeca|comecar)\b.*\breuniao\b|\breuniao\b.*\b(grava|gravar)\b", t):
+    if re.search(r"\bgrav\w*\b.*\b(reuniao|call|conversa)\b|\b(reuniao|call)\b.*\bgrav\w*\b|\b(inicia|comeca|comecar|liga)\b.*\bgravacao\b", t):
         return f"{ok}", {"tipo": "reuniao", "op": "iniciar"}
-    if re.search(r"\b(encerra|encerrar|termina|terminar|para|parar|finaliza)\b.*\breuniao\b", t):
+    if re.search(r"\b(encerra\w*|termina\w*|para\w*|finaliza\w*|acabou)\b.*\b(reuniao|gravacao|call)\b", t):
         return f"{ok}", {"tipo": "reuniao", "op": "encerrar"}
     if re.search(r"\b(manda|envia|cria|joga)\b.*\btrello\b", t) and _REUNIAO_ATA[0]:
         return f"{ok}", {"tipo": "reuniao", "op": "trello"}
