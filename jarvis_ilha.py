@@ -3912,7 +3912,7 @@ class Ilha(QWidget):
                 seq.append(i)
         seq += [i for i, _ in self._MENU if i not in seq]
         ocultas = set(cfg.get("menu_ocultas") or [])
-        return [(i, rotulos[i]) for i in seq if todas or i == 0 or PAGINAS[i][0] not in ocultas]
+        return [(i, rotulos[i]) for i in seq if PAGINAS[i][0] != "chat" and (todas or i == 0 or PAGINAS[i][0] not in ocultas)]  # conversa so no pop-up livre
 
     def _menu_mover(self, idx, passo):
         seq = [i for i, _ in self._menu(todas=True)]

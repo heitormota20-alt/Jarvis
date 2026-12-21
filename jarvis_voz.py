@@ -3210,7 +3210,11 @@ def _copiar_texto(texto: str) -> bool:
         import ctypes
         u, k = ctypes.windll.user32, ctypes.windll.kernel32
         dados = (texto + "\0").encode("utf-16-le")
-        if not u.OpenClipboard(None):
+        for _ in range(10):  # outro app pode estar segurando a area de transferencia
+            if u.OpenClipboard(None):
+                break
+            time.sleep(0.05)
+        else:
             return False
         try:
             u.EmptyClipboard()
