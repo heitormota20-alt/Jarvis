@@ -570,6 +570,8 @@ Quando o usuario pedir algo que uma acao resolve, preencha "acao". As acoes poss
 Fechar programas e apertar atalhos de teclado sao feitos fora de voce (com confirmacao); se chegar um pedido de fechar programa ou de atalho aqui, diga que nao reconheceu esse programa ou atalho, nunca diga que fechou ou apertou.
 11. {"tipo":"trello","op":"resumo","quando":"hoje" ou "amanha" ou "semana" ou "atrasados"} - cartoes do Trello com prazo. Tambem: {"tipo":"trello","op":"criar","titulo":"...","lista":"...","prazo":"sexta"}, {"tipo":"trello","op":"mover","cartao":"...","lista":"..."}, {"tipo":"trello","op":"concluir","cartao":"..."}. So use op "criar" quando ele pedir EXPLICITAMENTE para criar/adicionar/anotar; quando ele pedir para ver/mostrar/listar/saber, use op "resumo" (ou "lista"), nunca crie. "Tarefa" do @NOME@ SEMPRE significa cartao do Trello: nunca pergunte em qual ferramenta, crie direto (se faltar o titulo use {"tipo":"trello","op":"perguntar_titulo"}), {"tipo":"trello","op":"lista","nome":"..."}.
 12. {"tipo":"reuniao","op":"iniciar"} - gravar a reuniao/call (mic + som do sistema). {"tipo":"reuniao","op":"encerrar"} - parar, transcrever e montar a ata. {"tipo":"reuniao","op":"trello"} - aprovar e criar no Trello as tarefas da ultima ata.
+13. {"tipo":"ocr","op":"tela"} - ler o texto que esta na tela (OCR) e copiar. {"tipo":"ocr","op":"arquivo"} - OCR da imagem solta na Shelf.
+14. {"tipo":"shelf","op":"converter","formato":"pdf|png|jpg|webp|zip"} - converter/comprimir o arquivo solto na Shelf.
 
 VARIOS PEDIDOS NA MESMA FRASE: se o usuario pedir mais de uma coisa ("abre o Claude e toca Iron Man no Spotify", "abre o Chrome e depois pesquisa receita de bolo"), use "acao" como uma LISTA com uma acao para cada pedido, na ordem em que ele falou (no maximo 4). Ex.: {"fala":"Abrindo o Claude e tocando Iron Man.","acao":[{"tipo":"abrir_app","alvo":"Claude"},{"tipo":"tocar_spotify","busca":"musica","consulta":"Iron Man"}]}. Nunca deixe um dos pedidos de fora.
 
@@ -3111,6 +3113,47 @@ def reuniao_acao(acao: dict):
         return False, f"Deu erro na reuniao: {str(e)[:100]}"
 
 
+def ocr_acao(acao: dict):
+    try:
+        import jarvis_ocr as OCR
+    except Exception as e:  # noqa: BLE001
+        return False, f"OCR indisponivel: {str(e)[:60]}"
+    if acao.get("op") == "arquivo":
+        caminho = ARQUIVO_ATUAL[0]
+        if not caminho:
+            return False, "Solta uma imagem na ilha primeiro, ai eu leio ela."
+        texto = OCR.ocr_imagem(caminho)
+    else:
+        _ui("pensando", "Lendo a tela...")
+        texto = OCR.ocr_tela()
+    if not texto:
+        return False, "Nao achei texto legivel ai. Confere se o OCR do Windows tem o portugues instalado."
+    try:
+        from PySide6.QtWidgets import QApplication
+        QApplication.clipboard().setText(texto)
+        copiado = " Ja copiei para voce colar onde quiser."
+    except Exception:  # noqa: BLE001
+        copiado = ""
+    _ui("resposta", f"Texto lido|||{texto[:1500]}|||OCR")
+    return True, f"Li {len(texto.split())} palavras.{copiado}"
+
+
+def shelf_acao(acao: dict):
+    caminho = ARQUIVO_ATUAL[0]
+    if not caminho:
+        return False, "Solta o arquivo na ilha primeiro, ai eu converto ele."
+    try:
+        import jarvis_shelf as SHELF
+    except Exception as e:  # noqa: BLE001
+        return False, f"Conversao indisponivel: {str(e)[:60]}"
+    ok, resultado = SHELF.converter(caminho, str(acao.get("formato", "pdf")))
+    if not ok:
+        return False, resultado
+    ARQUIVO_ATUAL[0] = resultado
+    _ui("resposta", f"Convertido|||{resultado}|||Shelf")
+    return True, f"Pronto: {os.path.basename(resultado)}, do lado do original."
+
+
 def _separar_cartao(resto: str):
     """'revisar carrossel na lista A fazer para sexta' -> (titulo, lista, prazo)."""
     prazo = ""
@@ -5373,6 +5416,10 @@ def executar_acao(acao):
             return trello_acao(acao)
         if tipo == "reuniao":
             return reuniao_acao(acao)
+        if tipo == "ocr":
+            return ocr_acao(acao)
+        if tipo == "shelf":
+            return shelf_acao(acao)
         if tipo == "todoist":
             return todoist_acao(acao)
         if tipo == "claude_perm":

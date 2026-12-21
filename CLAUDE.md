@@ -235,3 +235,9 @@ oficial do GitHub e implementa para ele só testar). Para não dar conflito:
   `VOZES`, com frase de teste própria. Voice Studio/Piper aposentados.
 - Versão subida para **1.0.30** (`7092ea1`). O instalador não precisou mudar:
   o `jarvis.iss` empacota `jarvis_*.py` por curinga e não houve dependência nova.
+- [ ] **OCR de tela + conversoes da Shelf** (21/12, Lume): `jarvis_ocr.py` usa o
+  OCR nativo do Windows (Windows.Media.Ocr via PowerShell, pt-BR) — "le a tela"
+  copia o texto; "le esse arquivo" le imagem da Shelf. `jarvis_shelf.py` converte
+  o arquivo da Shelf por voz: imagem/texto -> PDF, imagem -> PNG/JPG/WEBP,
+  qualquer -> ZIP, sempre ao lado do original sem sobrescrever. A Shelf de
+  arrastar ja existia na ilha. Falta validar no PC (OCR real e conversao de imagem).
