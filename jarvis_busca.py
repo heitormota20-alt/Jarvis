@@ -49,7 +49,7 @@ def resposta_rapida(consulta: str) -> dict:
     if not consulta or not chave:
         return {"resposta": "", "fontes": []}
     dados = json.dumps({"api_key": chave, "query": consulta,
-                        "include_answer": True, "max_results": 3}).encode()
+                        "include_answer": True, "include_images": True, "max_results": 3}).encode()
     try:
         if _BAIXAR[0] is not None:
             res = json.loads(_BAIXAR[0](dados))
@@ -60,8 +60,10 @@ def resposta_rapida(consulta: str) -> dict:
                 res = json.loads(r.read().decode())
     except Exception:  # noqa: BLE001 - busca rapida nunca pode derrubar o Jarvis
         return {"resposta": "", "fontes": []}
+    imgs = [i if isinstance(i, str) else (i or {}).get("url", "") for i in (res.get("images") or [])]
     return {"resposta": (res.get("answer") or "").strip(),
-            "fontes": [x["url"] for x in res.get("results", []) if x.get("url")]}
+            "fontes": [x["url"] for x in res.get("results", []) if x.get("url")],
+            "imagens": [i for i in imgs if i]}
 
 
 def url_avancada(consulta: str, destino: str = "google") -> str:
@@ -97,7 +99,7 @@ def _autoteste() -> int:
     _BAIXAR[0] = lambda dados: json.dumps(
         {"answer": "Nao lancou.", "results": [{"url": "https://exemplo.com"}]})
     r = resposta_rapida("gta 6 lancou pra pc?")
-    assert r == {"resposta": "Nao lancou.", "fontes": ["https://exemplo.com"]}, r
+    assert r == {"resposta": "Nao lancou.", "fontes": ["https://exemplo.com"], "imagens": []}, r
     _BAIXAR[0] = None
     os.environ.pop("TAVILY_API_KEY", None)
     print("jarvis_busca: autoteste OK")
