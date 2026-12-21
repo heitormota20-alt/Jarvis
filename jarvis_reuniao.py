@@ -291,7 +291,27 @@ def salvar_ata(ata, trechos):
     texto = ata_markdown(ata, trechos)
     with open(base + ".md", "w", encoding="utf-8") as f:
         f.write(texto)
-    _pdf_simples(base + ".pdf", texto)
+    try:
+        from PySide6.QtGui import QPdfWriter, QPainter, QFont
+        from PySide6.QtCore import QMarginsF
+        from PySide6.QtWidgets import QApplication
+        app = QApplication.instance() or QApplication([])
+        w = QPdfWriter(base + ".pdf")
+        w.setPageMargins(QMarginsF(40, 40, 40, 40))
+        p = QPainter(w)
+        p.setFont(QFont("Segoe UI", 11))
+        y = 0
+        for linha in texto.split("\n"):
+            while len(linha) > 95:
+                p.drawText(0, y, linha[:95]); linha = linha[95:]; y += 18
+                if y > w.height() - 60:
+                    w.newPage(); y = 0
+            p.drawText(0, y, linha); y += 18
+            if y > w.height() - 60:
+                w.newPage(); y = 0
+        p.end()
+    except Exception:  # noqa: BLE001
+        _pdf_simples(base + ".pdf", texto)
     return base + ".md", base + ".pdf"
 
 

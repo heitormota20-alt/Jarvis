@@ -1309,6 +1309,7 @@ class Ilha(QWidget):
         super().__init__()
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
         self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAcceptDrops(True)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setMouseTracking(True)
         cfg = _config()
@@ -6991,7 +6992,7 @@ def _hotkey(ponte: Ponte) -> None:
         while u.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
             if msg.message == 0x0312:
                 if msg.wParam == 1:
-                    ponte.dados.emit({"rapida": True})
+                    ponte.abrir.emit()
                 elif msg.wParam == 4:
                     ponte.abrir.emit()
                 elif msg.wParam == 5:
@@ -7564,6 +7565,19 @@ class ChatJanela(QWidget):
             return
         self.campo.clear()
         threading.Thread(target=_jv().processar_texto, args=(txt,), daemon=True).start()
+
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        urls = e.mimeData().urls()
+        if urls:
+            caminho = urls[0].toLocalFile()
+            _jv().ARQUIVO_ATUAL[0] = caminho
+            self.campo.setPlaceholderText(f"Arquivo: {os.path.basename(caminho)} — pergunta sobre ele")
+            self.campo.setFocus()
+            e.acceptProposedAction()
 
     def _anexar(self):
         from PySide6.QtWidgets import QFileDialog
