@@ -1249,32 +1249,31 @@ def _pixmap_url(url):
     return None if v == "carregando" else "falhou"
 
 
-def _layout_resposta(av: dict, com_img: bool) -> dict:
-    """Medidas do cartao da pesquisa rapida: o texto define a altura (nada espremido nem por cima da fonte)."""
+def _layout_resposta(av: dict, com_img: bool = True) -> dict:
+    """Medidas do cartao da pesquisa rapida (layout B aprovado): faixa de imagem no topo, pergunta em caixa alta,
+    descricao e a fonte embaixo. O texto define a altura do cartao: nada espremido nem por cima da fonte."""
     larg = av["w"]
-    pad, lado = 16.0, 104.0
-    x = pad + (lado + 14 if com_img else 0)
-    w = larg - x - pad
-    f_tit, f_txt = fonte(12, QFont.Bold), fonte(9.5)
+    pad = 12.0
+    w = larg - 2 * pad
+    pesquisa = str(av.get("origem") or "").lower().startswith("fonte")
+    faixa = 120.0 if pesquisa else 0.0
+    f_tit, f_txt = fonte(8.5, QFont.Bold), fonte(10.5)
     fm_t, fm = QFontMetrics(f_tit), QFontMetrics(f_txt)
-    titulo = (av.get("titulo") or "Pesquisa").strip()
-    h_tit = min(fm_t.lineSpacing() * 2, fm_t.boundingRect(0, 0, int(w), 2000, Qt.TextWordWrap, titulo).height())
+    titulo = (av.get("titulo") or "Pesquisa").strip().upper() if pesquisa else (av.get("titulo") or "").strip()
+    h_tit = min(fm_t.lineSpacing() * 2, fm_t.boundingRect(0, 0, int(w - 8), 2000, Qt.TextWordWrap, titulo).height())
     texto = (av.get("texto") or "").strip()
-    max_linhas = 7
-    h_lim = fm.lineSpacing() * max_linhas
-    if fm.boundingRect(0, 0, int(w), 4000, Qt.TextWordWrap, texto).height() > h_lim:
+    h_lim = fm.lineSpacing() * 6
+    if fm.boundingRect(0, 0, int(w - 8), 4000, Qt.TextWordWrap, texto).height() > h_lim:
         corte = len(texto)
-        while corte > 20 and fm.boundingRect(0, 0, int(w), 4000, Qt.TextWordWrap, texto[:corte].rstrip() + "…").height() > h_lim:
+        while corte > 20 and fm.boundingRect(0, 0, int(w - 8), 4000, Qt.TextWordWrap, texto[:corte].rstrip() + "…").height() > h_lim:
             corte = texto.rfind(" ", 0, corte - 1)
             if corte <= 0:
                 break
-        texto = texto[:max(20, corte)].rstrip(" ,.;:") + "…"
-    h_txt = fm.boundingRect(0, 0, int(w), 4000, Qt.TextWordWrap, texto).height()
-    tem_fonte = str(av.get("origem") or "").lower().startswith("fonte")
-    h_col = 15 + 4 + h_tit + 6 + h_txt + (10 + 14 if tem_fonte else 2)
-    alt = pad + max(lado if com_img else 0, h_col) + pad
-    return {"x": x, "w": w, "lado": lado, "pad": pad, "titulo": titulo, "h_tit": h_tit, "texto": texto, "h_txt": h_txt,
-            "alt": alt, "com_img": com_img}
+        texto = texto[:max(20, corte)].rstrip(" ,.;:—-") + "…"
+    h_txt = fm.boundingRect(0, 0, int(w - 8), 4000, Qt.TextWordWrap, texto).height()
+    alt = pad + (faixa + 12 if faixa else 2) + h_tit + 6 + h_txt + (14 + 20 if pesquisa else 4) + pad
+    return {"pad": pad, "w": w, "faixa": faixa, "titulo": titulo, "h_tit": h_tit, "texto": texto, "h_txt": h_txt,
+            "alt": alt, "pesquisa": pesquisa, "com_img": com_img}
 
 
 class Ilha(QWidget):
@@ -1384,10 +1383,11 @@ class Ilha(QWidget):
         if estado == "resposta":
             titulo, _, resto = texto.partition("|||")
             corpo, _, resto2 = resto.partition("|||")
-            origem, _, img = resto2.partition("|||")
+            origem, _, resto3 = resto2.partition("|||")
+            img, _, url = resto3.partition("|||")
             palavras = len(corpo.split())
             self.empurrar_aviso({"app": "Pesquisa", "titulo": titulo or "Resposta", "texto": corpo,
-                                 "origem": origem, "img": img.strip(), "tipo": "resposta", "dur": min(22.0, 6 + palavras * 0.4)})
+                                 "origem": origem, "img": img.strip(), "url": url.strip(), "tipo": "resposta", "dur": min(22.0, 6 + palavras * 0.4)})
             return
         if estado == "clima":                       # widget de clima (pedido de voz ou "bom dia")
             try:
@@ -1702,10 +1702,10 @@ class Ilha(QWidget):
         av["w"] = larg
         av["h"] = float(max(44, 10 + 16 + linhas * fm.lineSpacing() + 10))
         if av["tipo"] == "resposta":       # pesquisa rapida: miniatura a esquerda e o texto define a altura
-            av["w"] = 470.0
+            av["w"] = 440.0
             if av.get("img"):
-                _pixmap_url(av["img"])         # ja comeca a baixar a miniatura
-            av["lay"] = _layout_resposta(av, bool(av.get("img")))
+                _pixmap_url(av["img"])         # ja comeca a baixar a imagem
+            av["lay"] = _layout_resposta(av)
             av["h"] = av["lay"]["alt"]
         av["linhas"] = linhas
         if av.get("botoes"):
@@ -3416,58 +3416,84 @@ class Ilha(QWidget):
                        QFontMetrics(p.font()).elidedText(z.get("erro", ""), Qt.ElideRight, int(r.width() - 80)))
 
     def _aviso_resposta(self, p, r, av, t):
-        """Pesquisa rapida: miniatura do assunto a esquerda; titulo, descricao e fonte a direita."""
-        lay = av.get("lay") or _layout_resposta(av, bool(av.get("img")))
-        pix = _pixmap_url(av.get("img", "")) if lay["com_img"] else "falhou"
-        if lay["com_img"] and pix == "falhou":         # a imagem nao veio: refaz o cartao so com o texto
-            lay = av["lay"] = _layout_resposta(av, False)
-            av["h"] = lay["alt"]
-        pad = lay["pad"]
-        if lay["com_img"]:
-            q = QRectF(r.left() + pad, r.top() + pad, lay["lado"], lay["lado"])
+        """Pesquisa rapida (layout B aprovado): imagem do assunto no topo, pergunta em caixa alta na cor de destaque,
+        descricao e, embaixo, a fonte e "Abrir fonte". Sem imagem, a faixa fica verde-escura com o mascote."""
+        lay = av.get("lay") or _layout_resposta(av)
+        pad, w = lay["pad"], lay["w"]
+        x0 = r.left() + pad
+        y = r.top() + pad
+        ac = _ac2()
+        if lay["faixa"]:
+            q = QRectF(x0, y, w, lay["faixa"])
+            pix = _pixmap_url(av.get("img", ""))
             p.save()
             cam = QPainterPath()
-            cam.addRoundedRect(q, 14, 14)
+            cam.addRoundedRect(q, 16, 16)
             p.setClipPath(cam)
-            p.fillRect(q, QColor(255, 255, 255, 14))
+            g = QLinearGradient(q.topLeft(), q.bottomRight())
+            g.setColorAt(0, QColor(54, 72, 14))
+            g.setColorAt(1, QColor(26, 34, 8))
+            p.fillRect(q, g)
             if isinstance(pix, QPixmap) and not pix.isNull():
-                esc = pix.scaled(int(q.width() * self.devicePixelRatioF()), int(q.height() * self.devicePixelRatioF()),
-                                 Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
-                esc.setDevicePixelRatio(self.devicePixelRatioF())
-                lw, lh = esc.width() / esc.devicePixelRatio(), esc.height() / esc.devicePixelRatio()
+                dpr = self.devicePixelRatioF()
+                esc = pix.scaled(int(q.width() * dpr), int(q.height() * dpr), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+                esc.setDevicePixelRatio(dpr)
+                lw, lh = esc.width() / dpr, esc.height() / dpr
                 p.drawPixmap(QPointF(q.left() + (q.width() - lw) / 2, q.top() + (q.height() - lh) / 3), esc)
-            else:                                       # carregando: brilho passando
-                x = q.left() + ((t * 160) % (q.width() * 2)) - q.width() / 2
-                g = QLinearGradient(x - 40, 0, x + 40, 0)
-                g.setColorAt(0, QColor(255, 255, 255, 0))
-                g.setColorAt(0.5, QColor(255, 255, 255, 22))
-                g.setColorAt(1, QColor(255, 255, 255, 0))
-                p.fillRect(q, g)
+            else:
+                p.setPen(Qt.NoPen)                                   # textura de pontinhos, como na referencia
+                p.setBrush(QColor(255, 255, 255, 10))
+                yy = q.top() + 6
+                while yy < q.bottom():
+                    xx = q.left() + 6
+                    while xx < q.right():
+                        p.drawEllipse(QPointF(xx, yy), 0.9, 0.9)
+                        xx += 9
+                    yy += 9
+                if pix is None:                                      # carregando: brilho passando
+                    bx = q.left() + ((t * 220) % (q.width() * 1.6)) - q.width() * 0.3
+                    gb = QLinearGradient(bx - 60, 0, bx + 60, 0)
+                    gb.setColorAt(0, QColor(255, 255, 255, 0))
+                    gb.setColorAt(0.5, QColor(255, 255, 255, 18))
+                    gb.setColorAt(1, QColor(255, 255, 255, 0))
+                    p.fillRect(q, gb)
+                else:
+                    desenhar_mascote_simples(p, q.right() - 70, q.center().y(), 58, t, (0.0, 0.0), "ocioso", None, ac)
             p.restore()
-            p.setPen(QPen(QColor(255, 255, 255, 22), 1))
-            p.setBrush(Qt.NoBrush)
-            p.drawRoundedRect(q.adjusted(0.5, 0.5, -0.5, -0.5), 14, 14)
-        x, w = r.left() + lay["x"], lay["w"]
-        y = r.top() + pad
-        p.setPen(_ac2(230))
-        p.setFont(fonte(7.5, QFont.DemiBold))
-        origem = str(av.get("origem") or "")
-        tem_fonte = origem.lower().startswith("fonte")       # pesquisa; os outros avisos ("Cérebro", "Jarvis") so usam o rotulo
-        p.drawText(QRectF(x, y, w, 15), Qt.AlignLeft | Qt.AlignVCenter,
-                   "PESQUISA RÁPIDA" if tem_fonte else (origem or "Jarvis").upper())
-        y += 19
-        p.setPen(QColor(246, 248, 242))
-        p.setFont(fonte(12, QFont.Bold))
-        p.drawText(QRectF(x, y, w, lay["h_tit"]), Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, lay["titulo"])
+            y = q.bottom() + 12
+        p.setPen(ac if lay["pesquisa"] else QColor(246, 248, 242))
+        f = fonte(8.5, QFont.Bold)
+        if lay["pesquisa"]:
+            f.setLetterSpacing(QFont.AbsoluteSpacing, 1.2)
+        p.setFont(f)
+        p.drawText(QRectF(x0 + 4, y, w - 8, lay["h_tit"]), Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, lay["titulo"])
         y += lay["h_tit"] + 6
-        p.setPen(QColor(214, 220, 206))
-        p.setFont(fonte(9.5))
-        p.drawText(QRectF(x, y, w, lay["h_txt"] + 2), Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, lay["texto"])
-        y += lay["h_txt"] + 10
-        if tem_fonte:
-            p.setPen(QColor(140, 148, 132))
-            p.setFont(fonte(8))
-            p.drawText(QRectF(x, y, w, 14), Qt.AlignLeft | Qt.AlignVCenter, origem)
+        p.setPen(QColor(240, 242, 236))
+        p.setFont(fonte(10.5))
+        p.drawText(QRectF(x0 + 4, y, w - 8, lay["h_txt"] + 2), Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, lay["texto"])
+        y += lay["h_txt"] + 14
+        if lay["pesquisa"]:
+            nome = str(av.get("origem") or "").split(":", 1)[-1].strip() or "Web"
+            cy = y + 10
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(245, 245, 245))
+            p.drawEllipse(QPointF(x0 + 13, cy), 8, 8)
+            p.setPen(QColor(10, 10, 10))
+            p.setFont(fonte(7.5, QFont.Black))
+            p.drawText(QRectF(x0 + 5, cy - 8, 16, 16), Qt.AlignCenter, "W" if "wiki" in nome.lower() else nome[:1].upper())
+            p.setPen(QColor(200, 204, 196))
+            p.setFont(fonte(9))
+            p.drawText(QRectF(x0 + 28, cy - 9, w / 2, 18), Qt.AlignLeft | Qt.AlignVCenter, nome if "." in nome else nome[:1].upper() + nome[1:])
+            if av.get("url"):
+                rot = "Abrir fonte ↗"
+                fb = fonte(9, QFont.DemiBold)
+                bw = QFontMetrics(fb).horizontalAdvance(rot) + 6
+                br = QRectF(r.right() - pad - 4 - bw, cy - 10, bw, 20)
+                p.setPen(ac)
+                p.setFont(fb)
+                p.drawText(br, Qt.AlignRight | Qt.AlignVCenter, rot)
+                url = av["url"]
+                self.alvos_aviso.append((br.adjusted(-6, -4, 4, 4), lambda u=url: webbrowser.open(u)))
         return None
 
     def _aviso_zapmsg(self, p, r, av):

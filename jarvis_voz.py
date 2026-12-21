@@ -1631,7 +1631,7 @@ def _snippets_ddg(consulta: str, quantos: int = 4):
     return limpos
 
 
-_ASSUNTO = {"titulo": "", "img": ""}     # titulo e miniatura do ultimo assunto achado na Wikipedia
+_ASSUNTO = {"titulo": "", "img": "", "url": ""}     # titulo e miniatura do ultimo assunto achado na Wikipedia
 
 
 def _wiki_assunto(consulta: str) -> dict:
@@ -1647,13 +1647,15 @@ def _wiki_assunto(consulta: str) -> dict:
     titulo = achados[0]["title"]
     dados = json.loads(_baixar("https://pt.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(titulo.replace(" ", "_"))))
     img = ((dados.get("thumbnail") or {}).get("source") or "")
-    return {"titulo": dados.get("title") or titulo, "texto": (dados.get("extract") or "").strip(), "img": img}
+    url = ((dados.get("content_urls") or {}).get("desktop") or {}).get("page") or \
+        "https://pt.wikipedia.org/wiki/" + urllib.parse.quote(titulo.replace(" ", "_"))
+    return {"titulo": dados.get("title") or titulo, "texto": (dados.get("extract") or "").strip(), "img": img, "url": url}
 
 
 def _resumo_wikipedia(consulta: str):
     a = _wiki_assunto(consulta)
     if a:
-        _ASSUNTO.update(titulo=a["titulo"], img=a["img"])
+        _ASSUNTO.update(titulo=a["titulo"], img=a["img"], url=a["url"])
     return a.get("texto", "") if a else ""
 
 
@@ -1670,19 +1672,20 @@ def responder_pergunta(consulta: str):
     if not consulta:
         return False, "Nao entendi o que pesquisar."
     # modo rapido: resposta curta e concreta via API, se houver chave configurada
-    _ASSUNTO.update(titulo="", img="")
+    _ASSUNTO.update(titulo="", img="", url="")
+    pergunta = consulta.strip(" ?!.")[:70]          # o cartao mostra a pergunta (caixa alta), como no layout aprovado
     if BUSCA is not None:
         rapida = BUSCA.resposta_rapida(consulta)
         if rapida.get("resposta"):
             img = (rapida.get("imagens") or [""])[0]
-            tit = _titulo_bonito(consulta)
+            url = (rapida.get("fontes") or [""])[0]
             if not img:
                 try:
-                    a = _wiki_assunto(consulta)
-                    img, tit = a.get("img", ""), a.get("titulo") or tit
+                    img = _wiki_assunto(consulta).get("img", "")
                 except Exception:  # noqa: BLE001
                     pass
-            _ui("resposta", f"{tit}|||{rapida['resposta']}|||Fonte: a web|||{img}")
+            dominio = urllib.parse.urlparse(url).hostname or "a web"
+            _ui("resposta", f"{pergunta}|||{rapida['resposta']}|||Fonte: {dominio.removeprefix('www.')}|||{img}|||{url}")
             return True, rapida["resposta"]
     definicao = bool(re.match(r"^(o que (e|sao|significa)|quem (e|foi|sao)|qual o significado)", _sem_acento(consulta)))
     fontes = []
@@ -1718,14 +1721,16 @@ def responder_pergunta(consulta: str):
     if not texto:
         return False, "Nao consegui montar uma resposta."
     # cartao da pesquisa rapida: titulo do assunto + miniatura (da Wikipedia mesmo quando a resposta veio da web)
-    tit, img = _ASSUNTO.get("titulo") or "", _ASSUNTO.get("img") or ""
+    img, url = _ASSUNTO.get("img") or "", _ASSUNTO.get("url") or ""
     if not img:
         try:
             a = _wiki_assunto(consulta)
-            img, tit = a.get("img", ""), tit or a.get("titulo", "")
+            img, url = a.get("img", ""), url or a.get("url", "")
         except Exception:  # noqa: BLE001
             pass
-    _ui("resposta", f"{tit or _titulo_bonito(consulta)}|||{texto}|||Fonte: {origem}|||{img}")
+    if not url:
+        url = "https://duckduckgo.com/?q=" + urllib.parse.quote_plus(consulta)
+    _ui("resposta", f"{pergunta}|||{texto}|||Fonte: {origem}|||{img}|||{url}")
     return True, texto
 
 
