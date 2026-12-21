@@ -7254,7 +7254,7 @@ class ChatJanela(QWidget):
             QCheckBox { color: #aab1c8; }
         """.replace("@AC@", _acento_base().name()).replace("@ACF@", _acento_base().darker(150).name()))
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(18, 34, 18, 14)
+        lay.setContentsMargins(20, 52, 20, 16)
         self.avatar = QLabel(self)
         self.avatar.setFixedSize(64, 64)
         self.avatar.setStyleSheet("background:#b6e61e; border-radius:32px;")
@@ -7332,17 +7332,20 @@ class ChatJanela(QWidget):
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
-        self.avatar.move(self.width() // 2 - 32, 2)
+        self.avatar.move(self.width() // 2 - 32, 8)
         for b in self.findChildren(QPushButton):
             if b.objectName() == "fechar":
-                b.move(self.width() - 40, 8)
+                b.move(self.width() - 46, 14)
 
     def paintEvent(self, e):
         super().paintEvent(e)
         from PySide6.QtGui import QPainter as _QP
         p = _QP(self)
         p.setRenderHint(_QP.Antialiasing)
-        desenhar_mascote_simples(p, self.width() / 2, 34, 44, time.time(), (0.0, 0.0), "ocioso", None, QColor(12, 15, 8))
+        p.setBrush(QColor(35, 35, 35))
+        p.setPen(QPen(QColor(255, 255, 255, 24), 1))
+        p.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 22, 22)
+        desenhar_mascote_simples(p, self.width() / 2, 40, 44, time.time(), (0.0, 0.0), "ocioso", None, QColor(12, 15, 8))
         p.end()
 
     def mostrar(self):
