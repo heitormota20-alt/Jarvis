@@ -1249,6 +1249,34 @@ def _pixmap_url(url):
     return None if v == "carregando" else "falhou"
 
 
+_LIMA_MARCA = QColor("#C6FA33")
+
+
+def desenhar_robo_marca(p, rect: QRectF, t: float) -> None:
+    """Robo grande da marca (o mesmo da Central e do primeiro uso: antena, orelhas, visor lima com onda).
+    Regra do dono: espaco grande = este robo; espaco pequeno (ilha recolhida, avatar) = o quadradinho.
+    Desenho original em 268 x 220; aqui ele e encaixado no centro de rect."""
+    esc = min(rect.width() / 268.0, rect.height() / 220.0)
+    p.save()
+    p.translate(rect.center().x() - 134 * esc, rect.center().y() - 110 * esc + math.sin(t * 1.3) * 2.0 * esc)
+    p.scale(esc, esc)
+    preto = QColor("#0D100A")
+    p.setPen(Qt.NoPen)
+    p.setBrush(preto)
+    p.drawRoundedRect(QRectF(128, 19, 12, 70), 6, 6)
+    p.drawEllipse(QPointF(134, 20), 20, 20)
+    p.drawRoundedRect(QRectF(0, 120, 40, 68), 15, 15)
+    p.drawRoundedRect(QRectF(228, 120, 40, 68), 15, 15)
+    p.drawRoundedRect(QRectF(26, 70, 216, 150), 53, 53)
+    p.setBrush(_LIMA_MARCA)
+    p.drawRoundedRect(QRectF(50, 95, 168, 100), 32, 32)
+    p.setBrush(preto)
+    for i, (x, h) in enumerate(((16, 17), (29, 35), (42, 26), (55, 13), (85, 13), (98, 26), (111, 35), (124, 18))):
+        hh = max(8.0, h * (0.55 + 0.45 * abs(math.sin(t * 3.1 + i * 0.85))))
+        p.drawRoundedRect(QRectF(60 + x, 142 - hh / 2, 8, hh), 4, 4)
+    p.restore()
+
+
 def _layout_resposta(av: dict, com_img: bool = True) -> dict:
     """Medidas do cartao da pesquisa rapida (layout B aprovado): faixa de imagem no topo, pergunta em caixa alta,
     descricao e a fonte embaixo. O texto define a altura do cartao: nada espremido nem por cima da fonte."""
@@ -3457,8 +3485,9 @@ class Ilha(QWidget):
                     gb.setColorAt(0.5, QColor(255, 255, 255, 18))
                     gb.setColorAt(1, QColor(255, 255, 255, 0))
                     p.fillRect(q, gb)
-                else:
-                    desenhar_mascote_simples(p, q.right() - 70, q.center().y(), 58, t, (0.0, 0.0), "ocioso", None, ac)
+                else:     # assunto sem imagem: o robo grande da marca no fundo lima (como na Central)
+                    p.fillRect(q, _LIMA_MARCA)
+                    desenhar_robo_marca(p, QRectF(q.center().x() - 70, q.top() + 14, 140, q.height() - 28), t)
             p.restore()
             y = q.bottom() + 12
         p.setPen(ac if lay["pesquisa"] else QColor(246, 248, 242))
