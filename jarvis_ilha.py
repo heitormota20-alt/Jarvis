@@ -1665,7 +1665,7 @@ class Ilha(QWidget):
         av["w"] = larg
         av["h"] = float(max(44, 10 + 16 + linhas * fm.lineSpacing() + 10))
         if av["tipo"] == "resposta":
-            av["h"] += 92.0  # faixa de imagem no topo (layout B aprovado)
+            av["h"] += 118.0  # faixa de imagem no topo (layout B) + rodape da fonte
         av["linhas"] = linhas
         if av.get("botoes"):
             av["h"] += 30.0
