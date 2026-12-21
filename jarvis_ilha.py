@@ -1022,6 +1022,11 @@ def desenhar_icone(p, nome, cx, cy, s, cor):
     elif nome == "todoist":
         p.drawRoundedRect(QRectF(-s, -s, 2 * s, 2 * s), 3, 3)
         p.drawPolyline([QPointF(-0.5 * s, 0.05 * s), QPointF(-0.1 * s, 0.45 * s), QPointF(0.55 * s, -0.4 * s)])
+    elif nome == "reuniao":
+        p.setBrush(cor); p.setPen(Qt.NoPen)
+        p.drawEllipse(QPointF(0, 0), 0.55 * s, 0.55 * s)
+        p.setBrush(Qt.NoBrush); p.setPen(QPen(cor, 1.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.drawEllipse(QPointF(0, 0), 0.95 * s, 0.95 * s)
     elif nome == "audio":
         c = QPainterPath()
         c.moveTo(-s, -0.35 * s)
