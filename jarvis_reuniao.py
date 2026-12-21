@@ -46,30 +46,69 @@ class Gravador:
                 self._mic.append(indata[:, 0].copy())
 
         self._streams.append(sd.InputStream(samplerate=TAXA, channels=1, dtype="float32", callback=cb_mic))
-        # som do sistema: WASAPI loopback sobre o dispositivo de saida padrao
-        try:
-            saida = sd.default.device[1]
-            info = sd.query_devices(saida)
-            canais = max(1, min(2, info["max_output_channels"]))
-            self._taxa_sistema = int(info.get("default_samplerate") or 48000)
-            extra = sd.WasapiSettings(loopback=True)
-
-            def cb_sis(indata, frames, t, status):
-                if self.ativo:
-                    self._sistema.append(indata.mean(axis=1).copy() if indata.shape[1] > 1 else indata[:, 0].copy())
-
-            self._streams.append(sd.InputStream(device=saida, samplerate=self._taxa_sistema, channels=canais,
-                                                dtype="float32", callback=cb_sis, extra_settings=extra))
-        except Exception as e:  # noqa: BLE001 - sem loopback, grava so o mic e avisa
-            self.erro_loopback = str(e)[:120]
+        # som do sistema: o sounddevice NAO tem loopback (WasapiSettings so aceita exclusive/auto_convert;
+        # o "loopback=True" de antes dava erro e a reuniao gravava so o microfone). Quem grava o que sai
+        # nas caixas/fone e o pacote "soundcard", numa thread propria.
+        self._taxa_sistema = 48000
+        if not _garantir_soundcard():
+            self.erro_loopback = "nao consegui instalar o componente que grava o som do sistema (soundcard)"
         self.ativo = True
         self.inicio = time.time()
         for s in self._streams:
             s.start()
+        if not self.erro_loopback:
+            self._pronto_sis = threading.Event()
+            self._th_sis = threading.Thread(target=self._gravar_sistema, daemon=True)
+            self._th_sis.start()
+            self._pronto_sis.wait(5)          # espera abrir o dispositivo para poder avisar se falhou
         return self.erro_loopback
+
+    def _gravar_sistema(self):
+        """WASAPI loopback do alto-falante padrao. Sem som tocando o Windows nao entrega pacotes, entao o
+        silencio e completado com zeros pelo relogio: a fala dos outros fica no tempo certo da reuniao."""
+        import warnings
+        import numpy as np
+        try:
+            import ctypes
+            ctypes.windll.ole32.CoInitializeEx(None, 0)      # COM nesta thread (o soundcard usa WASAPI via COM)
+        except Exception:  # noqa: BLE001
+            pass
+        taxa = self._taxa_sistema
+        try:
+            import soundcard as sc
+            alto = sc.default_speaker()
+            fonte = sc.get_microphone(id=str(alto.name), include_loopback=True)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")        # "data discontinuity" e normal no loopback
+                with fonte.recorder(samplerate=taxa, blocksize=1024) as rec:
+                    self._pronto_sis.set()
+                    gravado = 0
+                    while self.ativo:
+                        dados = rec.record(numframes=None)
+                        if dados is None or not len(dados):
+                            time.sleep(0.01)
+                            continue
+                        esperado = int((time.time() - self.inicio) * taxa) - len(dados)
+                        if esperado - gravado > taxa // 4:            # buraco de silencio: completa com zeros
+                            self._sistema.append(np.zeros(esperado - gravado, dtype="float32"))
+                            gravado = esperado
+                        mono = dados.mean(axis=1) if dados.ndim > 1 else dados
+                        self._sistema.append(mono.astype("float32"))
+                        gravado += len(mono)
+        except Exception as e:  # noqa: BLE001
+            self.erro_loopback = f"som do sistema indisponivel: {str(e)[:100]}"
+            print("reuniao: loopback falhou:", e)
+        finally:
+            try:
+                self._pronto_sis.set()
+            except Exception:  # noqa: BLE001
+                pass
 
     def parar(self):
         self.ativo = False
+        th = getattr(self, "_th_sis", None)
+        if th is not None:
+            th.join(timeout=1.5)          # sem som tocando, o loopback pode estar esperando um pacote
         for s in self._streams:
             try:
                 s.stop(); s.close()
@@ -84,6 +123,39 @@ class Gravador:
             n = int(len(sis) * TAXA / taxa)
             sis = np.interp(np.linspace(0, len(sis) - 1, n), np.arange(len(sis)), sis).astype("float32")
         return mic, sis
+
+
+def _python_do_venv() -> str:
+    import sys
+    pasta = os.path.dirname(os.path.abspath(__file__))
+    cand = os.path.join(pasta, ".venv", "Scripts", "python.exe")
+    return cand if os.path.exists(cand) else sys.executable
+
+
+def _garantir_soundcard() -> bool:
+    """O 'soundcard' grava o som do sistema (loopback). Quem instalou antes da 1.0.31 nao tem: instala na hora."""
+    try:
+        import soundcard  # noqa: F401
+        return True
+    except Exception:  # noqa: BLE001
+        pass
+    import subprocess
+    pasta = os.path.dirname(os.path.abspath(__file__))
+    py = _python_do_venv()
+    uv = os.path.join(pasta, "uv.exe")
+    tentativas = ([[uv, "pip", "install", "--python", py, "soundcard"]] if os.path.exists(uv) else []) + \
+        [["uv", "pip", "install", "--python", py, "soundcard"], [py, "-m", "pip", "install", "soundcard"]]
+    for cmd in tentativas:
+        try:
+            r = subprocess.run(cmd, capture_output=True, timeout=180, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if r.returncode == 0:
+                import importlib
+                importlib.invalidate_caches()
+                import soundcard  # noqa: F401
+                return True
+        except Exception:  # noqa: BLE001
+            continue
+    return False
 
 
 def _salvar_wav(caminho, audio):

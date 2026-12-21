@@ -1631,17 +1631,39 @@ def _snippets_ddg(consulta: str, quantos: int = 4):
     return limpos
 
 
-def _resumo_wikipedia(consulta: str):
+_ASSUNTO = {"titulo": "", "img": "", "url": ""}     # titulo e miniatura do ultimo assunto achado na Wikipedia
+
+
+def _wiki_assunto(consulta: str) -> dict:
+    """{"titulo", "texto", "img"} do artigo da Wikipedia que melhor responde a consulta (vazio se nada)."""
+    q = re.sub(r"^(o que (e|eh|sao|significa)|quem (e|foi|sao|eram)|qual (e|o significado de)|me fala (sobre|do|da)|"
+               r"pesquisa(r)? (sobre)?)\s+(o |a |os |as |um |uma )?", "", _sem_acento(consulta).strip(" ?!.")) or consulta
     busca = json.loads(_baixar(
         "https://pt.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=1&srsearch="
-        + urllib.parse.quote_plus(consulta)))
+        + urllib.parse.quote_plus(q)))
     achados = busca.get("query", {}).get("search", [])
     if not achados:
-        return ""
+        return {}
     titulo = achados[0]["title"]
     dados = json.loads(_baixar("https://pt.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(titulo.replace(" ", "_"))))
     img = ((dados.get("thumbnail") or {}).get("source") or "")
-    return (dados.get("extract") or "").strip() + (f"\n@@IMG@@{img}" if img else "")
+    url = ((dados.get("content_urls") or {}).get("desktop") or {}).get("page") or \
+        "https://pt.wikipedia.org/wiki/" + urllib.parse.quote(titulo.replace(" ", "_"))
+    return {"titulo": dados.get("title") or titulo, "texto": (dados.get("extract") or "").strip(), "img": img, "url": url}
+
+
+def _resumo_wikipedia(consulta: str):
+    a = _wiki_assunto(consulta)
+    if a:
+        _ASSUNTO.update(titulo=a["titulo"], img=a["img"], url=a["url"])
+    return a.get("texto", "") if a else ""
+
+
+def _titulo_bonito(consulta: str) -> str:
+    """'o que e o capitao america' -> 'Capitão América' (quando nao achou um titulo melhor)."""
+    t = re.sub(r"^(o que (é|e|são|sao|significa)|quem (é|e|foi|são|sao)|qual (é|e)|me fala sobre|pesquisa(r)?( sobre)?)\s+"
+               r"(o |a |os |as |um |uma )?", "", consulta.strip(" ?!."), flags=re.I)
+    return (t[:1].upper() + t[1:])[:60] if t else consulta[:60]
 
 
 def responder_pergunta(consulta: str):
@@ -1650,10 +1672,20 @@ def responder_pergunta(consulta: str):
     if not consulta:
         return False, "Nao entendi o que pesquisar."
     # modo rapido: resposta curta e concreta via API, se houver chave configurada
+    _ASSUNTO.update(titulo="", img="", url="")
+    pergunta = consulta.strip(" ?!.")[:70]          # o cartao mostra a pergunta (caixa alta), como no layout aprovado
     if BUSCA is not None:
         rapida = BUSCA.resposta_rapida(consulta)
         if rapida.get("resposta"):
-            _ui("resposta", f"{consulta[:60]}|||{rapida['resposta']}|||a web")
+            img = (rapida.get("imagens") or [""])[0]
+            url = (rapida.get("fontes") or [""])[0]
+            if not img:
+                try:
+                    img = _wiki_assunto(consulta).get("img", "")
+                except Exception:  # noqa: BLE001
+                    pass
+            dominio = urllib.parse.urlparse(url).hostname or "a web"
+            _ui("resposta", f"{pergunta}|||{rapida['resposta']}|||Fonte: {dominio.removeprefix('www.')}|||{img}|||{url}")
             return True, rapida["resposta"]
     definicao = bool(re.match(r"^(o que (e|sao|significa)|quem (e|foi|sao)|qual o significado)", _sem_acento(consulta)))
     fontes = []
@@ -1688,11 +1720,17 @@ def responder_pergunta(consulta: str):
     texto = (texto or "").strip()
     if not texto:
         return False, "Nao consegui montar uma resposta."
-    img = ""
-    if "@@IMG@@" in texto:
-        texto, _, img = texto.partition("@@IMG@@")
-        texto = texto.strip()
-    _ui("resposta", f"{consulta[:60]}|||{texto}|||Fonte: {origem}|||{img.strip()}")
+    # cartao da pesquisa rapida: titulo do assunto + miniatura (da Wikipedia mesmo quando a resposta veio da web)
+    img, url = _ASSUNTO.get("img") or "", _ASSUNTO.get("url") or ""
+    if not img:
+        try:
+            a = _wiki_assunto(consulta)
+            img, url = a.get("img", ""), url or a.get("url", "")
+        except Exception:  # noqa: BLE001
+            pass
+    if not url:
+        url = "https://duckduckgo.com/?q=" + urllib.parse.quote_plus(consulta)
+    _ui("resposta", f"{pergunta}|||{texto}|||Fonte: {origem}|||{img}|||{url}")
     return True, texto
 
 
