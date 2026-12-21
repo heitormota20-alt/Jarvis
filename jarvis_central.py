@@ -1850,8 +1850,13 @@ class Central(QWidget):
         if cod:
             self._texto(p, QRectF(r.left() + 20, r.top() + 84, r.width() - 40, 34), cod, 8.5, CINZA2,
                         QFont.Normal, Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
-        self._botao(p, QRectF(area.left(), r.bottom() + 16, 200, 34), "Procurar atualização",
-                    lambda: getattr(jl, "procurar_atualizacao", lambda: None)())
+        procurando = bool(getattr(self.ilha, "_procurando_att", False)) if getattr(self, "ilha", None) else False
+        self._botao(p, QRectF(area.left(), r.bottom() + 16, 220, 34),
+                    "Procurando atualização…" if procurando else "Procurar atualização",
+                    lambda: (getattr(jl, "procurar_atualizacao", lambda: None)(),
+                             QTimer.singleShot(300, self.update),
+                             QTimer.singleShot(4000, self.update),
+                             QTimer.singleShot(12000, self.update)))
 
     def _restaurar(self) -> None:
         il = self.ilha

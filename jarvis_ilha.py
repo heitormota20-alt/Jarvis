@@ -7609,6 +7609,10 @@ def iniciar(funcao_jarvis) -> None:
             return
         ilha._procurando_att = True
         ponte.estado.emit("att_info", "Procurando atualização...|||Olhando o GitHub.")
+        try:
+            jv.falar("Procurando atualização.")
+        except Exception:  # noqa: BLE001
+            pass
 
         def run():
             try:
@@ -7627,6 +7631,10 @@ def iniciar(funcao_jarvis) -> None:
                    "sem_rede": "Sem acesso ao GitHub|||Confira a internet e tente de novo.",
                    }.get(r, "Não consegui atualizar|||Tento de novo sozinho daqui a pouco.")
             ponte.estado.emit("att_info", msg)
+            try:
+                jv.falar(msg.replace("|||", ". "))
+            except Exception:  # noqa: BLE001
+                pass
         threading.Thread(target=run, daemon=True).start()
 
     _PROCURAR_ATT[0] = _procurar_agora
