@@ -3209,6 +3209,11 @@ def _copiar_texto(texto: str) -> bool:
     try:
         import ctypes
         u, k = ctypes.windll.user32, ctypes.windll.kernel32
+        k.GlobalAlloc.restype = ctypes.c_void_p
+        k.GlobalLock.restype = ctypes.c_void_p
+        k.GlobalLock.argtypes = [ctypes.c_void_p]
+        u.SetClipboardData.restype = ctypes.c_void_p
+        u.SetClipboardData.argtypes = [ctypes.c_uint, ctypes.c_void_p]
         dados = (texto + "\0").encode("utf-16-le")
         for _ in range(10):  # outro app pode estar segurando a area de transferencia
             if u.OpenClipboard(None):
