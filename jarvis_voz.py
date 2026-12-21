@@ -1640,7 +1640,8 @@ def _resumo_wikipedia(consulta: str):
         return ""
     titulo = achados[0]["title"]
     dados = json.loads(_baixar("https://pt.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(titulo.replace(" ", "_"))))
-    return (dados.get("extract") or "").strip()
+    img = ((dados.get("thumbnail") or {}).get("source") or "")
+    return (dados.get("extract") or "").strip() + (f"\n@@IMG@@{img}" if img else "")
 
 
 def responder_pergunta(consulta: str):
@@ -1687,7 +1688,11 @@ def responder_pergunta(consulta: str):
     texto = (texto or "").strip()
     if not texto:
         return False, "Nao consegui montar uma resposta."
-    _ui("resposta", f"{consulta[:60]}|||{texto}|||Fonte: {origem}")
+    img = ""
+    if "@@IMG@@" in texto:
+        texto, _, img = texto.partition("@@IMG@@")
+        texto = texto.strip()
+    _ui("resposta", f"{consulta[:60]}|||{texto}|||Fonte: {origem}|||{img.strip()}")
     return True, texto
 
 
@@ -3071,6 +3076,31 @@ def reuniao_alternar():
     falar(msg)
 
 
+def ata_trello_acao(acao: dict):
+    """Heitor mandou a ata no chat pedindo os cards: le o arquivo, extrai tarefas e cria no Trello."""
+    caminho = str(acao.get("caminho", "") or ARQUIVO_ATUAL[0] or "")
+    if not caminho or not os.path.exists(caminho):
+        return False, "Nao achei o arquivo da ata. Anexa ele no pop-up e pede de novo."
+    texto = ""
+    try:
+        if caminho.lower().endswith(".pdf"):
+            from pypdf import PdfReader
+            texto = "\n".join((p.extract_text() or "") for p in PdfReader(caminho).pages)
+        else:
+            texto = open(caminho, encoding="utf-8", errors="ignore").read()
+    except Exception as e:  # noqa: BLE001
+        return False, f"Nao consegui ler a ata: {str(e)[:80]}"
+    if not texto.strip():
+        return False, "A ata veio sem texto legivel."
+    ata = REUNIAO.montar_ata([("ata", texto[:12000])], perguntar)
+    n = len(ata.get("tarefas", []))
+    if not n:
+        return True, "Li a ata, mas nao achei tarefa nenhuma para virar card."
+    criados = REUNIAO.tarefas_para_trello(ata, lambda t, p, d: trello_criar(t, "", p, d), caminho)
+    ok_n = sum(1 for c, _ in criados if c)
+    return ok_n > 0, f"Criei {ok_n} de {n} cards no Trello a partir da ata."
+
+
 def reuniao_acao(acao: dict):
     if REUNIAO is None:
         return False, "O modulo de reuniao nao esta disponivel."
@@ -3101,14 +3131,10 @@ def reuniao_acao(acao: dict):
             md, pdf = REUNIAO.salvar_ata(ata, trechos)
             _REUNIAO_ATA[0] = (ata, pdf)
             n = len(ata.get("tarefas", []))
-            criados_msg = ""
-            if n and _config().get("reuniao_trello_auto", True):
-                criados = REUNIAO.tarefas_para_trello(ata, lambda t, p, d: trello_criar(t, "", p, d), pdf)
-                ok_n = sum(1 for c, _ in criados if c)
-                criados_msg = f" Criei {ok_n} de {n} cartoes no Trello."
-                _REUNIAO_ATA[0] = None
-            _ui("resposta", f"{ata.get('titulo','Ata')}|||{ata.get('resumo','')}\n\nAta salva em {pdf}\n{n} tarefa(s) detectada(s).{criados_msg}|||reuniao")
-            return True, f"Ata pronta: {ata.get('titulo','')}. {n} tarefa(s) detectada(s).{criados_msg}"
+            # Trello NAO e automatico: so quando o Heitor mandar a ata no chat e pedir os cards
+            _ui("resposta", f"{ata.get('titulo','Ata')}|||{ata.get('resumo','')}\n\nAta em PDF salva em Downloads: {pdf}\n{n} tarefa(s) detectada(s). Manda a ata no chat pedindo os cards que eu crio no Trello.|||reuniao")
+            return True, (f"Ata pronta e salva em Downloads. {n} tarefa(s) detectada(s). "
+                          "Quando quiser os cards, me manda a ata no chat pedindo para criar no Trello.")
         if op == "entrar":
             link = str(acao.get("link", ""))
             if not link:
@@ -5489,6 +5515,8 @@ def executar_acao(acao):
             return trello_acao(acao)
         if tipo == "reuniao":
             return reuniao_acao(acao)
+        if tipo == "ata_trello":
+            return ata_trello_acao(acao)
         if tipo == "ocr":
             return ocr_acao(acao)
         if tipo == "shelf":

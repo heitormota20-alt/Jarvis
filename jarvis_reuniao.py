@@ -204,9 +204,13 @@ def _pdf_simples(caminho, texto):
 
 
 def salvar_ata(ata, trechos):
+    # PDF vai para Downloads (onde o Heitor acha e pode mandar no chat); MD fica em reunioes/
+    downloads = os.path.join(os.path.expanduser("~"), "Downloads")
+    pasta = downloads if os.path.isdir(downloads) else PASTA_REUNIOES
+    os.makedirs(pasta, exist_ok=True)
     os.makedirs(PASTA_REUNIOES, exist_ok=True)
     carimbo = dt.datetime.now().strftime("%Y-%m-%d_%H%M")
-    base = os.path.join(PASTA_REUNIOES, f"ata-{carimbo}")
+    base = os.path.join(pasta, f"ata-{carimbo}")
     texto = ata_markdown(ata, trechos)
     with open(base + ".md", "w", encoding="utf-8") as f:
         f.write(texto)

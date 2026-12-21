@@ -1217,6 +1217,29 @@ def _zapmod():
     return jarvis_whatsapp
 
 
+_PIX_CACHE = {}
+
+
+def _pixmap_url(url):
+    if not url:
+        return None
+    if url in _PIX_CACHE:
+        return _PIX_CACHE[url]
+    _PIX_CACHE[url] = None
+    def _baixar():
+        try:
+            import urllib.request
+            from PySide6.QtGui import QPixmap
+            req = urllib.request.Request(url, headers={"User-Agent": "Jarvis/1.0"})
+            dados = urllib.request.urlopen(req, timeout=6).read()
+            pix = QPixmap(); pix.loadFromData(dados)
+            _PIX_CACHE[url] = pix
+        except Exception:  # noqa: BLE001
+            pass
+    threading.Thread(target=_baixar, daemon=True).start()
+    return None
+
+
 class Ilha(QWidget):
     def __init__(self, ponte: Ponte):
         super().__init__()
@@ -1323,10 +1346,11 @@ class Ilha(QWidget):
             return
         if estado == "resposta":
             titulo, _, resto = texto.partition("|||")
-            corpo, _, origem = resto.partition("|||")
+            corpo, _, resto2 = resto.partition("|||")
+            origem, _, img = resto2.partition("|||")
             palavras = len(corpo.split())
             self.empurrar_aviso({"app": "Pesquisa", "titulo": titulo or "Resposta", "texto": corpo,
-                                 "origem": origem, "tipo": "resposta", "dur": min(22.0, 6 + palavras * 0.4)})
+                                 "origem": origem, "img": img.strip(), "tipo": "resposta", "dur": min(22.0, 6 + palavras * 0.4)})
             return
         if estado == "clima":                       # widget de clima (pedido de voz ou "bom dia")
             try:
@@ -1640,6 +1664,8 @@ class Ilha(QWidget):
         linhas = max(1, min(3 if av["tipo"] == "resposta" else 2, math.ceil(alt_txt / fm.lineSpacing())))
         av["w"] = larg
         av["h"] = float(max(44, 10 + 16 + linhas * fm.lineSpacing() + 10))
+        if av["tipo"] == "resposta":
+            av["h"] += 92.0  # faixa de imagem no topo (layout B aprovado)
         av["linhas"] = linhas
         if av.get("botoes"):
             av["h"] += 30.0
@@ -3436,6 +3462,39 @@ class Ilha(QWidget):
             return self._aviso_zap(p, r, av, t)
         if av["tipo"] == "zapmsg":
             return self._aviso_zapmsg(p, r, av)
+
+        if av["tipo"] == "resposta":
+            # layout B: faixa de imagem no topo, titulo lime, fonte embaixo
+            faixa = QRectF(r.left() + 12, r.top() + 10, r.width() - 24, 80)
+            p.save()
+            caminho = QPainterPath(); caminho.addRoundedRect(faixa, 12, 12)
+            p.setClipPath(caminho)
+            p.fillRect(faixa, QColor(24, 38, 10))
+            pix = _pixmap_url(av.get("img", ""))
+            if pix is not None and not pix.isNull():
+                esc = pix.scaled(int(faixa.width()), int(faixa.height()), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+                p.drawPixmap(int(faixa.left() + (faixa.width() - esc.width()) / 2),
+                             int(faixa.top() + (faixa.height() - esc.height()) / 2), esc)
+            else:
+                desenhar_mascote_simples(p, faixa.right() - 56, faixa.center().y(), 54, t, (0.0, 0.0), "ocioso", None, QColor(182, 230, 30))
+            p.restore()
+            x0 = r.left() + 16
+            larg_txt = r.width() - 32
+            p.setPen(QColor(182, 230, 30)); p.setFont(fonte(9, QFont.DemiBold))
+            p.drawText(QRectF(x0, faixa.bottom() + 8, larg_txt, 16), Qt.AlignLeft | Qt.AlignVCenter,
+                       QFontMetrics(p.font()).elidedText(av["titulo"].upper(), Qt.ElideRight, int(larg_txt)))
+            p.setPen(QColor(235, 240, 225)); p.setFont(fonte(9))
+            fm2 = QFontMetrics(p.font())
+            area2 = QRectF(x0, faixa.bottom() + 26, larg_txt, fm2.lineSpacing() * av["linhas"] + 2)
+            texto2 = av.get("texto", "")
+            alt2 = fm2.boundingRect(0, 0, int(larg_txt), 2000, Qt.TextWordWrap, texto2).height()
+            if alt2 > area2.height() + 2:
+                texto2 = texto2[: max(10, int(len(texto2) * area2.height() / alt2) - 3)].rstrip() + "..."
+            p.drawText(area2, Qt.AlignLeft | Qt.TextWordWrap, texto2)
+            if av.get("origem"):
+                p.setPen(QColor(150, 160, 140)); p.setFont(fonte(8))
+                p.drawText(QRectF(x0, r.bottom() - 20, larg_txt, 14), Qt.AlignLeft | Qt.AlignVCenter, av["origem"])
+            return None
         base = QColor(CORES_APP.get(av["app"], _acento_base().name()))
         logo_app(p, "?" if av["tipo"] == "resposta" else av["app"], r.left() + 27, r.top() + r.height() / 2, 24, base)
         x0 = r.left() + 50
