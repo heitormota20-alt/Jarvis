@@ -5508,13 +5508,9 @@ class Ilha(QWidget):
         threading.Thread(target=_jv().processar_texto, args=(txt,), daemon=True).start()
 
     def abrir_chat(self):
-        self.pagina = 12
-        self.fixa = True
-        self.ultimo_dentro = time.time()
-        self.ultima_atividade = time.time()
-        self.chat_scroll = 0
-        self._ajustar(True)
-        QTimer.singleShot(120, self._chat_foco)
+        # conversa saiu da ilha: vive so no pop-up livre (Ctrl+Alt+J)
+        if getattr(self, "chat_win", None):
+            self.chat_win.mostrar()
 
     def _chat_foco(self):
         try:
