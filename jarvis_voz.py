@@ -3064,6 +3064,13 @@ _REUNIAO_GRAVADOR = [None]
 _REUNIAO_ATA = [None]          # (ata, caminho_pdf) esperando aprovacao p/ Trello
 
 
+def reuniao_alternar():
+    """Ctrl+Alt+R: comeca a gravar ou encerra (ata + Trello), sem precisar de voz."""
+    op = "encerrar" if _REUNIAO_GRAVADOR[0] is not None else "iniciar"
+    ok, msg = reuniao_acao({"op": op})
+    falar(msg)
+
+
 def reuniao_acao(acao: dict):
     if REUNIAO is None:
         return False, "O modulo de reuniao nao esta disponivel."

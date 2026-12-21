@@ -6810,6 +6810,7 @@ def _hotkey(ponte: Ponte) -> None:
         u.RegisterHotKey(None, 4, 0x0002 | 0x0001 | 0x4000, ord("C"))   # Ctrl+Alt+C: abrir o chat
         u.RegisterHotKey(None, 5, 0x0002 | 0x0001 | 0x4000, ord("M"))   # Ctrl+Alt+M: mutar / desmutar o Jarvis
         u.RegisterHotKey(None, 6, 0x0002 | 0x0001 | 0x4000, ord("S"))   # Ctrl+Alt+S: selecionar trecho da tela
+        u.RegisterHotKey(None, 7, 0x0002 | 0x0001 | 0x4000, ord("R"))   # Ctrl+Alt+R: gravar/encerrar reuniao
         msg = wintypes.MSG()
         while u.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
             if msg.message == 0x0312:
@@ -6821,6 +6822,8 @@ def _hotkey(ponte: Ponte) -> None:
                     _jv().alternar_mudo()
                 elif msg.wParam == 6:
                     ponte.captura.emit()
+                elif msg.wParam == 7:
+                    threading.Thread(target=_jv().reuniao_alternar, daemon=True).start()
                 elif CC is not None:
                     ok = CC.responder("allow" if msg.wParam == 2 else "deny")
                     print("atalho de teclado:", "permitir" if msg.wParam == 2 else "negar", "->", ok, flush=True)
