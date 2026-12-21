@@ -98,3 +98,17 @@ Gerar um release novo: mude o número em `instalador/VERSAO` e envie para o main
   "pesquisa X no grok", "pesquisa X no bing", "pesquisa X no google em
   pop-up". O pop-up e uma janela estilo app do Chrome, flutuante e sem
   barra de abas. Teste offline: `python jarvis_busca.py --autoteste`.
+
+## Reuniao: gravar call, ata em PDF e tarefas no Trello
+
+Sem robo na call: o Jarvis grava pelo seu computador (microfone = "eu", som do
+sistema via WASAPI loopback = "os outros"), funciona em Meet, Zoom, Teams etc.
+
+- "Jarvis, grava a reuniao" — comeca a gravar (avise quem esta na call: LGPD).
+- "Jarvis, encerra a reuniao" — transcreve com faster-whisper separando eu/outros,
+  monta a ata (resumo, decisoes, tarefas com responsavel e prazo, pendencias) e
+  salva em `reunioes/ata-AAAA-MM-DD_HHMM.md` e `.pdf`.
+- "Jarvis, manda pro Trello" — so depois da sua aprovacao, cria um cartao por
+  tarefa da ata, com prazo e a ata citada na descricao.
+
+Autoteste: `python jarvis_reuniao.py --autoteste`

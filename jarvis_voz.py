@@ -107,6 +107,11 @@ except Exception as _e:  # noqa: BLE001
     BUSCA = None
     print("(busca web indisponivel:", _e, ")")
 try:
+    import jarvis_reuniao as REUNIAO    # grava call (mic + som do sistema), ata em PDF e tarefas p/ Trello
+except Exception as _e:  # noqa: BLE001
+    REUNIAO = None
+    print("(reuniao indisponivel:", _e, ")")
+try:
     import jarvis_habitos as HAB
 except Exception as _e:  # noqa: BLE001
     HAB = None
@@ -564,6 +569,7 @@ Quando o usuario pedir algo que uma acao resolve, preencha "acao". As acoes poss
 18. {"tipo":"volume_app","app":"chrome" ou "spotify" ou "discord" ou "youtube"...,"nivel":0 a 100 ou "delta":-15/+15 ou "mudo":true/false} - volume so de UM programa (nao o volume geral). Use para "abaixa o Chrome", "Spotify em 40", "muta o Discord". Para o volume geral do PC continue usando a acao 4.
 Fechar programas e apertar atalhos de teclado sao feitos fora de voce (com confirmacao); se chegar um pedido de fechar programa ou de atalho aqui, diga que nao reconheceu esse programa ou atalho, nunca diga que fechou ou apertou.
 11. {"tipo":"trello","op":"resumo","quando":"hoje" ou "amanha" ou "semana" ou "atrasados"} - cartoes do Trello com prazo. Tambem: {"tipo":"trello","op":"criar","titulo":"...","lista":"...","prazo":"sexta"}, {"tipo":"trello","op":"mover","cartao":"...","lista":"..."}, {"tipo":"trello","op":"concluir","cartao":"..."}. So use op "criar" quando ele pedir EXPLICITAMENTE para criar/adicionar/anotar; quando ele pedir para ver/mostrar/listar/saber, use op "resumo" (ou "lista"), nunca crie. "Tarefa" do @NOME@ SEMPRE significa cartao do Trello: nunca pergunte em qual ferramenta, crie direto (se faltar o titulo use {"tipo":"trello","op":"perguntar_titulo"}), {"tipo":"trello","op":"lista","nome":"..."}.
+12. {"tipo":"reuniao","op":"iniciar"} - gravar a reuniao/call (mic + som do sistema). {"tipo":"reuniao","op":"encerrar"} - parar, transcrever e montar a ata. {"tipo":"reuniao","op":"trello"} - aprovar e criar no Trello as tarefas da ultima ata.
 
 VARIOS PEDIDOS NA MESMA FRASE: se o usuario pedir mais de uma coisa ("abre o Claude e toca Iron Man no Spotify", "abre o Chrome e depois pesquisa receita de bolo"), use "acao" como uma LISTA com uma acao para cada pedido, na ordem em que ele falou (no maximo 4). Ex.: {"fala":"Abrindo o Claude e tocando Iron Man.","acao":[{"tipo":"abrir_app","alvo":"Claude"},{"tipo":"tocar_spotify","busca":"musica","consulta":"Iron Man"}]}. Nunca deixe um dos pedidos de fora.
 
@@ -3052,6 +3058,59 @@ def trello_acao(acao: dict):
         return False, f"Nao consegui falar com o Trello: {str(e)[:80]}"
 
 
+_REUNIAO_GRAVADOR = [None]
+_REUNIAO_ATA = [None]          # (ata, caminho_pdf) esperando aprovacao p/ Trello
+
+
+def reuniao_acao(acao: dict):
+    if REUNIAO is None:
+        return False, "O modulo de reuniao nao esta disponivel."
+    op = acao.get("op", "iniciar")
+    try:
+        if op == "iniciar":
+            if _REUNIAO_GRAVADOR[0] is not None:
+                return True, "Ja estou gravando a reuniao."
+            g = REUNIAO.Gravador()
+            erro = g.iniciar()
+            _REUNIAO_GRAVADOR[0] = g
+            _ui("resposta", "Reuniao|||Gravando (microfone + som do sistema). Avise quem esta na call que esta sendo gravado.|||reuniao")
+            if erro:
+                return True, ("Gravando so o seu microfone: nao consegui capturar o som do sistema. "
+                              "E avisa a galera da call que esta gravando, por causa da LGPD.")
+            return True, "Gravando a reuniao. Avisa a galera da call que esta sendo gravado, por causa da LGPD. Quando acabar, fala: encerra a reuniao."
+        if op == "encerrar":
+            g = _REUNIAO_GRAVADOR[0]
+            if g is None:
+                return False, "Nao estou gravando nenhuma reuniao."
+            _REUNIAO_GRAVADOR[0] = None
+            mic, sistema = g.parar()
+            _ui("pensando", "Transcrevendo a reuniao e montando a ata...")
+            trechos = REUNIAO.transcrever(mic, sistema)
+            if not trechos:
+                return False, "Nao ouvi nada na gravacao, entao nao montei ata."
+            ata = REUNIAO.montar_ata(trechos, perguntar)
+            md, pdf = REUNIAO.salvar_ata(ata, trechos)
+            _REUNIAO_ATA[0] = (ata, pdf)
+            n = len(ata.get("tarefas", []))
+            _ui("resposta", f"{ata.get('titulo','Ata')}|||{ata.get('resumo','')}\n\nAta salva em {pdf}\n{n} tarefa(s) detectada(s). Fala 'manda pro Trello' para criar os cartoes.|||reuniao")
+            return True, (f"Ata pronta: {ata.get('titulo','')}. {n} tarefa(s) detectada(s). "
+                          "Se quiser os cartoes no Trello, fala: manda pro Trello.")
+        if op == "trello":
+            if not _REUNIAO_ATA[0]:
+                return False, "Nao tenho nenhuma ata esperando. Grava uma reuniao primeiro."
+            ata, pdf = _REUNIAO_ATA[0]
+            if not ata.get("tarefas"):
+                return True, "A ultima ata nao tinha tarefas, entao nao criei cartao nenhum."
+            criados = REUNIAO.tarefas_para_trello(
+                ata, lambda t, p, d: trello_criar(t, "", p, d), pdf)
+            _REUNIAO_ATA[0] = None
+            ok = sum(1 for c, _ in criados if c)
+            return ok > 0, f"Criei {ok} de {len(criados)} cartoes no Trello, com a ata citada na descricao."
+        return False, "Nao entendi o que fazer com a reuniao."
+    except Exception as e:  # noqa: BLE001
+        return False, f"Deu erro na reuniao: {str(e)[:100]}"
+
+
 def _separar_cartao(resto: str):
     """'revisar carrossel na lista A fazer para sexta' -> (titulo, lista, prazo)."""
     prazo = ""
@@ -5312,6 +5371,8 @@ def executar_acao(acao):
             return trocar_voz(acao)
         if tipo == "trello":
             return trello_acao(acao)
+        if tipo == "reuniao":
+            return reuniao_acao(acao)
         if tipo == "todoist":
             return todoist_acao(acao)
         if tipo == "claude_perm":
