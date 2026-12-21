@@ -5040,14 +5040,14 @@ class Ilha(QWidget):
             p.drawText(QRectF(x, area.top() + 60, 320, 40), Qt.AlignLeft | Qt.AlignVCenter,
                        f"{seg//3600:02d}:{seg//60%60:02d}:{seg%60:02d}")
             r = QRectF(x, area.bottom() - 52, 220, 38)
-            self._botao(p, r, "✓ Gravação concluída", True,
+            self._botao_painel(p, r, "✓ Gravação concluída", True,
                         lambda: threading.Thread(target=jv.reuniao_alternar, daemon=True).start())
         else:
             p.setPen(QColor(178, 186, 206)); p.setFont(fonte(9))
             p.drawText(QRectF(x, area.top() + 34, area.width() - 36, 36), Qt.AlignLeft | Qt.TextWordWrap,
                        "Grava mic + som do sistema, gera a ata em PDF nos Downloads. Cards do Trello só com a ata enviada no chat.")
             r = QRectF(x, area.bottom() - 52, 220, 38)
-            self._botao(p, r, "● Iniciar gravação", True,
+            self._botao_painel(p, r, "● Iniciar gravação", True,
                         lambda: threading.Thread(target=jv.reuniao_alternar, daemon=True).start())
 
     def _pagina_dispositivos(self, p, area):
