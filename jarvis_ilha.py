@@ -5039,7 +5039,17 @@ class Ilha(QWidget):
             p.setPen(QColor(245, 247, 252)); p.setFont(fonte(26, QFont.DemiBold))
             p.drawText(QRectF(x, area.top() + 60, 320, 40), Qt.AlignLeft | Qt.AlignVCenter,
                        f"{seg//3600:02d}:{seg//60%60:02d}:{seg%60:02d}")
-            r = QRectF(x, area.bottom() - 52, 220, 38)
+            # onda do audio
+            import random as _rnd
+            _rnd.seed(int(time.time()))
+            p.setBrush(QColor(182, 230, 30)); p.setPen(Qt.NoPen)
+            for k in range(42):
+                bx = x + k * 9
+                if bx > area.right() - 24:
+                    break
+                alt = 6 + _rnd.random() * 26
+                p.drawRoundedRect(QRectF(bx, area.top() + 128 - alt / 2, 5, alt), 2.5, 2.5)
+            r = QRectF(area.right() - 240, area.bottom() - 58, 222, 42)
             self._botao_painel(p, r, "✓ Gravação concluída", True,
                         lambda: threading.Thread(target=jv.reuniao_alternar, daemon=True).start())
         else:
