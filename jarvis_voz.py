@@ -3097,6 +3097,20 @@ def reuniao_acao(acao: dict):
             _ui("resposta", f"{ata.get('titulo','Ata')}|||{ata.get('resumo','')}\n\nAta salva em {pdf}\n{n} tarefa(s) detectada(s). Fala 'manda pro Trello' para criar os cartoes.|||reuniao")
             return True, (f"Ata pronta: {ata.get('titulo','')}. {n} tarefa(s) detectada(s). "
                           "Se quiser os cartoes no Trello, fala: manda pro Trello.")
+        if op == "entrar":
+            link = str(acao.get("link", ""))
+            if not link:
+                try:
+                    from PySide6.QtWidgets import QApplication
+                    clip = QApplication.clipboard().text()
+                    m = re.search(r"https?://\S+", clip or "")
+                    link = m.group(0) if m else ""
+                except Exception:  # noqa: BLE001
+                    pass
+            ok, msg = REUNIAO.entrar_call(link)
+            if ok:
+                return True, "Mandei o robo para a call. Aceita ele na sala de espera que ele grava e monta a ata no fim."
+            return False, msg
         if op == "trello":
             if not _REUNIAO_ATA[0]:
                 return False, "Nao tenho nenhuma ata esperando. Grava uma reuniao primeiro."
@@ -4501,6 +4515,35 @@ def atalho_direto(fala: str):
         if r_board:
             _ui("ok", "Board")
             return r_board, {"tipo": "nada"}
+
+
+    # reuniao / OCR / shelf / busca: antes da agenda e do cerebro (senao "reuniao" vira agenda)
+    if re.search(r"\b(grava|gravar|inicia|comeca|comecar)\b.*\breuniao\b|\breuniao\b.*\b(grava|gravar)\b", t):
+        return f"{ok}", {"tipo": "reuniao", "op": "iniciar"}
+    if re.search(r"\b(encerra|encerrar|termina|terminar|para|parar|finaliza)\b.*\breuniao\b", t):
+        return f"{ok}", {"tipo": "reuniao", "op": "encerrar"}
+    if re.search(r"\b(manda|envia|cria|joga)\b.*\btrello\b", t) and _REUNIAO_ATA[0]:
+        return f"{ok}", {"tipo": "reuniao", "op": "trello"}
+    m = re.search(r"https?://\S+", fala)
+    if re.search(r"\b(entra|entrar|participa|coloca o bot|bot)\b.*\b(reuniao|call|meet|zoom|teams)\b", t) or (m and re.search(r"\b(entra|reuniao|call)\b", t)):
+        return f"{ok}", {"tipo": "reuniao", "op": "entrar", "link": m.group(0) if m else ""}
+    if re.search(r"\b(le|ler|leia|ocr|transcreve|transcrever)\b.*\b(tela|arquivo|imagem|print)\b", t):
+        return f"{ok}", {"tipo": "ocr", "op": "arquivo" if re.search(r"arquivo|imagem|print", t) else "tela"}
+    m = re.search(r"\b(converte|converter|transforma|comprime|compacta|zipa)\b.*\b(pdf|png|jpg|jpeg|webp|zip)\b", t)
+    if m:
+        return f"{ok}", {"tipo": "shelf", "op": "converter", "formato": m.group(2)}
+    if re.search(r"\b(comprime|compacta|zipa)\b", t) and ARQUIVO_ATUAL[0]:
+        return f"{ok}", {"tipo": "shelf", "op": "converter", "formato": "zip"}
+    m = re.match(r"^(?:pesquisa|pesquisar|busca|buscar|procura|procurar)\s+(.+)$", t)
+    if m:
+        c = m.group(1)
+        site = next((x for x in ("youtube", "grok", "bing", "perplexity", "google") if re.search(rf"\b{x}\b", c)), "")
+        popup = bool(re.search(r"\bpop-?up\b", c))
+        termo = re.sub(r"\b(no|na|pelo|em)?\s*(youtube|google|bing|grok|perplexity)\b", " ", c)
+        termo = _tirar_artigos(re.sub(r"\s+", " ", re.sub(r"\b(em\s+)?pop-?up\b", " ", termo)))
+        if site or popup:
+            return f"{ok} Pesquisando.", {"tipo": "pesquisar", "site": site or "google", "termo": termo, "popup": popup}
+        return f"{ok} Pesquisando.", {"tipo": "responder", "consulta": termo}
 
     # criar evento na Agenda do Google: ainda nao da (so leitura). Avisa em vez de virar lembrete com a frase inteira
     if _RE_AGENDA.search(t) and _RE_CRIAR_EVENTO.search(t) and not _RE_RECADO.search(t):

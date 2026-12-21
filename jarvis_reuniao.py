@@ -255,3 +255,32 @@ if __name__ == "__main__":
     import sys
     if "--autoteste" in sys.argv:
         _autoteste()
+
+
+def entrar_call(link: str, chave: str = "", nome: str = "Jarvis"):
+    """Bot na call via Recall.ai (pago por hora). Precisa de recall_api_key no config.
+    Devolve (ok, mensagem_ou_id_do_bot)."""
+    import urllib.request
+    if not link:
+        return False, "Me passa o link da reuniao (cola ele ou fala: entra na reuniao e cola o link)."
+    if not chave:
+        chave = os.environ.get("RECALL_API_KEY", "")
+    if not chave:
+        try:
+            cfg = json.load(open(os.path.join(PASTA, "jarvis_config.json"), encoding="utf-8-sig"))
+            chave = str(cfg.get("recall_api_key", "")).strip()
+        except Exception:  # noqa: BLE001
+            pass
+    if not chave:
+        return False, ("Para eu entrar como robo na call preciso da chave do Recall.ai "
+                       "(recall_api_key no jarvis_config.json). Sem ela, gravo pelo teu computador: fala 'grava a reuniao'.")
+    corpo = json.dumps({"meeting_url": link, "bot_name": nome,
+                        "recording_config": {"transcript": {"provider": {"recallai_streaming": {}}}}}).encode()
+    req = urllib.request.Request("https://us-east-1.recall.ai/api/v1/bot/", data=corpo, method="POST",
+                                 headers={"Authorization": f"Token {chave}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            dados = json.loads(r.read())
+        return True, str(dados.get("id", ""))
+    except Exception as e:  # noqa: BLE001
+        return False, f"O Recall recusou: {str(e)[:100]}"

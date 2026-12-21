@@ -23,6 +23,7 @@ import ctypes
 import os
 import re
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -1184,6 +1185,7 @@ class Ponte(QObject):
     dados = Signal(dict)
     chat = Signal()       # o historico do chat mudou
     abrir = Signal()      # abrir a janela do chat
+    captura = Signal()    # Ctrl+Alt+S: selecionar trecho (copiar/transcrever/traduzir)
 
 
 def _excluir_da_captura(win_id, excluir: bool = True) -> bool:
@@ -2059,7 +2061,7 @@ class Ilha(QWidget):
                 _jv().ARQUIVO_ATUAL[0] = novos[-1]       # o Jarvis agora conversa sobre este arquivo
                 nome = os.path.basename(novos[-1])
                 self.empurrar_aviso({"app": "Arquivo", "titulo": nome[:40],
-                                     "texto": 'Pergunte: "resume esse arquivo" ou "o que diz nesse documento".',
+                                     "texto": 'Fala: "converte pra PDF", "converte pra PNG", "comprime esse arquivo" ou "resume esse arquivo".',
                                      "tipo": "resposta", "dur": 7.0})
             except Exception:  # noqa: BLE001
                 pass
@@ -6780,6 +6782,7 @@ def _hotkey(ponte: Ponte) -> None:
         u.RegisterHotKey(None, 3, 0x0002 | 0x0001 | 0x4000, ord("N"))   # Ctrl+Alt+N: negar (Claude Code)
         u.RegisterHotKey(None, 4, 0x0002 | 0x0001 | 0x4000, ord("C"))   # Ctrl+Alt+C: abrir o chat
         u.RegisterHotKey(None, 5, 0x0002 | 0x0001 | 0x4000, ord("M"))   # Ctrl+Alt+M: mutar / desmutar o Jarvis
+        u.RegisterHotKey(None, 6, 0x0002 | 0x0001 | 0x4000, ord("S"))   # Ctrl+Alt+S: selecionar trecho da tela
         msg = wintypes.MSG()
         while u.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
             if msg.message == 0x0312:
@@ -6789,6 +6792,8 @@ def _hotkey(ponte: Ponte) -> None:
                     ponte.abrir.emit()
                 elif msg.wParam == 5:
                     _jv().alternar_mudo()
+                elif msg.wParam == 6:
+                    ponte.captura.emit()
                 elif CC is not None:
                     ok = CC.responder("allow" if msg.wParam == 2 else "deny")
                     print("atalho de teclado:", "permitir" if msg.wParam == 2 else "negar", "->", ok, flush=True)
@@ -7204,7 +7209,7 @@ class ChatJanela(QWidget):
         self.setWindowTitle("Jarvis - Chat")
         if os.path.exists(os.path.join(PASTA, "jarvis.ico")):
             self.setWindowIcon(QIcon(os.path.join(PASTA, "jarvis.ico")))
-        self.resize(620, 640)  # pop-up central de conversa (config "popup_central": false volta ao canto)
+        self.resize(640, 520)  # pop-up de conversa embaixo, no centro (igual ao Muse no desktop)
         self.setStyleSheet("""
             QWidget { background: #14161d; color: #e6e9f2; font-family: 'Segoe UI'; font-size: 10pt; }
             QTextBrowser { background: #101208; border: none; }
@@ -7235,7 +7240,7 @@ class ChatJanela(QWidget):
         lay.addWidget(self.falar)
         baixo = QHBoxLayout()
         self.campo = QLineEdit()
-        self.campo.setPlaceholderText("Escreva para o Jarvis... (ou fale 'Jarvis, ...')")
+        self.campo.setPlaceholderText("Mensagem")
         self.campo.returnPressed.connect(self._enviar)
         enviar = QPushButton("Enviar")
         enviar.clicked.connect(self._enviar)
@@ -7271,7 +7276,7 @@ class ChatJanela(QWidget):
             try:
                 tela = QGuiApplication.primaryScreen().availableGeometry()
                 if _config().get("popup_central", True):
-                    self.move(tela.center().x() - self.width() // 2, tela.center().y() - self.height() // 2)
+                    self.move(tela.center().x() - self.width() // 2, tela.bottom() - self.height() - 28)
                 else:
                     self.move(tela.right() - self.width() - 16, tela.bottom() - self.height() - 16)
             except Exception:  # noqa: BLE001
@@ -7307,6 +7312,100 @@ class ChatJanela(QWidget):
         self.vista.setHtml("".join(partes))
         sb = self.vista.verticalScrollBar()
         sb.setValue(sb.maximum())
+
+
+class CapturaTrecho(QWidget):
+    """Ctrl+Alt+S: congela a tela, arrasta para selecionar e escolhe Copiar/Transcrever/Traduzir."""
+
+    def __init__(self):
+        super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
+        self.setCursor(Qt.CrossCursor)
+        self.inicio = self.fim = None
+        self.foto = None
+        self.botoes = []
+
+    def mostrar(self):
+        tela = QGuiApplication.primaryScreen()
+        self.foto = tela.grabWindow(0)
+        self.setGeometry(tela.geometry())
+        self.inicio = self.fim = None
+        self.botoes = []
+        self.showFullScreen()
+        self.raise_(); self.activateWindow(); self.setFocus()
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        if self.foto:
+            p.drawPixmap(0, 0, self.foto)
+        p.fillRect(self.rect(), QColor(0, 0, 0, 90))
+        if self.inicio and self.fim:
+            r = QRect(self.inicio, self.fim).normalized()
+            if self.foto:
+                p.drawPixmap(r, self.foto, r)
+            p.setPen(QPen(QColor("#b6e61e"), 2)); p.setBrush(Qt.NoBrush); p.drawRect(r)
+            if self.botoes:
+                for rect, rotulo, _ in self.botoes:
+                    p.setBrush(QColor(16, 18, 8, 235)); p.setPen(QPen(QColor("#b6e61e"), 1))
+                    p.drawRoundedRect(rect, 10, 10)
+                    p.setPen(QColor("#f2f2ea")); p.setFont(fonte(9, QFont.DemiBold))
+                    p.drawText(rect, Qt.AlignCenter, rotulo)
+        else:
+            p.setPen(QColor("#ffffff")); p.setFont(fonte(11, QFont.DemiBold))
+            p.drawText(self.rect(), Qt.AlignHCenter | Qt.AlignTop, "\nArraste para selecionar o trecho · Esc cancela")
+
+    def mousePressEvent(self, e):
+        for rect, _, acao in self.botoes:
+            if rect.contains(e.position().toPoint()):
+                acao(); return
+        self.inicio = self.fim = e.position().toPoint(); self.botoes = []; self.update()
+
+    def mouseMoveEvent(self, e):
+        if self.inicio:
+            self.fim = e.position().toPoint(); self.update()
+
+    def mouseReleaseEvent(self, e):
+        if not self.inicio:
+            return
+        r = QRect(self.inicio, self.fim).normalized()
+        if r.width() < 8 or r.height() < 8:
+            self.inicio = self.fim = None; self.update(); return
+        y = min(r.bottom() + 10, self.height() - 48)
+        x = max(8, min(r.left(), self.width() - 340))
+        self.botoes = [(QRect(x + i * 112, y, 104, 36), rot, (lambda m=modo: self._agir(m, r)))
+                       for i, (rot, modo) in enumerate((("Copiar", "copiar"), ("Transcrever", "ocr"), ("Traduzir", "traduzir")))]
+        self.update()
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key_Escape:
+            self.hide()
+
+    def _agir(self, modo, r):
+        recorte = self.foto.copy(r)
+        self.hide()
+        from PySide6.QtWidgets import QApplication
+        if modo == "copiar":
+            QApplication.clipboard().setPixmap(recorte)
+            return
+        caminho = os.path.join(tempfile.gettempdir(), "jarvis_trecho.png")
+        recorte.save(caminho)
+        def run():
+            try:
+                import jarvis_ocr
+                texto = jarvis_ocr.ocr_imagem(caminho)
+            except Exception:  # noqa: BLE001
+                texto = ""
+            if not texto:
+                _jv()._ui("resposta", "Trecho|||Nao achei texto nesse trecho.|||OCR")
+                return
+            if modo == "traduzir":
+                try:
+                    texto = _jv().perguntar([{"role": "system", "content": "Traduza para portugues do Brasil. Responda so a traducao."},
+                                             {"role": "user", "content": texto}])
+                except Exception:  # noqa: BLE001
+                    pass
+            QTimer.singleShot(0, lambda: QApplication.clipboard().setText(texto))
+            _jv()._ui("resposta", f"{'Traducao' if modo == 'traduzir' else 'Texto do trecho'}|||{texto[:1500]}|||OCR")
+        threading.Thread(target=run, daemon=True).start()
 
 
 # ------------------------------------------------------------------ inicio
@@ -7502,6 +7601,9 @@ def iniciar(funcao_jarvis) -> None:
     bandeja = QSystemTrayIcon(_icone(), app)
     menu = QMenu()
     chat_win = ChatJanela(ponte)
+    captura_win = CapturaTrecho()
+    ilha.captura_win = captura_win
+    ponte.captura.connect(captura_win.mostrar)
     ilha.chat_win = chat_win            # mantem a janela viva
     jv.CHAT_CB[0] = ponte.chat.emit
     jv.ABRIR_CHAT[0] = ponte.abrir.emit
