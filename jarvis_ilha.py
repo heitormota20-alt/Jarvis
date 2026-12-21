@@ -5024,41 +5024,83 @@ class Ilha(QWidget):
 
     def _pagina_reuniao(self, p, area):
         jv = _jv()
-        gravando = getattr(jv, "_REUNIAO_GRAVADOR", [None])[0] is not None
-        x = area.left() + 18
-        p.setFont(fonte(11, QFont.DemiBold)); p.setPen(QColor(245, 247, 252))
-        p.drawText(QRectF(x, area.top() + 6, 300, 22), Qt.AlignLeft | Qt.AlignVCenter, "Reunião")
-        if gravando:
-            g = jv._REUNIAO_GRAVADOR[0]
-            seg = int(time.time() - getattr(g, "inicio", time.time()))
-            p.setBrush(QColor(255, 59, 48)); p.setPen(Qt.NoPen)
-            if int(time.time() * 2) % 2 == 0:
-                p.drawEllipse(QPointF(x + 6, area.top() + 48), 5, 5)
-            p.setPen(QColor(182, 230, 30)); p.setFont(fonte(9, QFont.DemiBold))
-            p.drawText(QRectF(x + 16, area.top() + 38, 300, 20), Qt.AlignLeft | Qt.AlignVCenter, "GRAVANDO · mic + som do sistema")
-            p.setPen(QColor(245, 247, 252)); p.setFont(fonte(26, QFont.DemiBold))
-            p.drawText(QRectF(x, area.top() + 60, 320, 40), Qt.AlignLeft | Qt.AlignVCenter,
+        g = getattr(jv, "_REUNIAO_GRAVADOR", [None])[0]
+        x = area.left() + 22
+        larg = area.width() - 44
+        lime = QColor(182, 230, 30)
+        if g is not None:
+            pausado = getattr(g, "pausado", False)
+            seg = int(g.duracao()) if hasattr(g, "duracao") else int(time.time() - getattr(g, "inicio", time.time()))
+            # topo: ponto + estado centrado, "mic + som do sistema" a direita
+            rotulo = "PAUSADO" if pausado else "GRAVANDO REUNIÃO"
+            p.setFont(fonte(10, QFont.DemiBold))
+            tw = p.fontMetrics().horizontalAdvance(rotulo)
+            cx = area.center().x() - tw / 2
+            p.setBrush(QColor(245, 180, 20) if pausado else QColor(255, 59, 48)); p.setPen(Qt.NoPen)
+            if pausado or int(time.time() * 2) % 2 == 0:
+                p.drawEllipse(QPointF(cx - 14, area.top() + 16), 5, 5)
+            p.setPen(lime)
+            p.drawText(QRectF(cx, area.top() + 6, tw + 4, 20), Qt.AlignLeft | Qt.AlignVCenter, rotulo)
+            p.setPen(QColor(150, 158, 182)); p.setFont(fonte(9))
+            p.drawText(QRectF(area.right() - 202, area.top() + 6, 180, 20),
+                       Qt.AlignRight | Qt.AlignVCenter, "mic + som do sistema")
+            # tempo grande
+            p.setPen(QColor(245, 247, 252)); p.setFont(fonte(34, QFont.DemiBold))
+            p.drawText(QRectF(x, area.top() + 34, 340, 52), Qt.AlignLeft | Qt.AlignVCenter,
                        f"{seg//3600:02d}:{seg//60%60:02d}:{seg%60:02d}")
-            # onda do audio
+            p.setPen(QColor(150, 158, 182)); p.setFont(fonte(9))
+            p.drawText(QRectF(x, area.top() + 90, larg, 34), Qt.AlignLeft | Qt.TextWordWrap,
+                       "Ata em PDF nos Downloads ao concluir · cards do Trello só com a ata enviada no chat")
+            # onda
             import random as _rnd
             _rnd.seed(int(time.time()))
-            p.setBrush(QColor(182, 230, 30)); p.setPen(Qt.NoPen)
-            for k in range(42):
-                bx = x + k * 9
-                if bx > area.right() - 24:
-                    break
-                alt = 6 + _rnd.random() * 26
-                p.drawRoundedRect(QRectF(bx, area.top() + 128 - alt / 2, 5, alt), 2.5, 2.5)
-            r = QRectF(area.right() - 240, area.bottom() - 58, 222, 42)
+            p.setBrush(lime); p.setPen(Qt.NoPen)
+            n = int(larg // 11)
+            for k in range(n):
+                alt = 6 + _rnd.random() * 30
+                p.drawRoundedRect(QRectF(x + k * 11, area.top() + 150 - alt / 2, 6, alt), 3, 3)
+            # pause/play circular a esquerda
+            rp = QRectF(x, area.bottom() - 108, 54, 54)
+            p.setBrush(QColor(255, 255, 255, 26)); p.setPen(Qt.NoPen)
+            p.drawEllipse(rp)
+            p.setBrush(QColor(245, 247, 252))
+            if pausado:
+                tri = QPainterPath()
+                tri.moveTo(rp.center().x() - 5, rp.center().y() - 8)
+                tri.lineTo(rp.center().x() + 8, rp.center().y())
+                tri.lineTo(rp.center().x() - 5, rp.center().y() + 8)
+                tri.closeSubpath(); p.drawPath(tri)
+            else:
+                p.drawRoundedRect(QRectF(rp.center().x() - 8, rp.center().y() - 8, 5, 16), 2, 2)
+                p.drawRoundedRect(QRectF(rp.center().x() + 3, rp.center().y() - 8, 5, 16), 2, 2)
+            self.alvos.append((rp, lambda: g.alternar_pausa()))
+            # concluir a direita
+            r = QRectF(area.right() - 262, area.bottom() - 108, 240, 54)
             self._botao_painel(p, r, "✓ Gravação concluída", True,
                         lambda: threading.Thread(target=jv.reuniao_alternar, daemon=True).start())
         else:
-            p.setPen(QColor(178, 186, 206)); p.setFont(fonte(9))
-            p.drawText(QRectF(x, area.top() + 34, area.width() - 36, 36), Qt.AlignLeft | Qt.TextWordWrap,
+            p.setFont(fonte(11, QFont.DemiBold)); p.setPen(QColor(245, 247, 252))
+            p.drawText(QRectF(x, area.top() + 6, 300, 22), Qt.AlignLeft | Qt.AlignVCenter, "Reunião")
+            p.setPen(QColor(150, 158, 182)); p.setFont(fonte(9))
+            p.drawText(QRectF(x, area.top() + 34, larg, 36), Qt.AlignLeft | Qt.TextWordWrap,
                        "Grava mic + som do sistema, gera a ata em PDF nos Downloads. Cards do Trello só com a ata enviada no chat.")
-            r = QRectF(x, area.bottom() - 52, 220, 38)
+            r = QRectF(x, area.top() + 84, 220, 42)
             self._botao_painel(p, r, "● Iniciar gravação", True,
                         lambda: threading.Thread(target=jv.reuniao_alternar, daemon=True).start())
+        # ultima ata
+        ata = getattr(jv, "_REUNIAO_ATA", [None])[0]
+        if ata:
+            import os as _os
+            nome = _os.path.basename(ata[1])
+            p.setPen(QPen(QColor(255, 255, 255, 26), 1))
+            p.drawLine(QPointF(x, area.bottom() - 42), QPointF(area.right() - 22, area.bottom() - 42))
+            p.setPen(QColor(190, 197, 216)); p.setFont(fonte(9))
+            p.drawText(QRectF(x, area.bottom() - 36, larg - 70, 20), Qt.AlignLeft | Qt.AlignVCenter,
+                       f"Última ata: {nome}")
+            ra = QRectF(area.right() - 82, area.bottom() - 36, 60, 20)
+            p.setPen(lime); p.setFont(fonte(9, QFont.DemiBold))
+            p.drawText(ra, Qt.AlignRight | Qt.AlignVCenter, "Abrir")
+            self.alvos.append((ra, lambda: __import__("os").startfile(ata[1])))
 
     def _pagina_dispositivos(self, p, area):
         lista = self.dados.get("bluetooth")

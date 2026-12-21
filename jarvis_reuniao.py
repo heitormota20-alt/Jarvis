@@ -31,6 +31,9 @@ class Gravador:
     def __init__(self):
         self.ativo = False
         self.inicio = 0.0
+        self.pausado = False
+        self._pausa_acum = 0.0
+        self._pausa_inicio = 0.0
         self._mic, self._sistema = [], []
         self._streams = []
         self.erro_loopback = ""
@@ -42,7 +45,7 @@ class Gravador:
         self.erro_loopback = ""
 
         def cb_mic(indata, frames, t, status):
-            if self.ativo:
+            if self.ativo and not self.pausado:
                 self._mic.append(indata[:, 0].copy())
 
         self._streams.append(sd.InputStream(samplerate=TAXA, channels=1, dtype="float32", callback=cb_mic))
@@ -93,8 +96,9 @@ class Gravador:
                             self._sistema.append(np.zeros(esperado - gravado, dtype="float32"))
                             gravado = esperado
                         mono = dados.mean(axis=1) if dados.ndim > 1 else dados
-                        self._sistema.append(mono.astype("float32"))
-                        gravado += len(mono)
+                        if not self.pausado:
+                            self._sistema.append(mono.astype("float32"))
+                            gravado += len(mono)
         except Exception as e:  # noqa: BLE001
             self.erro_loopback = f"som do sistema indisponivel: {str(e)[:100]}"
             print("reuniao: loopback falhou:", e)
@@ -103,6 +107,21 @@ class Gravador:
                 self._pronto_sis.set()
             except Exception:  # noqa: BLE001
                 pass
+
+    def alternar_pausa(self):
+        if self.pausado:
+            self._pausa_acum += time.time() - self._pausa_inicio
+            self.pausado = False
+        else:
+            self._pausa_inicio = time.time()
+            self.pausado = True
+        return self.pausado
+
+    def duracao(self):
+        if not self.inicio:
+            return 0.0
+        extra = (time.time() - self._pausa_inicio) if self.pausado else 0.0
+        return max(0.0, time.time() - self.inicio - self._pausa_acum - extra)
 
     def parar(self):
         self.ativo = False
