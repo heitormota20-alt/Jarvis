@@ -195,7 +195,13 @@ Responda SOMENTE em JSON valido, sem markdown, neste formato:
 {{"titulo":"...","resumo":"...","decisoes":["..."],
  "tarefas":[{{"titulo":"...","responsavel":"...","prazo":"AAAA-MM-DD ou vazio"}}],
  "pendencias":["..."]}}
-Regras: tarefa so entra se alguem se comprometeu ou foi solicitado algo concreto;
+Regras:
+- DECISAO: algo que ficou definido/combinado/aprovado ("ficou decidido", "vamos fazer assim", "fechado", escolha entre opcoes). Se alguem afirmou um rumo sem contestacao, e decisao.
+- TAREFA: compromisso ou pedido concreto com dono ("eu faco", "voce consegue", "preciso que", "fica de", "me manda", "ate sexta"). Inclua mesmo se o prazo nao foi dito.
+- PENDENCIA: duvida aberta, algo aguardando retorno, risco ou ponto sem definicao ("ainda nao sei", "depende de", "ficou de confirmar").
+- Varra a transcricao inteira item a item antes de responder; nao deixe compromisso passar.
+- Ignore falas do proprio Jarvis (avisos de gravacao, LGPD, "ata pronta").
+- Resumo em 3-6 frases, cobrindo objetivo, principais pontos e resultado.
 responsavel e o nome dito na reuniao (ou "eu" se for o dono do computador);
 prazo so se foi dito (converta "sexta", "amanha" usando a data de hoje: {hoje}).
 Nao invente nada que nao esteja na transcricao.
