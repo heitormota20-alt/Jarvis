@@ -7300,8 +7300,10 @@ class ChatJanela(QWidget):
 
     def _redimensionar(self) -> None:
         conv = min(self._altura_conversa(), self._conv_max())
-        topo = (conv + 16) if conv else (self.PILL_H + 16)
-        alt = self.MARG + topo + self.AV_R + self.CARD_H + self.MARG
+        if conv:      # painel unico: avatar na borda de cima, conversa dentro, caixa de mensagem embaixo
+            alt = self.MARG + self.AV_R + (self.AV_R + 26) + conv + 10 + self._card_h() + self.MARG
+        else:
+            alt = self.MARG + (self.PILL_H + 16) + self.AV_R + self.CARD_H + self.MARG
         larg = self.LARG + 2 * self.MARG
         if self.isVisible():                         # a base fica parada: a conversa cresce para cima
             base = self.geometry().bottom()
@@ -7310,12 +7312,15 @@ class ChatJanela(QWidget):
             self.resize(larg, alt)
         self._posicionar_campo()
 
+    def _card_h(self) -> int:
+        return 100 if getattr(self, "msgs", None) else self.CARD_H      # com conversa o X sobe para o painel e a caixa fica mais baixa
+
     def _card(self) -> QRectF:
-        return QRectF(self.MARG, self.height() - self.MARG - self.CARD_H, self.LARG, self.CARD_H)
+        return QRectF(self.MARG, self.height() - self.MARG - self._card_h(), self.LARG, self._card_h())
 
     def _posicionar_campo(self) -> None:
         c = self._card()
-        self.campo.setGeometry(int(c.left() + 22), int(c.top() + 40), int(c.width() - 44 - 44), 34)
+        self.campo.setGeometry(int(c.left() + 22), int(c.top() + (12 if getattr(self, "msgs", None) else 40)), int(c.width() - 44 - 44), 34)
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
@@ -7439,28 +7444,28 @@ class ChatJanela(QWidget):
         self.alvos, self.bolhas = [], []
         c = self._card()
         t = time.time()
-        conv_base = c.top() - self.AV_R - 14
         if self.msgs:
-            area = QRectF(self.MARG, self.MARG, self.LARG, conv_base - self.MARG)
-            if self._altura_conversa() > area.height() + 1:
-                # mais conversa acima do que cabe: desenha numa camada e apaga o topo em degrade (a janela e transparente)
-                camada = QImage(self.size() * self.devicePixelRatioF(), QImage.Format_ARGB32_Premultiplied)
-                camada.setDevicePixelRatio(self.devicePixelRatioF())
-                camada.fill(Qt.transparent)
-                pc = QPainter(camada)
-                pc.setRenderHint(QPainter.Antialiasing)
-                pc.setRenderHint(QPainter.TextAntialiasing)
-                self._desenhar_conversa(pc, area)
-                pc.setCompositionMode(QPainter.CompositionMode_DestinationIn)
-                g = QLinearGradient(0, area.top(), 0, area.top() + 40)
-                g.setColorAt(0, QColor(0, 0, 0, 0))
-                g.setColorAt(1, QColor(0, 0, 0, 255))
-                pc.fillRect(QRectF(0, area.top(), self.width(), 40), g)
-                pc.end()
-                p.drawImage(0, 0, camada)
-            else:
-                self._desenhar_conversa(p, area)
+            # conversa DENTRO de um painel (nada de baloes soltos na area de trabalho)
+            cont = QRectF(self.MARG, self.MARG + self.AV_R, self.LARG, c.bottom() - self.MARG - self.AV_R)
+            self._sombra(p, cont)
+            p.setBrush(self.FUNDO)
+            p.setPen(QPen(self.BORDA, 1))
+            p.drawRoundedRect(cont.adjusted(0.5, 0.5, -0.5, -0.5), 22, 22)
+            area = QRectF(cont.left() + 16, cont.top() + self.AV_R + 26, cont.width() - 32,
+                          c.top() - 10 - (cont.top() + self.AV_R + 26))
+            self._desenhar_conversa(p, area)
+            if self._altura_conversa() > area.height() + 1:      # tem mais conversa acima: o topo some em degrade
+                g = QLinearGradient(0, area.top() - 2, 0, area.top() + 30)
+                g.setColorAt(0, self.FUNDO)
+                g.setColorAt(1, QColor(self.FUNDO.red(), self.FUNDO.green(), self.FUNDO.blue(), 0))
+                p.setPen(Qt.NoPen)
+                p.setBrush(g)
+                p.drawRect(QRectF(area.left() - 4, area.top() - 2, area.width() + 8, 32))
+            p.setPen(QPen(QColor(255, 255, 255, 16), 1))                # divisoria entre conversa e caixa
+            p.drawLine(QPointF(c.left() + 18, c.top() + 0.5), QPointF(c.right() - 18, c.top() + 0.5))
+            topo_avatar = cont.top()
         else:
+            conv_base = c.top() - self.AV_R - 14
             fm = QFontMetrics(fonte(9, QFont.DemiBold))
             txt = "Pressione Esc para ignorar"
             w = fm.horizontalAdvance(txt) + 30
@@ -7471,16 +7476,13 @@ class ChatJanela(QWidget):
             p.setPen(self.TEXTO)
             p.setFont(fonte(9, QFont.DemiBold))
             p.drawText(pill, Qt.AlignCenter, txt)
-        # sombra suave e a caixa
-        p.setPen(Qt.NoPen)
-        for i in range(6, 0, -1):
-            p.setBrush(QColor(0, 0, 0, 10))
-            p.drawRoundedRect(c.adjusted(-i * 1.6, -i * 1.0 + 3, i * 1.6, i * 2.2), 22 + i, 22 + i)
-        p.setBrush(self.FUNDO)
-        p.setPen(QPen(self.BORDA, 1))
-        p.drawRoundedRect(c.adjusted(0.5, 0.5, -0.5, -0.5), 20, 20)
+            self._sombra(p, c)
+            p.setBrush(self.FUNDO)
+            p.setPen(QPen(self.BORDA, 1))
+            p.drawRoundedRect(c.adjusted(0.5, 0.5, -0.5, -0.5), 20, 20)
+            topo_avatar = c.top()
         # fechar (X) dentro da caixa, em cima a direita
-        fx = QRectF(c.right() - 46, c.top() + 14, 32, 32)
+        fx = QRectF(c.right() - 46, topo_avatar + 14, 32, 32)      # no canto de cima do painel
         self._botao_redondo(p, fx, QColor(255, 255, 255, 34 if self._hover(fx) else 22))
         p.setPen(QPen(self.TEXTO, 2.2, Qt.SolidLine, Qt.RoundCap))
         k = 5.5
@@ -7516,7 +7518,7 @@ class ChatJanela(QWidget):
         p.drawPolyline(QPolygonF([QPointF(ex - 6, ey - 1), QPointF(ex, ey - 7), QPointF(ex + 6, ey - 1)]))
         self.alvos.append((env, self._enviar))
         # avatar no meio da borda de cima da caixa
-        self._avatar(p, QPointF(self.width() / 2, c.top()), t)
+        self._avatar(p, QPointF(self.width() / 2, topo_avatar), t)
         if time.time() - self.copiado_t < 1.4:
             p.setPen(self.LIMA)
             p.setFont(fonte(8.5, QFont.DemiBold))
@@ -7525,6 +7527,12 @@ class ChatJanela(QWidget):
 
     def _hover(self, r: QRectF) -> bool:
         return self.underMouse() and r.contains(QPointF(self.mapFromGlobal(QCursor.pos())))
+
+    def _sombra(self, p, r: QRectF) -> None:
+        p.setPen(Qt.NoPen)
+        for i in range(6, 0, -1):
+            p.setBrush(QColor(0, 0, 0, 12))
+            p.drawRoundedRect(r.adjusted(-i * 1.6, -i * 1.0 + 3, i * 1.6, i * 2.2), 22 + i, 22 + i)
 
     def _botao_redondo(self, p, r, cor):
         p.setPen(Qt.NoPen)
@@ -7588,8 +7596,8 @@ class ChatJanela(QWidget):
             voce = m.get("papel") == "voce"
             if m.get("_digitando"):
                 bol = QRectF(area.left() + 4, y, 64, 34)
-                p.setPen(QPen(self.BORDA, 1))
-                p.setBrush(self.FUNDO)
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(50, 50, 50))
                 p.drawRoundedRect(bol, 16, 16)
                 p.setPen(Qt.NoPen)
                 for i in range(3):
@@ -7606,8 +7614,8 @@ class ChatJanela(QWidget):
                 p.setPen(Qt.NoPen)
                 p.setBrush(self.LIMA)
             else:
-                p.setPen(QPen(self.BORDA, 1))
-                p.setBrush(self.FUNDO)
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(50, 50, 50))
             p.drawRoundedRect(bol, 16, 16)
             p.setPen(QColor(12, 15, 8) if voce else self.TEXTO)
             p.setFont(fonte(10.5))

@@ -241,3 +241,8 @@ oficial do GitHub e implementa para ele só testar). Para não dar conflito:
   o arquivo da Shelf por voz: imagem/texto -> PDF, imagem -> PNG/JPG/WEBP,
   qualquer -> ZIP, sempre ao lado do original sem sobrescrever. A Shelf de
   arrastar ja existia na ilha. Falta validar no PC (OCR real e conversao de imagem).
+
+### Entrega do Claude em 21/12/2026 (falta validar no PC)
+
+- [ ] **Pop-up de conversa refeito** (`jarvis_ilha.ChatJanela`, commits `eab1fb0` e o seguinte; documentação em `docs/pop-up-de-conversa.md`): janela transparente, tudo desenhado no `paintEvent`, só o `QLineEdit` é widget (com estilo só nele). Sem conversa: caixa embaixo no centro, avatar no meio da borda, "Pressione Esc para ignorar". Com conversa: **um painel único** que cresce para cima com as bolhas dentro (o dono não quer balões soltos na área de trabalho). Antes de mexer nessa tela, leia a documentação. Falta validar no PC: posição acima da barra de tarefas, foco ao abrir pelo atalho e nitidez em 125/150%.
+

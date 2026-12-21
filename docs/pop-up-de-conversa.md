@@ -1,6 +1,6 @@
 # Pop-up de conversa (Ctrl+Alt+J / Ctrl+Alt+C)
 
-Este é o pop-up de conversa por texto do Jarvis, no modelo aprovado ("Rascunho v2"). Fica numa caixa embaixo, no centro, com o avatar do robô no meio da borda de cima e o aviso "Pressione Esc para ignorar". Ao conversar, as mensagens vão aparecendo **para cima**.
+Este é o pop-up de conversa por texto do Jarvis, no modelo aprovado ("Rascunho v2"). Fica numa caixa embaixo, no centro, com o avatar do robô no meio da borda de cima e o aviso "Pressione Esc para ignorar". Ao conversar, a caixa vira um **painel único** que cresce para cima, com a conversa dentro dele. Os balões nunca ficam soltos na área de trabalho: isso foi pedido pelo dono em 21/12.
 
 ![Sem conversa](pop-up-vazio.png) ![Com conversa](pop-up-conversa.png)
 
@@ -49,8 +49,9 @@ Dentro da caixa:
 
 - `_medidas()` calcula a altura de cada bolha. O texto quebra em até 72% da largura da caixa, e cada bolha ganha uma linha de hora embaixo.
 - `_redimensionar()` define a altura da janela: margem, conversa, avatar, caixa e margem. Com a janela aberta, ele **mantém a borda de baixo parada** (`setGeometry` com o mesmo `bottom`). Por isso a janela cresce para cima.
-- A conversa ocupa no máximo **55% da altura da tela**. Passando disso, a roda do mouse rola a conversa (`self.rolagem`), e o topo some num degradê. Como a janela é transparente, o degradê é feito numa camada (`QImage`) com `CompositionMode_DestinationIn`.
-- `_desenhar_conversa()` desenha de baixo para cima, então a mensagem mais nova fica logo acima do avatar. As suas mensagens ficam à direita, em lima, e as do Jarvis à esquerda, em cinza escuro.
+- A conversa ocupa no máximo **55% da altura da tela**. Passando disso, a roda do mouse rola a conversa (`self.rolagem`), e o topo some num degradê da própria cor do painel.
+- **Com conversa, tudo fica dentro de um painel só** (fundo `#242424`, cantos de 22 px). O avatar fica na borda de cima do painel, o X vai para o canto de cima à direita, e uma linha fina separa a conversa da caixa de mensagem. A caixa fica mais baixa, com 100 px, porque o X saiu dela (`_card_h()`). Sem conversa, só a caixa aparece, com o aviso do Esc em cima.
+- `_desenhar_conversa()` desenha de baixo para cima, então a mensagem mais nova fica logo acima do avatar. As suas mensagens ficam à direita, em lima, e as do Jarvis à esquerda, em cinza (`#323232`).
 - Enquanto o Jarvis pensa (estado `pensando`, com a última mensagem sendo sua), aparece uma bolha com três pontinhos animados.
 
 ## Interações
