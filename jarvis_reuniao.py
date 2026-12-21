@@ -227,7 +227,11 @@ def montar_ata(trechos, perguntar):
 
 
 def ata_markdown(ata, trechos):
-    linhas = [f"# Ata - {ata['titulo']}", "", "## Resumo", ata["resumo"] or "-", "", "## Decisoes"]
+    linhas = [f"# Ata - {ata['titulo']}", "",
+              f"Cliente: {ata.get('cliente') or 'Nao informado'}",
+              f"Data da gravacao: {ata.get('data', '')}",
+              f"Duracao: {ata.get('duracao', '')}", "",
+              "## Resumo", ata["resumo"] or "-", "", "## Decisoes"]
     linhas += [f"- {d}" for d in ata["decisoes"]] or ["-"]
     linhas += ["", "## Tarefas"]
     for t in ata["tarefas"]:
@@ -286,6 +290,11 @@ def _pdf_simples(caminho, texto):
         f.write(f"trailer\n<< /Size {len(objetos) + 1} /Root {catalogo} 0 R >>\nstartxref\n{xref}\n%%EOF".encode())
 
 
+def _sem_acento_local(s):
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFKD", s or "") if not unicodedata.combining(c))
+
+
 def salvar_ata(ata, trechos):
     # PDF vai para Downloads (onde o Heitor acha e pode mandar no chat); MD fica em reunioes/
     downloads = os.path.join(os.path.expanduser("~"), "Downloads")
@@ -293,7 +302,8 @@ def salvar_ata(ata, trechos):
     os.makedirs(pasta, exist_ok=True)
     os.makedirs(PASTA_REUNIOES, exist_ok=True)
     carimbo = dt.datetime.now().strftime("%Y-%m-%d_%H%M")
-    base = os.path.join(pasta, f"ata-{carimbo}")
+    cliente = re.sub(r"[^a-z0-9]+", "-", _sem_acento_local(ata.get("cliente", "")).lower()).strip("-")
+    base = os.path.join(pasta, f"ata-{cliente + '-' if cliente else ''}{carimbo}")
     texto = ata_markdown(ata, trechos)
     with open(base + ".md", "w", encoding="utf-8") as f:
         f.write(texto)

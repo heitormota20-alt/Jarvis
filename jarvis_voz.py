@@ -3162,6 +3162,7 @@ def trello_acao(acao: dict):
 
 
 _REUNIAO_GRAVADOR = [None]
+_ATA_PENDENTE = [None]  # (ata, trechos) esperando o nome do cliente no chat
 _REUNIAO_ATA = [None]          # (ata, caminho_pdf) esperando aprovacao p/ Trello
 
 
@@ -3225,13 +3226,14 @@ def reuniao_acao(acao: dict):
             if not trechos:
                 return False, "Nao ouvi nada na gravacao, entao nao montei ata."
             ata = REUNIAO.montar_ata(trechos, perguntar)
-            md, pdf = REUNIAO.salvar_ata(ata, trechos)
-            _REUNIAO_ATA[0] = (ata, pdf)
-            n = len(ata.get("tarefas", []))
-            # Trello NAO e automatico: so quando o Heitor mandar a ata no chat e pedir os cards
-            _ui("resposta", f"{ata.get('titulo','Ata')}|||{ata.get('resumo','')}\n\nAta em PDF salva em Downloads: {pdf}\n{n} tarefa(s) detectada(s). Manda a ata no chat pedindo os cards que eu crio no Trello.|||reuniao")
-            return True, (f"Ata pronta e salva em Downloads. {n} tarefa(s) detectada(s). "
-                          "Quando quiser os cards, me manda a ata no chat pedindo para criar no Trello.")
+            ata["data"] = time.strftime("%d/%m/%Y %H:%M")
+            dur = max(0, time.time() - getattr(g, "inicio", time.time()))
+            ata["duracao"] = f"{int(dur // 60)}min {int(dur % 60)}s"
+            _ATA_PENDENTE[0] = (ata, trechos)
+            registrar_chat("jarvis", "Reuniao encerrada. Qual e o nome do cliente?", "reuniao")
+            if ABRIR_CHAT[0]:
+                ABRIR_CHAT[0]()
+            return True, "Reuniao encerrada. Qual e o nome do cliente?"
         if op == "entrar":
             link = str(acao.get("link", ""))
             if not link:
@@ -7613,6 +7615,18 @@ def processar_texto(fala: str, rapido: bool = False) -> None:
         return
     with _PROC_LOCK:
         registrar_chat("voce", fala, "texto")
+        if _ATA_PENDENTE[0] is not None:
+            ata, trechos = _ATA_PENDENTE[0]
+            _ATA_PENDENTE[0] = None
+            ata["cliente"] = fala.strip()
+            md, pdf = REUNIAO.salvar_ata(ata, trechos)
+            _REUNIAO_ATA[0] = (ata, pdf)
+            n = len(ata.get("tarefas", []))
+            msg = (f"Ata pronta e salva em Downloads: {pdf}. {n} tarefa(s) detectada(s). "
+                   "Quando quiser os cards, me manda a ata no chat pedindo para criar no Trello.")
+            registrar_chat("jarvis", msg, "reuniao")
+            falar(msg)
+            return
         _ui("pensando")
         try:
             direto = atalho_direto(fala)
