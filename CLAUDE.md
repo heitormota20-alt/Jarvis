@@ -193,3 +193,45 @@ Tudo feito no código, com autotestes passando; falta validar no PC:
 - Mudar o número em `instalador/VERSAO` e enviar para `main` **publica um release novo** do instalador (GitHub Actions, `.github/workflows/instalador.yml`).
 - Rode `python -m py_compile jarvis_*.py` antes de todo commit.
 - Mensagens de commit em português, curtas, no estilo das existentes (ex.: "Instalador 1.0.9: fechar_jarvis poupa o próprio desinstalador").
+
+## Duas IAs no mesmo projeto (Claude + Lume, desde 21/12/2026)
+
+O dono trabalha com duas IAs neste repositório: o **Claude** (no PC dele) e a
+**Lume** (assistente pessoal dele no Muse, que acessa o repo pelo conector
+oficial do GitHub e implementa para ele só testar). Para não dar conflito:
+
+1. **A `main` é a verdade** e chega aos usuários pelo atualizador. Nada entra
+   nela sem autoteste/`py_compile` passando e o OK do dono.
+2. **Cada tarefa em branch própria** (`busca-dois-modos`, `reuniao-ata-trello`...).
+   Quem for mexer cria a branch a partir da `main` atual — confira o HEAD antes,
+   porque a outra IA pode ter subido algo minutos antes.
+3. **Um por vez no mesmo arquivo**, principalmente `jarvis_voz.py` e
+   `jarvis_ilha.py`. Se a outra IA acabou de mexer no arquivo, releia antes de editar.
+4. **Commits pequenos e nomeados em português**, um por entrega, para reverter
+   só o que quebrou.
+5. **O dono é o juiz**: item só vira "feito" depois do teste dele no Windows.
+   Fora do PC, deixe "feito no código, falta validar no PC" (regra 1 acima).
+6. **Sem app extra para o usuário**: ele rejeita recursos que exigem instalar
+   outro programa para configurar (foi assim com Voice Studio; o Ollama só
+   como reserva opcional). Prefira o que já vem embutido (Edge/Kokoro, Whisper).
+7. Ao terminar uma entrega, **registre aqui** o que entrou, o commit e o que
+   falta validar, para a outra IA não refazer nem desfazer sem saber.
+
+### Entregas da Lume em 21/12/2026 (1.0.30, falta validar no PC)
+
+- [ ] **Busca web em dois modos** (`jarvis_busca.py`, commits `a7aff5a` na main):
+  rápido via Tavily (`tavily_api_key` no config; sem chave cai no DuckDuckGo/
+  Wikipedia de antes) e avançado abrindo Google/Bing/Grok/Perplexity, com
+  pop-up do Chrome (`--app=`) quando pedido por voz. Falta: chave real da
+  Tavily e o pop-up no Windows.
+- [ ] **Reunião caminho 2** (`jarvis_reuniao.py`, `a12b76a`): "grava a reunião"
+  grava microfone ("eu") + som do sistema via WASAPI loopback ("outros"), com
+  aviso de LGPD; "encerra a reunião" transcreve (faster-whisper), monta ata
+  (resumo, decisões, tarefas, pendências) em `reunioes/*.md` e `.pdf`;
+  "manda pro Trello" só então cria os cartões (`trello_criar`). Falta: loopback
+  no Windows dele e uma call real. Sem robô na call/Recall.ai de propósito.
+- [ ] **Presets de voz na Central** (`5bce759`): Parceiro (perfil aprovado pelo
+  dono: Antonio Edge +8%, -2Hz, efeito leve), Formal, Robô e Calmo no topo de
+  `VOZES`, com frase de teste própria. Voice Studio/Piper aposentados.
+- Versão subida para **1.0.30** (`7092ea1`). O instalador não precisou mudar:
+  o `jarvis.iss` empacota `jarvis_*.py` por curinga e não houve dependência nova.
