@@ -6961,8 +6961,8 @@ class RespostaZap(QWidget):
         self.contato = ""
         self.setFixedWidth(420)
         self.setStyleSheet("""
-            QWidget { background: #14161d; color: #e6e9f2; font-family: 'Segoe UI'; font-size: 10pt; }
-            QLineEdit { background: #1f2330; border: 1px solid #2c3142; border-radius: 10px; padding: 8px 12px; color: #fff; }
+            QWidget { background: #101208; color: #f2f2ea; font-family: 'Segoe UI'; font-size: 10pt; }
+            QLineEdit { background: #171b0f; border: 1px solid #2c331f; border-radius: 999px; padding: 8px 12px; color: #fff; }
             QLineEdit:focus { border: 1px solid #25d366; }
             QPushButton { background: #25d366; border: none; border-radius: 10px; padding: 8px 14px; color: #08280f; font-weight: 700; }
             QPushButton#fraco { background: #232838; color: #aab1c8; font-weight: 400; }
@@ -7204,10 +7204,10 @@ class ChatJanela(QWidget):
         self.setWindowTitle("Jarvis - Chat")
         if os.path.exists(os.path.join(PASTA, "jarvis.ico")):
             self.setWindowIcon(QIcon(os.path.join(PASTA, "jarvis.ico")))
-        self.resize(400, 560)
+        self.resize(620, 640)  # pop-up central de conversa (config "popup_central": false volta ao canto)
         self.setStyleSheet("""
             QWidget { background: #14161d; color: #e6e9f2; font-family: 'Segoe UI'; font-size: 10pt; }
-            QTextBrowser { background: #14161d; border: none; }
+            QTextBrowser { background: #101208; border: none; }
             QLineEdit { background: #1f2330; border: 1px solid #2c3142; border-radius: 10px; padding: 8px 12px; color: #fff; }
             QLineEdit:focus { border: 1px solid @AC@; }
             QPushButton { background: @ACF@; border: none; border-radius: 10px; padding: 8px 14px; color: #fff; font-weight: 600; }
@@ -7246,6 +7246,12 @@ class ChatJanela(QWidget):
         ponte.estado.connect(self._estado)
         self.atualizar()
 
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key_Escape:
+            self.hide()
+            return
+        super().keyPressEvent(e)
+
     def _estado(self, estado, texto=""):
         nomes = {"ocioso": "Pronto", "ouvindo": "Ouvindo...", "pensando": "Pensando...", "falando": "Falando..."}
         if estado == "mudo":
@@ -7264,7 +7270,10 @@ class ChatJanela(QWidget):
         if not self.isVisible():
             try:
                 tela = QGuiApplication.primaryScreen().availableGeometry()
-                self.move(tela.right() - self.width() - 16, tela.bottom() - self.height() - 16)
+                if _config().get("popup_central", True):
+                    self.move(tela.center().x() - self.width() // 2, tela.center().y() - self.height() // 2)
+                else:
+                    self.move(tela.right() - self.width() - 16, tela.bottom() - self.height() - 16)
             except Exception:  # noqa: BLE001
                 pass
         self.show()
@@ -7289,11 +7298,11 @@ class ChatJanela(QWidget):
             icone = "voz" if m.get("origem") == "voz" else "texto"
             if m.get("papel") == "voce":
                 partes.append(f'<table width="100%" cellspacing="0" cellpadding="0"><tr><td width="22%"></td><td align="right">'
-                              f'<table cellpadding="8" cellspacing="0"><tr><td bgcolor="#2f5fd0" style="color:#ffffff;">{txt}</td></tr></table>'
+                              f'<table cellpadding="8" cellspacing="0"><tr><td bgcolor="#b6e61e" style="color:#0c0f08;">{txt}</td></tr></table>'
                               f'<div style="color:#5f6785; font-size:7.5pt;">{hora} · {icone}</div></td></tr></table><br>')
             else:
                 partes.append(f'<table width="100%" cellspacing="0" cellpadding="0"><tr><td align="left">'
-                              f'<table cellpadding="8" cellspacing="0"><tr><td bgcolor="#232838" style="color:#e6e9f2;">{txt}</td></tr></table>'
+                              f'<table cellpadding="8" cellspacing="0"><tr><td bgcolor="#1c2013" style="color:#f2f2ea;">{txt}</td></tr></table>'
                               f'<div style="color:#5f6785; font-size:7.5pt;">Jarvis · {hora}</div></td><td width="22%"></td></tr></table><br>')
         self.vista.setHtml("".join(partes))
         sb = self.vista.verticalScrollBar()
