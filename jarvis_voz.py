@@ -2720,6 +2720,64 @@ def _trello(metodo: str, caminho: str, **params):
     return json.loads(corpo) if corpo else {}
 
 
+TRELLO_APP_KEY = "809f9a661c6689105de88f57e75c9cc4"  # chave do aplicativo Jarvis (identifica o app, nao e segredo)
+
+
+def conectar_trello_login():
+    """Conectar sem chave/token manual: abre o Trello no navegador, usuario clica Permitir,
+    o token volta para um servidor local temporario e fica salvo no config."""
+    import http.server
+    import webbrowser
+    resultado = {}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            # o Trello devolve o token no fragmento (#token=...), que nao chega ao servidor:
+            # esta pagina le o fragmento e repassa para /token
+            if self.path.startswith("/token"):
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                resultado["token"] = (q.get("t") or [""])[0]
+                corpo = "<h2>Trello conectado ao Jarvis. Pode fechar esta aba.</h2>"
+            else:
+                corpo = ("<script>var m=location.hash.match(/token=([a-f0-9]+)/);"
+                         "if(m)location='/token?t='+m[1];</script><h2>Conectando...</h2>")
+            dados = corpo.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(dados)))
+            self.end_headers()
+            self.wfile.write(dados)
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    porta = srv.server_address[1]
+    url = ("https://trello.com/1/authorize?expiration=never&name=Jarvis&scope=read,write"
+           f"&response_type=token&key={TRELLO_APP_KEY}&return_url=http://127.0.0.1:{porta}/")
+    webbrowser.open(url)
+    srv.timeout = 180
+    while "token" not in resultado:
+        srv.handle_request()
+    srv.server_close()
+    token = resultado.get("token", "")
+    if not token:
+        return False, "Nao recebi a autorizacao do Trello."
+    cfg = _config()
+    cfg["trello_key"], cfg["trello_token"] = TRELLO_APP_KEY, token
+    _salvar_config(cfg)
+    try:
+        eu = _trello("GET", "/members/me", fields="fullName")
+        quadros = _trello("GET", "/members/me/boards", filter="open", fields="name")
+        cfg["trello_quadros"] = [q["id"] for q in quadros]
+        if quadros:
+            cfg["trello_padrao"] = quadros[0]["id"]
+        _salvar_config(cfg)
+        return True, f"Trello conectado como {eu.get('fullName', '')}, {len(quadros)} quadro(s)."
+    except Exception as e:  # noqa: BLE001
+        return False, f"Autorizado, mas nao consegui ler os quadros: {str(e)[:80]}"
+
+
 def conectar_trello() -> None:
     """jarvis --conectar-trello : cola a chave e o token, escolhe os quadros que o Jarvis pode usar."""
     print("\n== Conectar o Trello ==")
