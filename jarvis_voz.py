@@ -6960,6 +6960,11 @@ def _gerar_voz_real(texto: str):
 #                   velocidade "+0%" ; tom "+0Hz" (negativo = mais grave)
 #   efeito: nenhum | leve | jarvis | forte | ciborgue
 VOZES = {
+    # presets de personalidade (sem instalar nada: Edge/Kokoro ja embutidos)
+    "parceiro": ("Parceiro", "edge", "pt-BR-AntonioNeural", "+8%", "-2Hz", "leve"),
+    "formal": ("Formal", "edge", "pt-BR-AntonioNeural", "-6%", "-12Hz", "leve"),
+    "robo": ("Robo", "edge", "pt-BR-AntonioNeural", "+0%", "-6Hz", "ciborgue"),
+    "calmo": ("Calmo", "edge", "pt-BR-FranciscaNeural", "-8%", "-2Hz", "nenhum"),
     "dora-ciborgue": ("Dora ciborgue", "kokoro", "pf_dora", 1.0, 1.0, "ciborgue"),
     "dora-jarvis": ("Dora Jarvis", "kokoro", "pf_dora", 1.0, 1.0, "jarvis"),
     "dora-natural": ("Dora natural", "kokoro", "pf_dora", 1.0, 1.0, "nenhum"),

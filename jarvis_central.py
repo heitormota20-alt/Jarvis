@@ -1197,7 +1197,10 @@ class Central(QWidget):
         def run():
             try:
                 _jv().aplicar_preset(chave)
-                _jv().falar("Assim estou soando agora.")
+                _jv().falar({"parceiro": "E ai, mano. Assim que eu falo agora, bora trampar.",
+                             "formal": "Pois nao. Assim estou soando agora.",
+                             "robo": "Sistema de voz atualizado.",
+                             "calmo": "Pronto. Assim, com calma."}.get(chave, "Assim estou soando agora."))
             except Exception:  # noqa: BLE001
                 pass
         threading.Thread(target=run, daemon=True).start()
@@ -1218,7 +1221,7 @@ class Central(QWidget):
     def _pg_voz(self, p, area, ac) -> None:
         jv = _jv()
         self._texto(p, QRectF(area.left(), area.top(), area.width(), 30), "Voz", 16, BRANCO, QFont.Bold)
-        self._texto(p, QRectF(area.left(), area.top() + 32, area.width(), 18), "Cada clique troca a voz e já fala uma frase de teste.", 9, CINZA)
+        self._texto(p, QRectF(area.left(), area.top() + 32, area.width(), 18), "Um clique e pronto, sem instalar nada. Parceiro, Formal, Robo e Calmo sao os estilos; o resto e o catalogo.", 9, CINZA)
         try:
             atual = jv.voz_atual()
             vozes = list(jv.VOZES.items())
