@@ -99,6 +99,8 @@ No código:
 - [ ] 1.0.23/1.0.24: quadradinho só na ilha (espaço pequeno: o robô perdia nitidez). O ícone do app (jarvis.ico, atalho, barra de tarefas), o cartão de boas-vindas da Central (`jarvis_central._robo`) e o primeiro uso (`jarvis_setup.desenhar_robo`) continuam sendo o robô, a pedido do usuário (ícone voltou na 1.0.24; Central e primeiro uso na 1.0.27/1.0.28). O estilo "robo" continua como opção. Cartão de confirmação com fundo da ilha (quase preto), só a sirene vermelha.
 - [x] 1.0.26: `_sincronizar_desinstalar` (ilha, ao abrir, em thread) grava a versão real no DisplayVersion da entrada do Inno em HKCU (nunca cria a entrada) e, se faltar `.jarvis_versao_instalador`, busca o VERSAO do commit instalado. O atualizador só troca `jarvis_*.py` e não se atualiza. Testado no PC: 1.0.18 → 1.0.24.
 
+- [ ] 1.0.29+ (21/12): Central > Cérebro mostra o uso de hoje de cada IA (`jarvis_voz.LIMITES`/`limite_info`, gravado de cada resposta em `jarvis_limites.json`): Groq com "restam X de Y hoje" e barrinha (cabeçalhos x-ratelimit), ChatGPT/Claude por minuto, Gemini só a contagem e a hora em que bateu no limite. "conferir" gasta 1 pedido. Os "Ajustes avançados" da ilha foram para a Central: páginas Conexões, Páginas da ilha e Sobre; Personalidade e alarmes em Comportamento. Renderizado fora da tela; falta validar no PC.
+
 **Próximo:** instalar a 1.0.17 e validar os itens "Inspirado no Kobi" abaixo; publicar o app no Google (páginas públicas + "Publicar app") para qualquer e-mail conseguir entrar; depois o teste do WAHA. Veja "Onde paramos" acima.
 
 **Inspirado no Kobi + motion v2 (19/12/2026, juntado na `main` e publicado no instalador 1.0.17)**

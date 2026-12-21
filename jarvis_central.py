@@ -34,7 +34,8 @@ LATERAL = QColor("#191D18")
 LAT_TEXTO, LAT_APOIO, LAT_ATIVO = QColor("#F2F5EC"), QColor("#A7B39E"), QColor("#323C29")
 
 NAV = [("inicio", "Início", "◈"), ("atalhos", "Atalhos", "⊞"), ("visual", "Visual", "◐"), ("comportamento", "Comportamento", "◉"),
-       ("cerebro", "Cérebro", "✦"), ("voz", "Voz", "♪"), ("rotinas", "Rotinas", "↻")]
+       ("cerebro", "Cérebro", "✦"), ("voz", "Voz", "♪"), ("rotinas", "Rotinas", "↻"), ("conexoes", "Conexões", "⇄"),
+       ("paginas", "Páginas da ilha", "▤"), ("sobre", "Sobre", "ⓘ")]
 PAGINA_ILHA = {}
 
 # Busca nos ajustes (Ctrl+K), como no Kobi: (titulo, onde fica, destino, palavras extras).
@@ -57,10 +58,17 @@ INDICE_BUSCA = [
     ("Esconder em tela cheia", "Comportamento", "comportamento", "tela cheia jogo video esconder"),
     ("Alertas de memória (RAM)", "Comportamento", "comportamento", "ram memoria alerta saude limpeza"),
     ("Atualizar sozinho", "Comportamento", "comportamento", "atualizar atualizacao versao reiniciar"),
+    ("Jeito de falar e sarcasmo", "Comportamento", "comportamento", "personalidade tom amigo formal sarcastico sarcasmo humor"),
+    ("Ditado (Ctrl + Windows)", "Comportamento", "comportamento", "ditado digitar falar texto cursor"),
+    ("Aparecer em prints e lives", "Comportamento", "comportamento", "print captura live stream gravar tela esconder"),
+    ("Alarme forte e de remédio", "Comportamento", "comportamento", "alarme remedio prioridade tela toda apito"),
+    ("Limite de uso das IAs", "Cérebro", "cerebro", "limite cota uso pedidos restantes groq gemini"),
+    ("Páginas da ilha (ordem e ocultar)", "Páginas da ilha", "paginas", "paginas ordem ocultar esconder menu abas painel"),
+    ("Versão e procurar atualização", "Sobre", "sobre", "versao sobre atualizacao atualizar codigo commit"),
     ("Rotinas", "Rotinas", "rotinas", "rotina bom dia horario ao ligar alexa automacao"),
-    ("Spotify, Gmail, Agenda, Trello, Todoist", "Ajustes avançados", ("ilha", 10), "spotify gmail email agenda google trello todoist conectar integracoes ferramentas"),
-    ("WhatsApp", "Ajustes avançados", ("ilha", 10), "whatsapp zap waha mensagem"),
-    ("Obsidian e notas", "Ajustes avançados", ("ilha", 10), "obsidian notas vault memoria"),
+    ("Spotify, Gmail, Agenda, Trello, Todoist", "Conexões", "conexoes", "spotify gmail email agenda google trello todoist conectar integracoes ferramentas"),
+    ("WhatsApp", "Conexões", "conexoes", "whatsapp zap waha mensagem"),
+    ("Obsidian e notas", "Conexões", "conexoes", "obsidian notas vault memoria"),
     ("Robô: expressões, cor e modelo", "Ilha › Robô", ("ilha", 11), "robo mascote expressao cor icone modelo personalidade sarcastico"),
     ("Memória do Jarvis", "Ilha › Memória", ("ilha", 14), "memoria lembrar fatos"),
     ("Bluetooth e baterias", "Ilha › Dispositivos", ("ilha", 16), "bluetooth bateria fone controle mouse teclado dispositivos"),
@@ -527,6 +535,12 @@ class Central(QWidget):
             self._pg_voz(p, area, ac)
         elif self.pagina == "rotinas":
             self._pg_rotinas(p, area, ac)
+        elif self.pagina == "conexoes":
+            self._pg_conexoes(p, area, ac)
+        elif self.pagina == "paginas":
+            self._pg_paginas(p, area, ac)
+        elif self.pagina == "sobre":
+            self._pg_sobre(p, area, ac)
         else:
             self._pg_inicio(p, area, ac)
         self._busca_desenhar(p)
@@ -555,14 +569,7 @@ class Central(QWidget):
             self._texto(p, QRectF(r.left() + 37, r.top(), r.width() - 45, r.height()), rot, 0, LAT_TEXTO,
                         fonte=_fm(13, 600))
             self.alvos.append((r, lambda c=chave: self.ir(c)))
-            y += 49
-        r = QRectF(20, self.height() - 76, NAV_W - 40, 30)
-        if self._sob(r):
-            p.setPen(Qt.NoPen)
-            p.setBrush(QColor(20, 28, 19, 14))
-            p.drawRoundedRect(r, 8, 8)
-        self._texto(p, r.adjusted(10, 0, 0, 0), "Ajustes avançados na ilha ↗", 0, LAT_APOIO, fonte=_fm(12, 500))
-        self.alvos.append((r, lambda: self._abrir_na_ilha(10)))
+            y += 46
         self._texto(p, QRectF(20, self.height() - 38, NAV_W - 40, 15), "JARVIS DESKTOP", 0, LAT_APOIO,
                     fonte=_fm(9, 500, "mono", 0.85))
 
@@ -921,7 +928,7 @@ class Central(QWidget):
                 self.cb_sel = ""
         threading.Thread(target=_fazer, daemon=True).start()
 
-    def _linha_opcao(self, p, rr, titulo, selo, desc, marcado, ac, selo_ruim=False, direita="", cor_dir=None):
+    def _linha_opcao(self, p, rr, titulo, selo, desc, marcado, ac, selo_ruim=False, direita="", cor_dir=None, status=None):
         self._cartao(p, rr, 12, forte=marcado or self._sob(rr))
         if marcado:
             p.setPen(QPen(QColor(ac.red(), ac.green(), ac.blue(), 190), 1.4))
@@ -942,7 +949,21 @@ class Central(QWidget):
             p.drawRoundedRect(rs, 8, 8)
             self._texto(p, rs, selo, 0, ERRO if selo_ruim else MUSGO, alin=Qt.AlignCenter, fonte=fs)
         larg_dir = 82 if direita else 0
-        if rr.height() > 50:          # linha alta: a descricao quebra em ate duas linhas
+        if status:                    # cerebro: terceira linha com o uso de hoje e a barrinha do limite
+            txt, frac, cor_s = status
+            self._texto(p, QRectF(rr.left() + 38, rr.top() + 24, rr.width() - 50 - larg_dir, 16), desc, 8.3, CINZA)
+            bw = 64 if frac is not None else 0
+            self._texto(p, QRectF(rr.left() + 38, rr.top() + 40, rr.width() - 60 - bw - 12, 14), txt, 7.8,
+                        cor_s or CINZA2, QFont.DemiBold)
+            if frac is not None:
+                br = QRectF(rr.right() - 14 - bw, rr.top() + 45, bw, 5)
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(20, 28, 19, 26))
+                p.drawRoundedRect(br, 2.5, 2.5)
+                livre = max(0.0, min(1.0, frac))
+                p.setBrush(ERRO if livre < 0.1 else AVISO if livre < 0.3 else LIMA_FORTE)
+                p.drawRoundedRect(QRectF(br.left(), br.top(), max(3.0, br.width() * livre), br.height()), 2.5, 2.5)
+        elif rr.height() > 50:          # linha alta: a descricao quebra em ate duas linhas
             self._texto(p, QRectF(rr.left() + 38, rr.top() + 24, rr.width() - 50 - larg_dir, rr.height() - 27), desc, 8.3,
                         CINZA, QFont.Normal, Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
         else:
@@ -950,6 +971,56 @@ class Central(QWidget):
         if direita:
             self._texto(p, QRectF(rr.right() - larg_dir - 10, rr.top() + 3, larg_dir, 22), direita, 8.5,
                         cor_dir or VERDE, QFont.DemiBold, Qt.AlignRight | Qt.AlignVCenter)
+
+    def _cb_status(self, prov):
+        """(texto, fracao livre ou None, cor) do uso de hoje; None se a IA nao tem chave."""
+        jv = _jv()
+        if prov in ("local",) or (prov != "auto" and not self._cb_tem(prov)):
+            return None
+        if prov == "auto":
+            partes = []
+            for pv, nome in (("groq", "Groq"), ("gemini", "Gemini")):
+                if self._cb_tem(pv):
+                    st = self._cb_status(pv)
+                    partes.append(f"{nome}: " + (st[0].split(" · ")[0] if st else "—"))
+            return (" · ".join(partes), None, None) if partes else None
+        try:
+            d = jv.limite_info(prov)
+        except Exception:  # noqa: BLE001
+            d = {}
+        n = int(d.get("pedidos", 0))
+        txt = f"Hoje: {n} pedido{'s' if n != 1 else ''}"
+        frac, cor = None, None
+        if d.get("ultimo_limite") and time.time() - float(d["ultimo_limite"]) < 6 * 3600:
+            hora = time.strftime("%H:%M", time.localtime(float(d["ultimo_limite"])))
+            txt += f" · bateu no limite às {hora}"
+            cor = ERRO
+        if d.get("lim"):
+            lim, rest = int(d["lim"]), int(d.get("rest", 0))
+            frac = rest / lim if lim else None
+            if d.get("janela") == "dia":
+                txt += f" · restam {rest:,} de {lim:,} hoje".replace(",", ".")
+            else:
+                txt += f" · {rest:,} de {lim:,} por minuto".replace(",", ".")
+            if frac is not None and frac < 0.1 and cor is None:
+                cor = ERRO
+        elif prov == "gemini" and cor is None:
+            txt += " · o Google não informa o limite (veja no AI Studio)"
+        elif n == 0:
+            txt += " · o limite aparece depois do primeiro uso"
+        return txt, frac, cor
+
+    def _cb_conferir(self, prov) -> None:
+        import threading
+        self._conferindo = prov
+
+        def run():
+            try:
+                _jv().limite_conferir(prov)
+            finally:
+                self._conferindo = ""
+        threading.Thread(target=run, daemon=True).start()
+        self.update()
 
     def _pg_cerebro(self, p, area, ac) -> None:
         jv = _jv()
@@ -975,7 +1046,8 @@ class Central(QWidget):
         y = esq.top() + 24
         local_ok = None
         for prov, nome, selo, desc in self._CB_OPCOES:
-            rr = QRectF(esq.left(), y, esq.width(), 46)
+            stt = self._cb_status(prov)
+            rr = QRectF(esq.left(), y, esq.width(), 58 if stt else 46)
             sel = prov == modo or prov == self.cb_sel or (prov == "auto" and getattr(self, "cb_auto", False) and self.cb_sel)
             direita, cor_d = "", None
             if prov == "auto":
@@ -995,13 +1067,21 @@ class Central(QWidget):
                 direita = "ativo" if prov == atual else "chave salva"
             else:
                 direita = "+ chave"
-            self._linha_opcao(p, rr, nome, selo, desc, sel, ac, selo_ruim=prov == "local", direita=direita, cor_dir=cor_d)
+            self._linha_opcao(p, rr, nome, selo, desc, sel, ac, selo_ruim=prov == "local", direita=direita, cor_dir=cor_d,
+                              status=stt)
             self.alvos.append((rr, lambda pv=prov: self._cb_escolher(pv)))
+            if stt and prov in ("groq", "openai", "claude"):       # essas informam o limite; o pedido gasta 1 da cota
+                conf = getattr(self, "_conferindo", "") == prov
+                bc = QRectF(rr.right() - 150, rr.top() + 6, 64, 16)
+                self._texto(p, bc, "conferindo…" if conf else "conferir", 7.5, AVISO if conf else VERDE, QFont.DemiBold,
+                            Qt.AlignRight | Qt.AlignVCenter)
+                if not conf:
+                    self.alvos.append((bc.adjusted(-4, -3, 4, 3), lambda pv=prov: self._cb_conferir(pv)))
             if prov not in ("auto", "local") and self._cb_tem(prov):
-                br = QRectF(rr.right() - 70, rr.bottom() - 16, 60, 13)
+                br = QRectF(rr.right() - 80, rr.top() + 25, 70, 14) if stt else QRectF(rr.right() - 70, rr.bottom() - 16, 60, 13)
                 self._texto(p, br, "remover", 7.5, ERRO, QFont.DemiBold, Qt.AlignRight | Qt.AlignVCenter)
                 self.alvos.append((br.adjusted(-4, -2, 4, 2), lambda pv=prov: self._cb_remover(pv)))
-            y += 52
+            y += rr.height() + 6
         try:
             import jarvis_conexoes
             est = jarvis_conexoes.LOCAL_ESTADO.get("msg", "")
@@ -1603,6 +1683,172 @@ class Central(QWidget):
             p.drawEllipse(QPointF(tr.right() - 10 if on else tr.left() + 10, tr.center().y()), 7.5, 7.5)
             self.alvos.append((r, lambda c=chave, v=not on: (_salvar(c, v), self.update())))
             y += 52
+        # o que antes ficava em "Ajustes avancados" da ilha (Personalidade)
+        il = self.ilha
+        nivel = str(cfg.get("sarcasmo", "leve")).lower()
+        tom = str(cfg.get("tom", "amigo")).lower()
+        tom = tom if tom in ("formal", "sarcastico") else "amigo"
+        linhas = [
+            ("Jeito de falar", [("Amigo", "amigo"), ("Sarcástico", "sarcastico"), ("Formal", "formal")], il._set_tom, lambda v: tom == v),
+            ("Sarcasmo", [("Nenhum", "nenhum"), ("Leve", "leve"), ("Médio", "medio")], il._set_sarcasmo, lambda v: nivel == v),
+            ("Ditado (Ctrl + Win)", [("Ligado", True), ("Desligado", False)], il._set_ditado,
+             lambda v: (cfg.get("ditado", True) is not False) == v),
+            ("Em prints e lives", [("Aparece", False), ("Esconde", True)], il._set_prints,
+             lambda v: bool(cfg.get("esconder_dos_prints", False)) == v),
+            ("Alarme de remédio", [("Forte", True), ("Simples", False)], lambda v: _salvar("alarme_remedio_max", v),
+             lambda v: (cfg.get("alarme_remedio_max", True) is not False) == v),
+            ("Alarme forte", [("Cartão", False), ("Tela toda", True)], lambda v: _salvar("alarme_tela_cheia", v),
+             lambda v: bool(cfg.get("alarme_tela_cheia", False)) == v),
+        ]
+        y += 6
+        self._texto(p, QRectF(area.left(), y, area.width(), 18), "PERSONALIDADE E ALARMES", 0, MUSGO, fonte=_fm(10, 500, "mono", 0.9))
+        y += 26
+        for rot, ops, fn, ativa in linhas:
+            self._texto(p, QRectF(area.left(), y, 160, 28), rot, 9.5, TINTA2, QFont.DemiBold)
+            self._chips(p, area.left() + 170, y, ops, ativa, lambda v, f=fn: (f(v), self.update()), area.width() - 170, ac)
+            y += 36
+
+    # --- Conexoes (antes em "Ajustes avancados" da ilha)
+    _CONEXOES = [("google", "Google Agenda e Gmail", "Compromissos e e-mails num clique, com a sua conta Google"),
+                 ("spotify", "Spotify", "Música, volume, capa e letra"),
+                 ("todoist", "Todoist", "Tarefas e lembretes: ver, criar e concluir"),
+                 ("trello", "Trello", "Tarefas como cartões, com prazo e anexos"),
+                 ("whatsapp", "WhatsApp", "Mandar mensagens sem abrir o WhatsApp (sempre pergunta antes)"),
+                 ("obsidian", "Obsidian e notas", "Responder com o que você já anotou no seu cofre"),
+                 ("celular", "Celular", "Falar com o Jarvis pelo celular")]
+
+    def _conectado(self, tipo, cfg) -> bool:
+        if tipo == "obsidian":
+            return bool(str(cfg.get("obsidian_vault", "")).strip())
+        if tipo == "celular":
+            return False
+        try:
+            import jarvis_conexoes
+            if tipo == "google":
+                return jarvis_conexoes.conectado("agenda", cfg) or jarvis_conexoes.conectado("gmail", cfg)
+            return jarvis_conexoes.conectado(tipo, cfg)
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _conectar(self, tipo) -> None:
+        if tipo == "celular":
+            return
+        if tipo == "obsidian":
+            from PySide6.QtWidgets import QFileDialog
+            d = QFileDialog.getExistingDirectory(self, "Escolha a pasta do seu cofre do Obsidian",
+                                                 str(_cfg().get("obsidian_vault", "")))
+            if d:
+                _salvar("obsidian_vault", d)
+            self.update()
+            return
+
+        def abrir():
+            try:
+                import jarvis_conexoes
+                jarvis_conexoes.dialogo(tipo, self, escuro=False)
+            except Exception as e:  # noqa: BLE001
+                print("conexao falhou:", e)
+            try:
+                _jl()._CFG["t"] = 0.0
+            except Exception:  # noqa: BLE001
+                pass
+            self.update()
+        QTimer.singleShot(0, abrir)
+
+    def _pg_conexoes(self, p, area, ac) -> None:
+        self._texto(p, QRectF(area.left(), area.top(), area.width(), 30), "Conexões", 16, BRANCO, QFont.Bold)
+        self._texto(p, QRectF(area.left(), area.top() + 32, area.width(), 18),
+                    "Os apps que o Jarvis usa por você. As senhas e chaves ficam só neste PC.", 9, CINZA)
+        cfg = _cfg()
+        col_w = (area.width() - 16) / 2
+        y0 = area.top() + 66
+        for n, (tipo, nome, desc) in enumerate(self._CONEXOES):
+            col, lin = n % 2, n // 2
+            r = QRectF(area.left() + col * (col_w + 16), y0 + lin * 100, col_w, 88)
+            ok = self._conectado(tipo, cfg)
+            self._cartao(p, r, 14, forte=self._sob(r))
+            p.setPen(Qt.NoPen)
+            p.setBrush(VERDE if ok else QColor(20, 28, 19, 50))
+            p.drawEllipse(QPointF(r.left() + 20, r.top() + 24), 4.5, 4.5)
+            self._texto(p, QRectF(r.left() + 34, r.top() + 12, r.width() - 150, 24), nome, 11, BRANCO, QFont.DemiBold)
+            estado = "Em breve" if tipo == "celular" else ("Conectado" if ok else "Não conectado")
+            if tipo == "obsidian" and ok:
+                estado = "Cofre: " + str(cfg.get("obsidian_vault"))
+            self._texto(p, QRectF(r.left() + 34, r.top() + 34, r.width() - 50, 16), estado, 8.3,
+                        VERDE if ok else CINZA2, QFont.DemiBold)
+            self._texto(p, QRectF(r.left() + 34, r.top() + 52, r.width() - 50, 30), desc, 8.3, CINZA, QFont.Normal,
+                        Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
+            if tipo != "celular":
+                rot = ("Trocar pasta" if tipo == "obsidian" else "Reconectar") if ok else "Conectar"
+                w = QFontMetrics(_f(9, QFont.DemiBold)).horizontalAdvance(rot) + 30
+                br = QRectF(r.right() - w - 14, r.top() + 12, w, 28)
+                p.setPen(QPen(LINHA, 1) if ok else Qt.NoPen)
+                p.setBrush(QColor("#FFFFFF") if ok else LIMA_FORTE)
+                p.drawRoundedRect(br, 14, 14)
+                self._texto(p, br, rot, 9, BRANCO, QFont.DemiBold, Qt.AlignCenter)
+                self.alvos.append((br, lambda t=tipo: self._conectar(t)))
+
+    # --- Paginas da ilha: ordem e o que aparece
+    def _pg_paginas(self, p, area, ac) -> None:
+        self._texto(p, QRectF(area.left(), area.top(), area.width(), 30), "Páginas da ilha", 16, BRANCO, QFont.Bold)
+        self._texto(p, QRectF(area.left(), area.top() + 32, area.width(), 18),
+                    "As setas mudam a ordem e o olho mostra ou esconde a página no painel. Vale na hora.", 9, CINZA)
+        il, jl = self.ilha, _jl()
+        try:
+            itens = il._menu(todas=True)
+            paginas = jl.PAGINAS
+        except Exception:  # noqa: BLE001
+            return
+        ocultas = set(_cfg().get("menu_ocultas") or [])
+        metade = (len(itens) + 1) // 2
+        col_w = (area.width() - 16) / 2
+        y0 = area.top() + 64
+        alt = min(44.0, (area.height() - 110) / max(1, metade))
+        for n, (idx, rotulo) in enumerate(itens):
+            col, lin = divmod(n, metade)
+            r = QRectF(area.left() + col * (col_w + 16), y0 + lin * alt, col_w, alt - 6)
+            visivel = idx == 0 or paginas[idx][0] not in ocultas
+            self._cartao(p, r, 10, forte=self._sob(r))
+            self._texto(p, QRectF(r.left() + 8, r.top(), 22, r.height()), str(n + 1), 8.5, CINZA2, QFont.DemiBold, Qt.AlignCenter)
+            self._texto(p, QRectF(r.left() + 36, r.top(), r.width() - 140, r.height()), rotulo, 9.5,
+                        TINTA2 if visivel else CINZA2, QFont.DemiBold if visivel else QFont.Normal)
+            bts = [("↑", lambda i=idx: (il._menu_mover(i, -1), self.update())),
+                   ("↓", lambda i=idx: (il._menu_mover(i, 1), self.update()))]
+            if idx != 0:
+                bts.append(("Ocultar" if visivel else "Mostrar", lambda i=idx: (il._menu_alternar(i), self.update())))
+            x = r.right() - 8
+            for rot, fn in reversed(bts):
+                w = 56 if len(rot) > 1 else 26
+                br = QRectF(x - w, r.center().y() - 12, w, 24)
+                p.setPen(QPen(LINHA, 1))
+                p.setBrush(QColor("#FFFFFF") if self._sob(br) else Qt.NoBrush)
+                p.drawRoundedRect(br, 12, 12)
+                self._texto(p, br, rot, 8.5, VERDE if rot == "Mostrar" else TINTA2, QFont.DemiBold, Qt.AlignCenter)
+                self.alvos.append((br, fn))
+                x -= w + 6
+        self._botao(p, QRectF(area.left(), y0 + metade * alt + 8, 160, 32), "Restaurar padrão",
+                    lambda: (il._menu_padrao(), self.update()), forte=False)
+
+    # --- Sobre
+    def _pg_sobre(self, p, area, ac) -> None:
+        jl = _jl()
+        try:
+            versao = jl._versao()
+            cod = jl._texto_codigo(jl._info_codigo())
+        except Exception:  # noqa: BLE001
+            versao, cod = "", ""
+        self._texto(p, QRectF(area.left(), area.top(), area.width(), 30), "Sobre", 16, BRANCO, QFont.Bold)
+        r = QRectF(area.left(), area.top() + 52, area.width(), 150)
+        self._cartao(p, r, 14)
+        self._texto(p, QRectF(r.left() + 20, r.top() + 16, r.width() - 40, 30), f"Jarvis {versao}", 15, BRANCO, QFont.Bold)
+        self._texto(p, QRectF(r.left() + 20, r.top() + 50, r.width() - 40, 40),
+                    "Assistente de voz para Windows. Ele se atualiza sozinho pelo GitHub quando você abre.", 9, CINZA,
+                    QFont.Normal, Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
+        if cod:
+            self._texto(p, QRectF(r.left() + 20, r.top() + 84, r.width() - 40, 34), cod, 8.5, CINZA2,
+                        QFont.Normal, Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
+        self._botao(p, QRectF(area.left(), r.bottom() + 16, 200, 34), "Procurar atualização",
+                    lambda: getattr(jl, "procurar_atualizacao", lambda: None)())
 
     def _restaurar(self) -> None:
         il = self.ilha

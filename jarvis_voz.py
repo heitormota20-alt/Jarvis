@@ -5821,8 +5821,10 @@ def _chamar_claude(mensagens, tokens: int = 400, extra=None) -> str:
     )
     try:
         with urllib.request.urlopen(req, timeout=40) as r:
+            _registrar_limite(ANTHROPIC_URL, r.headers, r.status)
             dados = json.load(r)
     except urllib.error.HTTPError as e:
+        _registrar_limite(ANTHROPIC_URL, e.headers, e.code)
         try:
             detalhe = json.load(e).get("error", {}).get("message", "")
         except Exception:  # noqa: BLE001
@@ -5896,13 +5898,98 @@ def cerebro_atual() -> str:
     return "local"
 
 
+# ------------------------------------------------ uso e limite de cada cerebro (Central > Cerebro)
+LIMITES: dict = {}            # prov -> {"dia", "pedidos", "erros_limite", "ultimo_limite", "lim", "rest", "janela", "tok_lim", "tok_rest", "t"}
+_ARQ_LIMITES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "jarvis_limites.json")
+_HOSTS_IA = {"api.groq.com": "groq", "generativelanguage.googleapis.com": "gemini", "api.openai.com": "openai",
+             "api.anthropic.com": "claude"}
+_LIM_TRAVA = threading.Lock()
+_LIM_SALVO = [0.0]
+
+
+def _limites_carregar() -> None:
+    try:
+        with open(_ARQ_LIMITES, encoding="utf-8-sig") as f:
+            d = json.load(f)
+        if isinstance(d, dict):
+            LIMITES.update(d)
+    except (OSError, ValueError):
+        pass
+
+
+def _registrar_limite(url: str, cab, status: int) -> None:
+    """Guarda quantos pedidos cada IA recebeu hoje e o que ela informa de limite nos cabecalhos da resposta."""
+    try:
+        host = urllib.parse.urlparse(url).hostname or ""
+        prov = _HOSTS_IA.get(host)
+        if not prov:
+            return
+        hoje = dt.date.today().isoformat()
+        h = {str(k).lower(): str(v) for k, v in (cab.items() if cab else [])}
+        with _LIM_TRAVA:
+            if not LIMITES:
+                _limites_carregar()
+            d = LIMITES.setdefault(prov, {})
+            if d.get("dia") != hoje:
+                d.clear()
+                d["dia"] = hoje
+            d["pedidos"] = int(d.get("pedidos", 0)) + 1
+            if status == 429:
+                d["erros_limite"] = int(d.get("erros_limite", 0)) + 1
+                d["ultimo_limite"] = time.time()
+            pref = "anthropic-ratelimit-" if prov == "claude" else "x-ratelimit-"
+            lim = h.get(pref + "requests-limit") or h.get(pref + "limit-requests")
+            rest = h.get(pref + "requests-remaining") or h.get(pref + "remaining-requests")
+            if lim and rest:
+                d["lim"], d["rest"] = int(float(lim)), int(float(rest))
+                d["janela"] = "dia" if prov == "groq" else "minuto"
+            tl = h.get(pref + "tokens-limit") or h.get(pref + "limit-tokens")
+            tr = h.get(pref + "tokens-remaining") or h.get(pref + "remaining-tokens")
+            if tl and tr:
+                d["tok_lim"], d["tok_rest"] = int(float(tl)), int(float(tr))
+            d["t"] = time.time()
+            if time.time() - _LIM_SALVO[0] > 5:
+                _LIM_SALVO[0] = time.time()
+                with open(_ARQ_LIMITES, "w", encoding="utf-8") as f:
+                    json.dump(LIMITES, f, ensure_ascii=False)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def limite_info(prov: str) -> dict:
+    """O que se sabe do uso de hoje dessa IA (vazio se ela nao foi usada hoje)."""
+    with _LIM_TRAVA:
+        if not LIMITES:
+            _limites_carregar()
+        d = dict(LIMITES.get(prov) or {})
+    return d if d.get("dia") == dt.date.today().isoformat() else {}
+
+
+def limite_conferir(prov: str) -> None:
+    """Faz um pedido minimo (1 pedido da cota) so para a IA informar o limite atual."""
+    try:
+        if prov == "groq":
+            _http_json("https://api.groq.com/openai/v1/chat/completions",
+                       {"model": _modelo_nuvem("groq"), "messages": [{"role": "user", "content": "oi"}], "max_tokens": 1},
+                       {"Authorization": "Bearer " + _chave_prov("groq")}, timeout=20)
+        elif prov in ("gemini", "openai", "claude"):
+            _chamar_nuvem(prov, [{"role": "user", "content": "Responda so: ok"}], 5, False) if prov != "claude" else \
+                _chamar_claude([{"role": "user", "content": "Responda so: ok"}], 5, "")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _http_json(url, corpo=None, cab=None, timeout=45):
     req = urllib.request.Request(url, data=json.dumps(corpo).encode("utf-8") if corpo is not None else None,
                                  headers={"content-type": "application/json", **(cab or {})})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
+            if corpo is not None:
+                _registrar_limite(url, r.headers, r.status)
             return json.load(r)
     except urllib.error.HTTPError as e:
+        if corpo is not None:
+            _registrar_limite(url, e.headers, e.code)
         try:
             det = json.load(e)
             det = (det.get("error") or {}).get("message", "") if isinstance(det.get("error"), dict) else str(det.get("error", ""))
