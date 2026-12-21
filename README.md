@@ -85,3 +85,16 @@ Baixe o **JarvisSetup.exe** em [Releases](https://github.com/heitormota20-alt/Ja
 Quem tinha a versão antiga (pasta `Documentos\jarvis-voz`): rode `Limpar_instalacao_antiga.cmd` (também no Release) antes. Ele manda tudo para a Lixeira.
 
 Gerar um release novo: mude o número em `instalador/VERSAO` e envie para o main (o GitHub Actions monta e publica o instalador).
+
+
+## Busca web em dois modos
+
+- **Rapido** (resposta curta na ilha, sem abrir navegador): pergunta normal
+  ("pesquisa X", "o que e X"). Se houver chave da Tavily em
+  `jarvis_config.json` -> `"tavily_api_key"` (plano gratuito, 1.000
+  buscas/mes), a resposta vem da API com fontes; sem chave, cai para
+  DuckDuckGo/Wikipedia como antes.
+- **Avancado** (abre o assunto no navegador com a pergunta pronta):
+  "pesquisa X no grok", "pesquisa X no bing", "pesquisa X no google em
+  pop-up". O pop-up e uma janela estilo app do Chrome, flutuante e sem
+  barra de abas. Teste offline: `python jarvis_busca.py --autoteste`.

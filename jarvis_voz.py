@@ -102,6 +102,11 @@ except Exception as _e:  # noqa: BLE001
     CALC = None
     print("(calculadora indisponivel:", _e, ")")
 try:
+    import jarvis_busca as BUSCA    # busca web em dois modos: rapido (API) e avancado (navegador/pop-up)
+except Exception as _e:  # noqa: BLE001
+    BUSCA = None
+    print("(busca web indisponivel:", _e, ")")
+try:
     import jarvis_habitos as HAB
 except Exception as _e:  # noqa: BLE001
     HAB = None
@@ -713,6 +718,9 @@ TECLAS_MIDIA = {
 SITES_BUSCA = {
     "google": "https://www.google.com/search?q=",
     "youtube": "https://www.youtube.com/results?search_query=",
+    "bing": "https://www.bing.com/search?q=",
+    "grok": "https://grok.com/?q=",
+    "perplexity": "https://www.perplexity.ai/search?q=",
 }
 
 
@@ -1632,6 +1640,12 @@ def responder_pergunta(consulta: str):
     consulta = (consulta or "").strip()
     if not consulta:
         return False, "Nao entendi o que pesquisar."
+    # modo rapido: resposta curta e concreta via API, se houver chave configurada
+    if BUSCA is not None:
+        rapida = BUSCA.resposta_rapida(consulta)
+        if rapida.get("resposta"):
+            _ui("resposta", f"{consulta[:60]}|||{rapida['resposta']}|||a web")
+            return True, rapida["resposta"]
     definicao = bool(re.match(r"^(o que (e|sao|significa)|quem (e|foi|sao)|qual o significado)", _sem_acento(consulta)))
     fontes = []
     try:
@@ -4919,7 +4933,7 @@ def atalho_direto(fala: str):
             return f"{ok}", {"tipo": "trocar_voz", "modo": "proxima"}
 
     # perguntas e "pesquisa X": busca, fala e mostra um resumo (sem abrir o navegador)
-    quer_navegador = re.search(r"\b(no google|no navegador|no chrome|abre|abra|youtube)\b", t)
+    quer_navegador = re.search(r"\b(no google|no bing|no grok|no perplexity|no navegador|no chrome|abre|abra|youtube|pop-?up)\b", t)
     if not quer_navegador:
         m = re.match(r"^(?:pesquisa|pesquisar|busca|buscar|procura|procurar|pergunta ao google)\s+(?:sobre\s+|por\s+)?(.+)$", t)
         if m and not re.search(r"\b(voce|jarvis)\b", m.group(1)):
@@ -4933,12 +4947,14 @@ def atalho_direto(fala: str):
     m = re.match(r"^(pesquisa|pesquisar|busca|buscar|procura|procurar)\s+(.+)$", t)
     if m:
         c = m.group(2)
-        site = "youtube" if "youtube" in c else "google"
-        c = re.sub(r"\b(no|na|pelo)?\s*(youtube|google)\b", " ", c)
+        site = next((s for s in ("youtube", "grok", "bing", "perplexity") if s in c), "google")
+        popup = bool(re.search(r"\bpop-?up\b", c))
+        c = re.sub(r"\b(no|na|pelo)?\s*(youtube|google|bing|grok|perplexity)\b", " ", c)
+        c = re.sub(r"\b(em\s+)?pop-?up\b", " ", c)
         c = re.sub(r"\b(na internet|na web|rapido|rapidamente)\b", " ", c)
         c = _tirar_artigos(re.sub(r"\s+", " ", c))
         if c:
-            return f"{ok} Pesquisando.", {"tipo": "pesquisar", "site": site, "termo": c}
+            return f"{ok} Pesquisando.", {"tipo": "pesquisar", "site": site, "termo": c, "popup": popup}
 
     # abrir um programa simples ("abre o photoshop")
     m = re.match(r"^(abre|abra|abrir|inicia|iniciar|executa|executar)\s+(.+)$", t)
@@ -5188,6 +5204,8 @@ def executar_acao(acao):
             termo = str(acao.get("termo", "")).strip()
             if not termo:
                 return False, "Nao entendi o que pesquisar."
+            if acao.get("popup") and BUSCA is not None:
+                return True, BUSCA.abrir_avancado(termo, str(acao.get("site", "google")), popup=True)
             url = base + urllib.parse.quote_plus(termo)
             _abrir_url(url)
             return True, url
