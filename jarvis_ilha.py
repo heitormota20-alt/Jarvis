@@ -1200,7 +1200,7 @@ def _excluir_da_captura(win_id, excluir: bool = True) -> bool:
 
 PAGINAS = [("inicio", "Início"), ("letra", "Letra"), ("copiados", "Copiados"), ("shelf", "Shelf"),
            ("notas", "Notas"), ("trello", "Trello"), ("audio", "Saída de áudio"), ("foco", "Foco"), ("habitos", "Hábitos"), ("lembretes", "Lembretes"),
-           ("ajustes", "Ajustes"), ("robo", "Robô"), ("chat", "Conversa"), ("rotinas", "Rotinas"), ("memoria", "Memória"), ("timers", "Timers"), ("dispositivos", "Dispositivos"), ("sistema", "Sistema"), ("atalhos", "Atalhos"), ("todoist", "Todoist")]
+           ("ajustes", "Ajustes"), ("robo", "Robô"), ("chat", "Conversa"), ("rotinas", "Rotinas"), ("memoria", "Memória"), ("timers", "Timers"), ("dispositivos", "Dispositivos"), ("sistema", "Sistema"), ("atalhos", "Atalhos"), ("todoist", "Todoist"), ("reuniao", "Reunião")]
 
 
 # ------------------------------------------------------------------- a ilha
@@ -3783,7 +3783,7 @@ class Ilha(QWidget):
             self._cartao(p, area)
             [None, None, self._pagina_copiados, self._pagina_shelf, self._pagina_notas, self._pagina_trello,
              self._pagina_audio, self._pagina_foco, self._pagina_habitos, self._pagina_lembretes, self._pagina_ajustes, self._pagina_robo, self._pagina_chat, self._pagina_rotinas, self._pagina_memoria, self._pagina_timers, self._pagina_dispositivos,
-             self._pagina_sistema, self._pagina_atalhos, self._pagina_todoist][self.pagina](p, area)
+             self._pagina_sistema, self._pagina_atalhos, self._pagina_todoist, self._pagina_reuniao][self.pagina](p, area)
 
     def _cabecalho_painel(self, p, r, t, topo):
         """Topo do painel: abas so com icones a esquerda; a direita o robozinho com a bateria, mic, pin, ajustes e sair."""
@@ -3896,7 +3896,7 @@ class Ilha(QWidget):
         self._abas_topo(p, QRectF(r.left() + 14, topo, x - (r.left() + 14), h))
 
     # ordem e nomes do menu lateral (o indice e o da lista PAGINAS; -1 = abrir a janela de conversa)
-    _MENU = [(0, "Início"), (17, "Sistema"), (12, "Conversa"), (14, "Memória"), (5, "Tarefas"), (19, "Todoist"), (13, "Rotinas"), (8, "Hábitos"), (7, "Foco"), (15, "Timers"),
+    _MENU = [(0, "Início"), (20, "Reunião"), (17, "Sistema"), (14, "Memória"), (5, "Tarefas"), (19, "Todoist"), (13, "Rotinas"), (8, "Hábitos"), (7, "Foco"), (15, "Timers"),
              (1, "Letra"), (2, "Copiados"), (3, "Shelf"), (4, "Notas"), (6, "Áudio"), (16, "Bluetooth"), (18, "Atalhos"), (11, "Robô")]
 
     def _menu(self, todas=False):
@@ -5006,6 +5006,35 @@ class Ilha(QWidget):
 
     # ---- Dispositivos Bluetooth
     _TIPO_ROTULO = {"controle": "Controle", "fone": "Fone / som", "teclado": "Teclado", "mouse": "Mouse", "bluetooth": "Dispositivo"}
+
+
+    def _pagina_reuniao(self, p, area):
+        jv = _jv()
+        gravando = getattr(jv, "_REUNIAO_GRAVADOR", [None])[0] is not None
+        x = area.left() + 18
+        p.setFont(fonte(11, QFont.DemiBold)); p.setPen(QColor(245, 247, 252))
+        p.drawText(QRectF(x, area.top() + 6, 300, 22), Qt.AlignLeft | Qt.AlignVCenter, "Reunião")
+        if gravando:
+            g = jv._REUNIAO_GRAVADOR[0]
+            seg = int(time.time() - getattr(g, "inicio", time.time()))
+            p.setBrush(QColor(255, 59, 48)); p.setPen(Qt.NoPen)
+            if int(time.time() * 2) % 2 == 0:
+                p.drawEllipse(QPointF(x + 6, area.top() + 48), 5, 5)
+            p.setPen(QColor(182, 230, 30)); p.setFont(fonte(9, QFont.DemiBold))
+            p.drawText(QRectF(x + 16, area.top() + 38, 300, 20), Qt.AlignLeft | Qt.AlignVCenter, "GRAVANDO · mic + som do sistema")
+            p.setPen(QColor(245, 247, 252)); p.setFont(fonte(26, QFont.DemiBold))
+            p.drawText(QRectF(x, area.top() + 60, 320, 40), Qt.AlignLeft | Qt.AlignVCenter,
+                       f"{seg//3600:02d}:{seg//60%60:02d}:{seg%60:02d}")
+            r = QRectF(x, area.bottom() - 52, 220, 38)
+            self._botao(p, r, "✓ Gravação concluída", True,
+                        lambda: threading.Thread(target=jv.reuniao_alternar, daemon=True).start())
+        else:
+            p.setPen(QColor(178, 186, 206)); p.setFont(fonte(9))
+            p.drawText(QRectF(x, area.top() + 34, area.width() - 36, 36), Qt.AlignLeft | Qt.TextWordWrap,
+                       "Grava mic + som do sistema, gera a ata em PDF nos Downloads. Cards do Trello só com a ata enviada no chat.")
+            r = QRectF(x, area.bottom() - 52, 220, 38)
+            self._botao(p, r, "● Iniciar gravação", True,
+                        lambda: threading.Thread(target=jv.reuniao_alternar, daemon=True).start())
 
     def _pagina_dispositivos(self, p, area):
         lista = self.dados.get("bluetooth")
