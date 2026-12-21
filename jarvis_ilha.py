@@ -7246,8 +7246,10 @@ class ChatJanela(QWidget):
             QPushButton { background: @ACF@; border: none; border-radius: 10px; padding: 8px 14px; color: #fff; font-weight: 600; }
             QPushButton:hover { background: @AC@; }
             QPushButton#fraco { background: #232838; color: #aab1c8; font-weight: 400; padding: 4px 10px; }
-            QPushButton#redondo { background: transparent; color: #dfe5cf; font-size: 16pt; border-radius: 20px; padding: 2px 10px; }
-            QPushButton#enviar { background: #b6e61e; color: #0c0f08; font-size: 14pt; border-radius: 20px; padding: 4px 13px; }
+            QPushButton#redondo { background: #3a3a3a; color: #eee; font-size: 15pt; border-radius: 19px; padding: 4px 11px; }
+            QPushButton#redondo:hover { background: #4a4a4a; }
+            QPushButton#enviar { background: #1a7fff; color: #fff; font-size: 13pt; border-radius: 19px; padding: 6px 12px; }
+            QPushButton#enviar:hover { background: #3390ff; }
             QPushButton#fechar { background: #333; color: #eee; font-size: 14pt; border-radius: 15px; padding: 0; }
             QCheckBox { color: #aab1c8; }
         """.replace("@AC@", _acento_base().name()).replace("@ACF@", _acento_base().darker(150).name()))
@@ -7281,14 +7283,14 @@ class ChatJanela(QWidget):
         anexar.setObjectName("redondo")
         anexar.setToolTip("Anexar arquivo")
         anexar.clicked.connect(self._anexar)
-        mic = QPushButton("🎙")
+        mic = QPushButton("◉")
         mic.setObjectName("redondo")
         mic.setToolTip("Falar com o Jarvis")
         mic.clicked.connect(lambda: _jv()._ui("ouvindo", ""))
         self.campo = QLineEdit()
         self.campo.setPlaceholderText("Mensagem")
         self.campo.returnPressed.connect(self._enviar)
-        enviar = QPushButton("↑")
+        enviar = QPushButton("➤")
         enviar.setObjectName("enviar")
         enviar.clicked.connect(self._enviar)
         baixo.addWidget(anexar)
