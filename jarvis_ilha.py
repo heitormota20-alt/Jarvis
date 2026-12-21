@@ -7258,7 +7258,7 @@ class ChatJanela(QWidget):
         self.avatar = QLabel(self)
         self.avatar.setFixedSize(64, 64)
         self.avatar.setStyleSheet("background:#b6e61e; border-radius:32px;")
-        fechar = QPushButton("×", self)
+        fechar = QPushButton("", self)
         fechar.setObjectName("fechar")
         fechar.setFixedSize(30, 30)
         fechar.clicked.connect(self.hide)
@@ -7283,14 +7283,14 @@ class ChatJanela(QWidget):
         anexar.setObjectName("redondo")
         anexar.setToolTip("Anexar arquivo")
         anexar.clicked.connect(self._anexar)
-        mic = QPushButton("◉")
+        mic = QPushButton("")
         mic.setObjectName("redondo")
         mic.setToolTip("Falar com o Jarvis")
         mic.clicked.connect(lambda: _jv()._ui("ouvindo", ""))
         self.campo = QLineEdit()
         self.campo.setPlaceholderText("Mensagem")
         self.campo.returnPressed.connect(self._enviar)
-        enviar = QPushButton("↑")
+        enviar = QPushButton("")
         enviar.setObjectName("enviar")
         enviar.clicked.connect(self._enviar)
         baixo.addWidget(anexar)
@@ -7346,6 +7346,31 @@ class ChatJanela(QWidget):
         p.setPen(QPen(QColor(255, 255, 255, 24), 1))
         p.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 22, 22)
         desenhar_mascote_simples(p, self.width() / 2, 40, 44, time.time(), (0.0, 0.0), "ocioso", None, QColor(12, 15, 8))
+        # icones vetoriais: X, microfone e seta de enviar
+        def _centro(obj):
+            for b in self.findChildren(QPushButton):
+                if b.objectName() == obj:
+                    g = b.geometry()
+                    return g.center().x(), g.center().y()
+            return None
+        c = _centro("fechar")
+        if c:
+            p.setPen(QPen(QColor(238, 238, 238), 2.4, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(QPointF(c[0] - 5, c[1] - 5), QPointF(c[0] + 5, c[1] + 5))
+            p.drawLine(QPointF(c[0] + 5, c[1] - 5), QPointF(c[0] - 5, c[1] + 5))
+        for b in self.findChildren(QPushButton):
+            g = b.geometry(); cx, cy = g.center().x(), g.center().y()
+            if b.toolTip().startswith("Falar"):
+                p.setBrush(QColor(238, 238, 238)); p.setPen(Qt.NoPen)
+                p.drawRoundedRect(QRectF(cx - 3.5, cy - 9, 7, 12), 3.5, 3.5)
+                p.setBrush(Qt.NoBrush); p.setPen(QPen(QColor(238, 238, 238), 2))
+                p.drawArc(QRectF(cx - 7, cy - 7, 14, 14), 180 * 16, 180 * 16)
+                p.drawLine(QPointF(cx, cy + 7), QPointF(cx, cy + 10))
+            elif b.toolTip() == "Enviar":
+                p.setPen(QPen(QColor(12, 15, 8), 3, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+                p.drawLine(QPointF(cx, cy + 7), QPointF(cx, cy - 7))
+                p.drawLine(QPointF(cx - 6, cy - 1), QPointF(cx, cy - 7))
+                p.drawLine(QPointF(cx + 6, cy - 1), QPointF(cx, cy - 7))
         p.end()
 
     def mostrar(self):
