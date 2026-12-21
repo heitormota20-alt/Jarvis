@@ -7248,10 +7248,18 @@ class ChatJanela(QWidget):
             QPushButton#fraco { background: #232838; color: #aab1c8; font-weight: 400; padding: 4px 10px; }
             QPushButton#redondo { background: transparent; color: #dfe5cf; font-size: 16pt; border-radius: 20px; padding: 2px 10px; }
             QPushButton#enviar { background: #b6e61e; color: #0c0f08; font-size: 14pt; border-radius: 20px; padding: 4px 13px; }
+            QPushButton#fechar { background: #333; color: #eee; font-size: 14pt; border-radius: 15px; padding: 0; }
             QCheckBox { color: #aab1c8; }
         """.replace("@AC@", _acento_base().name()).replace("@ACF@", _acento_base().darker(150).name()))
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(12, 10, 12, 12)
+        lay.setContentsMargins(18, 34, 18, 14)
+        self.avatar = QLabel(self)
+        self.avatar.setFixedSize(64, 64)
+        self.avatar.setStyleSheet("background:#b6e61e; border-radius:32px;")
+        fechar = QPushButton("×", self)
+        fechar.setObjectName("fechar")
+        fechar.setFixedSize(30, 30)
+        fechar.clicked.connect(self.hide)
         topo = QHBoxLayout()
         self.status = QLabel("Pronto")
         self.status.setStyleSheet("color:#7f88a6;")
@@ -7260,14 +7268,14 @@ class ChatJanela(QWidget):
         limpar.clicked.connect(lambda: _jv().limpar_chat())
         topo.addWidget(self.status, 1)
         topo.addWidget(limpar)
-        lay.addLayout(topo)
+        self.status.hide(); limpar.hide()
         self.vista = QTextBrowser()
         self.vista.setOpenExternalLinks(True)
         lay.addWidget(self.vista, 1)
         self.falar = QCheckBox("Jarvis fala as respostas")
         self.falar.setChecked(True)
         self.falar.toggled.connect(lambda x: _jv().FALAR_TEXTO.__setitem__(0, bool(x)))
-        lay.addWidget(self.falar)
+        self.falar.hide()
         baixo = QHBoxLayout()
         anexar = QPushButton("+")
         anexar.setObjectName("redondo")
@@ -7320,6 +7328,21 @@ class ChatJanela(QWidget):
         self.campo.clear()
         threading.Thread(target=_jv().processar_texto, args=(txt,), daemon=True).start()
 
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.avatar.move(self.width() // 2 - 32, 2)
+        for b in self.findChildren(QPushButton):
+            if b.objectName() == "fechar":
+                b.move(self.width() - 40, 8)
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        from PySide6.QtGui import QPainter as _QP
+        p = _QP(self)
+        p.setRenderHint(_QP.Antialiasing)
+        desenhar_mascote_simples(p, self.width() / 2, 34, 44, time.time(), (0.0, 0.0), "ocioso", None, QColor(12, 15, 8))
+        p.end()
+
     def mostrar(self):
         if not self.isVisible():
             try:
@@ -7338,8 +7361,11 @@ class ChatJanela(QWidget):
     def atualizar(self):
         msgs = list(getattr(_jv(), "_CHAT", []))[-60:]
         if not msgs:
-            self.vista.setHtml('<p style="color:#6d7590; text-align:center; margin-top:60px;">Nada por aqui ainda.<br>Fale com o Jarvis ou escreva abaixo.</p>')
+            self.vista.hide()
+            self.resize(680, 190)
             return
+        self.vista.show()
+        self.resize(680, 460)
         partes, dia = [], ""
         for m in msgs:
             tm = time.localtime(m.get("quando", 0))
