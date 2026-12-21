@@ -2149,6 +2149,16 @@ class Ilha(QWidget):
                 self.pagina = self.pagina_antes
 
     def dropEvent(self, e):
+        try:
+            self._drop(e)
+        except Exception as ex:  # noqa: BLE001 - drop nunca derruba o Jarvis
+            print("[drop] erro:", ex)
+            try:
+                _jv().registrar_chat("jarvis", f"Erro ao receber o arquivo: {str(ex)[:120]}", "arquivo")
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _drop(self, e):
         novos = []
         for u in e.mimeData().urls():
             if u.isLocalFile():
