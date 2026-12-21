@@ -51,13 +51,14 @@ class Gravador:
             saida = sd.default.device[1]
             info = sd.query_devices(saida)
             canais = max(1, min(2, info["max_output_channels"]))
+            self._taxa_sistema = int(info.get("default_samplerate") or 48000)
             extra = sd.WasapiSettings(loopback=True)
 
             def cb_sis(indata, frames, t, status):
                 if self.ativo:
                     self._sistema.append(indata.mean(axis=1).copy() if indata.shape[1] > 1 else indata[:, 0].copy())
 
-            self._streams.append(sd.InputStream(device=saida, samplerate=TAXA, channels=canais,
+            self._streams.append(sd.InputStream(device=saida, samplerate=self._taxa_sistema, channels=canais,
                                                 dtype="float32", callback=cb_sis, extra_settings=extra))
         except Exception as e:  # noqa: BLE001 - sem loopback, grava so o mic e avisa
             self.erro_loopback = str(e)[:120]
@@ -78,6 +79,10 @@ class Gravador:
         import numpy as np
         mic = np.concatenate(self._mic) if self._mic else np.zeros(0, dtype="float32")
         sis = np.concatenate(self._sistema) if self._sistema else np.zeros(0, dtype="float32")
+        taxa = getattr(self, "_taxa_sistema", TAXA)
+        if len(sis) and taxa != TAXA:  # reamostra o loopback (48k) para 16k do Whisper
+            n = int(len(sis) * TAXA / taxa)
+            sis = np.interp(np.linspace(0, len(sis) - 1, n), np.arange(len(sis)), sis).astype("float32")
         return mic, sis
 
 
