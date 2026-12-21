@@ -7231,101 +7231,152 @@ class AlarmeMax(QWidget):
 
 
 class ChatJanela(QWidget):
-    """Janelinha para conversar por texto e ver o historico das conversas (voz e texto)."""
+    """Pop-up de conversa (Ctrl+Alt+J / Ctrl+Alt+C), no modelo aprovado ("Rascunho v2"):
+    caixa arredondada embaixo no centro, avatar do robo no meio da borda de cima, "Pressione Esc para ignorar"
+    e a conversa crescendo PARA CIMA. Tudo e desenhado no paintEvent; o unico widget de verdade e o campo de texto.
+    Documentacao: docs/pop-up-de-conversa.md"""
+
+    LARG = 640          # largura da caixa
+    MARG = 18           # folga em volta (sombra)
+    CARD_H = 132        # altura da caixa de mensagem
+    AV_R = 25           # raio do avatar
+    PILL_H = 30         # aviso "Pressione Esc para ignorar"
+    FUNDO = QColor(36, 36, 36)
+    BORDA = QColor(255, 255, 255, 26)
+    LIMA = QColor(198, 236, 36)
+    TEXTO = QColor(242, 242, 242)
+    APOIO = QColor(138, 138, 138)
 
     def __init__(self, ponte: Ponte):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
+        from PySide6.QtGui import QPalette
+        from PySide6.QtWidgets import QLineEdit
         self.setAttribute(Qt.WA_TranslucentBackground)
-        from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTextBrowser, QVBoxLayout
-        self.setWindowTitle("Jarvis - Chat")
+        self.setMouseTracking(True)
+        self.setWindowTitle("Jarvis - Conversa")
         if os.path.exists(os.path.join(PASTA, "jarvis.ico")):
             self.setWindowIcon(QIcon(os.path.join(PASTA, "jarvis.ico")))
-        self.resize(680, 460)  # pop-up de conversa embaixo, no centro (igual ao Muse no desktop)
-        self.setStyleSheet("""
-            QWidget { background: #14161d; color: #e6e9f2; font-family: 'Segoe UI'; font-size: 10pt; }
-            QTextBrowser { background: #101208; border: none; }
-            QLineEdit { background: #1f2330; border: 1px solid #2c3142; border-radius: 10px; padding: 8px 12px; color: #fff; }
-            QLineEdit:focus { border: 1px solid @AC@; }
-            QPushButton { background: @ACF@; border: none; border-radius: 10px; padding: 8px 14px; color: #fff; font-weight: 600; }
-            QPushButton:hover { background: @AC@; }
-            QPushButton#fraco { background: #232838; color: #aab1c8; font-weight: 400; padding: 4px 10px; }
-            QPushButton#redondo { background: #3a3a3a; color: #eee; font-size: 15pt; border-radius: 19px; padding: 4px 11px; }
-            QPushButton#redondo:hover { background: #4a4a4a; }
-            QPushButton#enviar { background: #b6e61e; color: #0c0f08; font-size: 16pt; font-weight: 800; border-radius: 19px; padding: 2px 12px 6px 12px; }
-            QPushButton#enviar:hover { background: #c8f53a; }
-            QPushButton#fechar { background: #3a3a3a; color: #eee; font-size: 13pt; border-radius: 15px; padding: 0 0 3px 0; }
-            QCheckBox { color: #aab1c8; }
-        """.replace("@AC@", _acento_base().name()).replace("@ACF@", _acento_base().darker(150).name()))
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(20, 52, 20, 16)
-        self.avatar = QLabel(self)
-        self.avatar.setFixedSize(64, 64)
-        self.avatar.setStyleSheet("background:#b6e61e; border-radius:32px;")
-        fechar = QPushButton("", self)
-        fechar.setObjectName("fechar")
-        fechar.setFixedSize(30, 30)
-        fechar.clicked.connect(self.hide)
-        topo = QHBoxLayout()
-        self.status = QLabel("Pronto")
-        self.status.setStyleSheet("color:#7f88a6;")
-        limpar = QPushButton("Limpar")
-        limpar.setObjectName("fraco")
-        limpar.clicked.connect(lambda: _jv().limpar_chat())
-        topo.addWidget(self.status, 1)
-        topo.addWidget(limpar)
-        self.status.hide(); limpar.hide()
-        self.vista = QTextBrowser()
-        self.vista.setOpenExternalLinks(True)
-        lay.addWidget(self.vista, 1)
-        self.falar = QCheckBox("Jarvis fala as respostas")
-        self.falar.setChecked(True)
-        self.falar.toggled.connect(lambda x: _jv().FALAR_TEXTO.__setitem__(0, bool(x)))
-        self.falar.hide()
-        baixo = QHBoxLayout()
-        anexar = QPushButton("+")
-        anexar.setObjectName("redondo")
-        anexar.setToolTip("Anexar arquivo")
-        anexar.clicked.connect(self._anexar)
-        mic = QPushButton("")
-        mic.setObjectName("redondo")
-        mic.setToolTip("Falar com o Jarvis")
-        mic.clicked.connect(lambda: _jv()._ui("ouvindo", ""))
-        self.campo = QLineEdit()
+        self.campo = QLineEdit(self)
+        self.campo.setObjectName("campo")
         self.campo.setPlaceholderText("Mensagem")
+        self.campo.setFrame(False)
+        self.campo.setFont(fonte(11.5))
+        # SO o campo recebe estilo, e com fundo transparente: um "QWidget { background: ... }" pintaria a janela
+        # inteira como um retangulo e quebraria os cantos arredondados (era o bug da versao anterior)
+        self.campo.setStyleSheet("QLineEdit#campo { background: transparent; border: none; color: #f2f2f2;"
+                                 " selection-background-color: #c6ec24; selection-color: #0c0f08; }")
+        pal = self.campo.palette()
+        pal.setColor(QPalette.PlaceholderText, self.APOIO)
+        self.campo.setPalette(pal)
         self.campo.returnPressed.connect(self._enviar)
-        enviar = QPushButton("")
-        enviar.setObjectName("enviar")
-        enviar.clicked.connect(self._enviar)
-        baixo.addWidget(anexar)
-        baixo.addWidget(self.campo, 1)
-        baixo.addWidget(mic)
-        baixo.addWidget(enviar)
-        lay.addLayout(baixo)
+        self.campo.textChanged.connect(lambda _t: self.update())
+        self.estado = "ocioso"
+        self.rolagem = 0.0          # quantos px a conversa foi rolada para cima (roda do mouse)
+        self.alvos = []             # (retangulo, funcao) dos botoes desenhados
+        self.sob = None             # botao com o mouse em cima
+        self.bolhas = []            # (retangulo, texto) das bolhas na tela, para copiar com duplo clique
+        self.copiado_t = 0.0
+        self.msgs = []
+        self._cache_alt = (None, 0)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.update)      # mascote piscando e "digitando…" (so com a janela aberta)
         ponte.chat.connect(self.atualizar)
         ponte.estado.connect(self._estado)
         self.atualizar()
 
-    def keyPressEvent(self, e):
-        if e.key() == Qt.Key_Escape:
-            self.hide()
-            return
-        super().keyPressEvent(e)
+    # ---------------------------------------------------------------- tamanho e posicao
+    def _conv_max(self) -> int:
+        try:
+            tela = QGuiApplication.screenAt(self.geometry().center()) or QGuiApplication.primaryScreen()
+            return int(tela.availableGeometry().height() * 0.55)
+        except Exception:  # noqa: BLE001
+            return 420
+
+    def _altura_conversa(self) -> int:
+        chave = (len(self.msgs), self.msgs[-1].get("quando") if self.msgs else 0, self._pensando())
+        if self._cache_alt[0] != chave:
+            self._cache_alt = (chave, sum(h for _, h in self._medidas()))
+        return self._cache_alt[1]
+
+    def _redimensionar(self) -> None:
+        conv = min(self._altura_conversa(), self._conv_max())
+        topo = (conv + 16) if conv else (self.PILL_H + 16)
+        alt = self.MARG + topo + self.AV_R + self.CARD_H + self.MARG
+        larg = self.LARG + 2 * self.MARG
+        if self.isVisible():                         # a base fica parada: a conversa cresce para cima
+            base = self.geometry().bottom()
+            self.setGeometry(self.geometry().x(), base - alt + 1, larg, alt)
+        else:
+            self.resize(larg, alt)
+        self._posicionar_campo()
+
+    def _card(self) -> QRectF:
+        return QRectF(self.MARG, self.height() - self.MARG - self.CARD_H, self.LARG, self.CARD_H)
+
+    def _posicionar_campo(self) -> None:
+        c = self._card()
+        self.campo.setGeometry(int(c.left() + 22), int(c.top() + 40), int(c.width() - 44 - 44), 34)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._posicionar_campo()
+
+    def mostrar(self):
+        self._redimensionar()
+        if not self.isVisible():
+            try:
+                tela = (QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()).availableGeometry()
+                if _config().get("popup_central", True):
+                    self.move(tela.center().x() - self.width() // 2, tela.bottom() - self.height() - 10)
+                else:
+                    self.move(tela.right() - self.width() - 8, tela.bottom() - self.height() - 8)
+            except Exception:  # noqa: BLE001
+                pass
+        self.rolagem = 0.0
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        self.campo.setFocus()
+        self.timer.start(66)
+
+    def hideEvent(self, e):
+        self.timer.stop()
+        super().hideEvent(e)
+
+    # ---------------------------------------------------------------- dados
+    def atualizar(self):
+        self.msgs = list(getattr(_jv(), "_CHAT", []))[-60:]
+        self.rolagem = 0.0
+        self._cache_alt = (None, 0)
+        self._redimensionar()
+        self.update()
 
     def _estado(self, estado, texto=""):
-        nomes = {"ocioso": "Pronto", "ouvindo": "Ouvindo...", "pensando": "Pensando...", "falando": "Falando..."}
-        if estado == "mudo":
-            self.status.setText("Microfone mudo" if texto == "1" else "Pronto")
-        elif estado in nomes:
-            self.status.setText(nomes[estado])
+        if estado in ("ocioso", "ouvindo", "pensando", "falando"):
+            if (estado == "pensando") != (self.estado == "pensando"):
+                self.estado = estado
+                self._cache_alt = (None, 0)
+                self._redimensionar()
+            self.estado = estado
+            self.update()
 
-    def _anexar(self):
-        from PySide6.QtWidgets import QFileDialog
-        caminho, _ = QFileDialog.getOpenFileName(self, "Anexar arquivo")
-        if caminho:
-            _jv().ARQUIVO_ATUAL[0] = caminho
-            self.campo.setPlaceholderText(f"Arquivo: {os.path.basename(caminho)} — pergunta sobre ele")
-            self.campo.setFocus()
+    def _pensando(self) -> bool:
+        return self.estado == "pensando" and bool(self.msgs) and self.msgs[-1].get("papel") == "voce"
 
+    def _medidas(self):
+        """[(mensagem, altura)] de cada bolha + a linha da hora, de cima para baixo."""
+        fm = QFontMetrics(fonte(10.5))
+        maxw = int(self.LARG * 0.72) - 28
+        saida = []
+        for m in self.msgs:
+            txt = str(m.get("texto", "")).strip() or "…"
+            br = fm.boundingRect(QRect(0, 0, maxw, 100000), Qt.TextWordWrap, txt)
+            saida.append((m, br.height() + 20 + 18 + 10))
+        if self._pensando():
+            saida.append(({"papel": "jarvis", "_digitando": True}, 38 + 10))
+        return saida
+
+    # ---------------------------------------------------------------- acoes
     def _enviar(self):
         txt = self.campo.text().strip()
         if not txt:
@@ -7333,93 +7384,244 @@ class ChatJanela(QWidget):
         self.campo.clear()
         threading.Thread(target=_jv().processar_texto, args=(txt,), daemon=True).start()
 
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        self.avatar.move(self.width() // 2 - 32, 8)
-        for b in self.findChildren(QPushButton):
-            if b.objectName() == "fechar":
-                b.move(self.width() - 46, 14)
-
-    def paintEvent(self, e):
-        super().paintEvent(e)
-        from PySide6.QtGui import QPainter as _QP
-        p = _QP(self)
-        p.setRenderHint(_QP.Antialiasing)
-        p.setBrush(QColor(35, 35, 35))
-        p.setPen(QPen(QColor(255, 255, 255, 24), 1))
-        p.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 22, 22)
-        desenhar_mascote_simples(p, self.width() / 2, 40, 44, time.time(), (0.0, 0.0), "ocioso", None, QColor(12, 15, 8))
-        # icones vetoriais: X, microfone e seta de enviar
-        def _centro(obj):
-            for b in self.findChildren(QPushButton):
-                if b.objectName() == obj:
-                    g = b.geometry()
-                    return g.center().x(), g.center().y()
-            return None
-        c = _centro("fechar")
-        if c:
-            p.setPen(QPen(QColor(238, 238, 238), 2.4, Qt.SolidLine, Qt.RoundCap))
-            p.drawLine(QPointF(c[0] - 5, c[1] - 5), QPointF(c[0] + 5, c[1] + 5))
-            p.drawLine(QPointF(c[0] + 5, c[1] - 5), QPointF(c[0] - 5, c[1] + 5))
-        for b in self.findChildren(QPushButton):
-            g = b.geometry(); cx, cy = g.center().x(), g.center().y()
-            if b.toolTip().startswith("Falar"):
-                p.setBrush(QColor(238, 238, 238)); p.setPen(Qt.NoPen)
-                p.drawRoundedRect(QRectF(cx - 3.5, cy - 9, 7, 12), 3.5, 3.5)
-                p.setBrush(Qt.NoBrush); p.setPen(QPen(QColor(238, 238, 238), 2))
-                p.drawArc(QRectF(cx - 7, cy - 7, 14, 14), 180 * 16, 180 * 16)
-                p.drawLine(QPointF(cx, cy + 7), QPointF(cx, cy + 10))
-            elif b.toolTip() == "Enviar":
-                p.setPen(QPen(QColor(12, 15, 8), 3, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-                p.drawLine(QPointF(cx, cy + 7), QPointF(cx, cy - 7))
-                p.drawLine(QPointF(cx - 6, cy - 1), QPointF(cx, cy - 7))
-                p.drawLine(QPointF(cx + 6, cy - 1), QPointF(cx, cy - 7))
-        p.end()
-
-    def mostrar(self):
-        if not self.isVisible():
-            try:
-                tela = QGuiApplication.primaryScreen().availableGeometry()
-                if _config().get("popup_central", True):
-                    self.move(tela.center().x() - self.width() // 2, tela.bottom() - self.height() - 28)
-                else:
-                    self.move(tela.right() - self.width() - 16, tela.bottom() - self.height() - 16)
-            except Exception:  # noqa: BLE001
-                pass
-        self.show()
-        self.raise_()
-        self.activateWindow()
+    def _anexar(self):
+        from PySide6.QtWidgets import QFileDialog
+        caminho, _ = QFileDialog.getOpenFileName(self, "Anexar arquivo")
+        if caminho:
+            _jv().ARQUIVO_ATUAL[0] = caminho
+            self.campo.setPlaceholderText(f"Pergunte sobre {os.path.basename(caminho)}")
         self.campo.setFocus()
 
-    def atualizar(self):
-        msgs = list(getattr(_jv(), "_CHAT", []))[-60:]
-        if not msgs:
-            self.vista.hide()
-            self.resize(680, 190)
+    def _microfone(self):
+        _jv()._ui("ouvindo", "")
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key_Escape:
+            self.hide()
             return
-        self.vista.show()
-        self.resize(680, 460)
-        partes, dia = [], ""
-        for m in msgs:
-            tm = time.localtime(m.get("quando", 0))
-            d = time.strftime("%d/%m", tm)
-            if d != dia:
-                dia = d
-                partes.append(f'<p align="center" style="color:#5f6785; font-size:8pt; margin:10px 0 4px 0;">{"Hoje" if d == time.strftime("%d/%m") else d}</p>')
-            txt = html.escape(m.get("texto", "")).replace("\n", "<br>")
-            hora = time.strftime("%H:%M", tm)
-            icone = "voz" if m.get("origem") == "voz" else "texto"
-            if m.get("papel") == "voce":
-                partes.append(f'<table width="100%" cellspacing="0" cellpadding="0"><tr><td width="22%"></td><td align="right">'
-                              f'<table cellpadding="8" cellspacing="0"><tr><td bgcolor="#b6e61e" style="color:#0c0f08;">{txt}</td></tr></table>'
-                              f'<div style="color:#5f6785; font-size:7.5pt;">{hora} · {icone}</div></td></tr></table><br>')
+        super().keyPressEvent(e)
+
+    def wheelEvent(self, e):
+        total = self._altura_conversa()
+        visivel = min(total, self._conv_max())
+        self.rolagem = max(0.0, min(float(total - visivel), self.rolagem + e.angleDelta().y() / 2))
+        self.update()
+
+    def mouseMoveEvent(self, e):
+        pos = e.position()
+        sob = next((i for i, (r, _f) in enumerate(self.alvos) if r.contains(pos)), None)
+        if sob != self.sob:
+            self.sob = sob
+            self.setCursor(Qt.PointingHandCursor if sob is not None else Qt.ArrowCursor)
+            self.update()
+
+    def mousePressEvent(self, e):
+        pos = e.position()
+        for r, fn in self.alvos:
+            if r.contains(pos):
+                fn()
+                return
+        self.campo.setFocus()
+
+    def mouseDoubleClickEvent(self, e):
+        for r, txt in self.bolhas:               # duplo clique numa bolha copia o texto
+            if r.contains(e.position()):
+                QGuiApplication.clipboard().setText(txt)
+                self.copiado_t = time.time()
+                self.update()
+                return
+
+    # ---------------------------------------------------------------- desenho
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.TextAntialiasing)
+        self.alvos, self.bolhas = [], []
+        c = self._card()
+        t = time.time()
+        conv_base = c.top() - self.AV_R - 14
+        if self.msgs:
+            area = QRectF(self.MARG, self.MARG, self.LARG, conv_base - self.MARG)
+            if self._altura_conversa() > area.height() + 1:
+                # mais conversa acima do que cabe: desenha numa camada e apaga o topo em degrade (a janela e transparente)
+                camada = QImage(self.size() * self.devicePixelRatioF(), QImage.Format_ARGB32_Premultiplied)
+                camada.setDevicePixelRatio(self.devicePixelRatioF())
+                camada.fill(Qt.transparent)
+                pc = QPainter(camada)
+                pc.setRenderHint(QPainter.Antialiasing)
+                pc.setRenderHint(QPainter.TextAntialiasing)
+                self._desenhar_conversa(pc, area)
+                pc.setCompositionMode(QPainter.CompositionMode_DestinationIn)
+                g = QLinearGradient(0, area.top(), 0, area.top() + 40)
+                g.setColorAt(0, QColor(0, 0, 0, 0))
+                g.setColorAt(1, QColor(0, 0, 0, 255))
+                pc.fillRect(QRectF(0, area.top(), self.width(), 40), g)
+                pc.end()
+                p.drawImage(0, 0, camada)
             else:
-                partes.append(f'<table width="100%" cellspacing="0" cellpadding="0"><tr><td align="left">'
-                              f'<table cellpadding="8" cellspacing="0"><tr><td bgcolor="#1c2013" style="color:#f2f2ea;">{txt}</td></tr></table>'
-                              f'<div style="color:#5f6785; font-size:7.5pt;">Jarvis · {hora}</div></td><td width="22%"></td></tr></table><br>')
-        self.vista.setHtml("".join(partes))
-        sb = self.vista.verticalScrollBar()
-        sb.setValue(sb.maximum())
+                self._desenhar_conversa(p, area)
+        else:
+            fm = QFontMetrics(fonte(9, QFont.DemiBold))
+            txt = "Pressione Esc para ignorar"
+            w = fm.horizontalAdvance(txt) + 30
+            pill = QRectF(self.width() / 2 - w / 2, conv_base - self.PILL_H, w, self.PILL_H)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(28, 28, 28, 235))
+            p.drawRoundedRect(pill, 9, 9)
+            p.setPen(self.TEXTO)
+            p.setFont(fonte(9, QFont.DemiBold))
+            p.drawText(pill, Qt.AlignCenter, txt)
+        # sombra suave e a caixa
+        p.setPen(Qt.NoPen)
+        for i in range(6, 0, -1):
+            p.setBrush(QColor(0, 0, 0, 10))
+            p.drawRoundedRect(c.adjusted(-i * 1.6, -i * 1.0 + 3, i * 1.6, i * 2.2), 22 + i, 22 + i)
+        p.setBrush(self.FUNDO)
+        p.setPen(QPen(self.BORDA, 1))
+        p.drawRoundedRect(c.adjusted(0.5, 0.5, -0.5, -0.5), 20, 20)
+        # fechar (X) dentro da caixa, em cima a direita
+        fx = QRectF(c.right() - 46, c.top() + 14, 32, 32)
+        self._botao_redondo(p, fx, QColor(255, 255, 255, 34 if self._hover(fx) else 22))
+        p.setPen(QPen(self.TEXTO, 2.2, Qt.SolidLine, Qt.RoundCap))
+        k = 5.5
+        p.drawLine(QPointF(fx.center().x() - k, fx.center().y() - k), QPointF(fx.center().x() + k, fx.center().y() + k))
+        p.drawLine(QPointF(fx.center().x() + k, fx.center().y() - k), QPointF(fx.center().x() - k, fx.center().y() + k))
+        self.alvos.append((fx, self.hide))
+        # linha de baixo: + (anexar) | microfone | enviar
+        cy = c.bottom() - 33
+        mais = QRectF(c.left() + 20, cy - 17, 34, 34)
+        if self._hover(mais):
+            self._botao_redondo(p, mais, QColor(255, 255, 255, 20))
+        p.setPen(QPen(self.TEXTO, 2.0, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(mais.center().x() - 6.5, cy), QPointF(mais.center().x() + 6.5, cy))
+        p.drawLine(QPointF(mais.center().x(), cy - 6.5), QPointF(mais.center().x(), cy + 6.5))
+        self.alvos.append((mais, self._anexar))
+        arq = str(getattr(_jv(), "ARQUIVO_ATUAL", [""])[0] or "")
+        if arq:
+            p.setPen(self.APOIO)
+            p.setFont(fonte(8.5))
+            p.drawText(QRectF(mais.right() + 6, cy - 10, 260, 20), Qt.AlignVCenter | Qt.AlignLeft,
+                       QFontMetrics(fonte(8.5)).elidedText("📎 " + os.path.basename(arq), Qt.ElideMiddle, 260))
+        env = QRectF(c.right() - 59, cy - 19, 38, 38)
+        mic = QRectF(env.left() - 46, cy - 17, 34, 34)
+        ouvindo = self.estado == "ouvindo"
+        if self._hover(mic) or ouvindo:
+            self._botao_redondo(p, mic, QColor(198, 236, 36, 60) if ouvindo else QColor(255, 255, 255, 20))
+        self._icone_mic(p, mic.center(), self.LIMA if ouvindo else self.TEXTO)
+        self.alvos.append((mic, self._microfone))
+        self._botao_redondo(p, env, self.LIMA.lighter(110) if self._hover(env) else self.LIMA)
+        p.setPen(QPen(QColor(12, 15, 8), 2.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        ex, ey = env.center().x(), env.center().y()
+        p.drawLine(QPointF(ex, ey + 7), QPointF(ex, ey - 7))
+        p.drawPolyline(QPolygonF([QPointF(ex - 6, ey - 1), QPointF(ex, ey - 7), QPointF(ex + 6, ey - 1)]))
+        self.alvos.append((env, self._enviar))
+        # avatar no meio da borda de cima da caixa
+        self._avatar(p, QPointF(self.width() / 2, c.top()), t)
+        if time.time() - self.copiado_t < 1.4:
+            p.setPen(self.LIMA)
+            p.setFont(fonte(8.5, QFont.DemiBold))
+            p.drawText(QRectF(c.left(), c.top() + 16, c.width(), 18), Qt.AlignCenter, "Copiado")
+        p.end()
+
+    def _hover(self, r: QRectF) -> bool:
+        return self.underMouse() and r.contains(QPointF(self.mapFromGlobal(QCursor.pos())))
+
+    def _botao_redondo(self, p, r, cor):
+        p.setPen(Qt.NoPen)
+        p.setBrush(cor)
+        p.drawEllipse(r)
+
+    def _icone_mic(self, p, ctr, cor):
+        cx, cy = ctr.x(), ctr.y()
+        p.setPen(Qt.NoPen)
+        p.setBrush(cor)
+        p.drawRoundedRect(QRectF(cx - 3.5, cy - 9, 7, 12), 3.5, 3.5)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(cor, 1.8, Qt.SolidLine, Qt.RoundCap))
+        p.drawArc(QRectF(cx - 6.5, cy - 6, 13, 12), 200 * 16, 140 * 16)
+        p.drawLine(QPointF(cx, cy + 6), QPointF(cx, cy + 9))
+
+    def _avatar(self, p, ctr, t):
+        """Circulo lima com o robo (antena, orelhas, rosto escuro e olhos lima que piscam)."""
+        r = self.AV_R
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(0, 0, 0, 60))
+        p.drawEllipse(QPointF(ctr.x(), ctr.y() + 3), r + 1.5, r + 1.5)
+        p.setBrush(self.LIMA)
+        p.drawEllipse(ctr, r, r)
+        escuro = QColor(22, 26, 14)
+        x, y = ctr.x(), ctr.y() + 2
+        if self.estado == "pensando":
+            y += math.sin(t * 6) * 1.2
+        p.setBrush(escuro)
+        p.drawEllipse(QPointF(x, y - 15), 2.6, 2.6)                      # bolinha da antena
+        p.setPen(QPen(escuro, 2, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(x, y - 13), QPointF(x, y - 9))
+        p.setPen(Qt.NoPen)
+        p.drawRoundedRect(QRectF(x - 17, y - 4, 4, 9), 2, 2)              # orelhas
+        p.drawRoundedRect(QRectF(x + 13, y - 4, 4, 9), 2, 2)
+        p.drawRoundedRect(QRectF(x - 13, y - 9, 26, 19), 7, 7)            # rosto
+        fase = (t + 0.4) % 3.6
+        alt = 6.5 * (max(0.15, abs(fase - 0.07) / 0.07) if fase < 0.14 else 1.0)
+        if self.estado == "falando":
+            alt *= 0.8 + 0.2 * math.sin(t * 10)
+        p.setBrush(self.LIMA)
+        olho_x = math.sin(t * 3) * 1.5 if self.estado == "pensando" else 0.0
+        for dx in (-5.5, 5.5):
+            p.drawRoundedRect(QRectF(x + dx - 2.4 + olho_x, y + 0.5 - alt / 2, 4.8, alt), 2.4, 2.4)
+
+    def _desenhar_conversa(self, p, area: QRectF):
+        """Bolhas de baixo para cima: a mais nova fica logo acima do avatar."""
+        p.save()
+        p.setClipRect(area)
+        fm = QFontMetrics(fonte(10.5))
+        maxw = int(self.LARG * 0.72) - 28
+        y = area.bottom() + self.rolagem
+        hoje = time.strftime("%d/%m")
+        t = time.time()
+        for m, h in reversed(self._medidas()):
+            y -= h
+            if y + h < area.top() - 40:
+                break
+            if y > area.bottom():
+                continue
+            voce = m.get("papel") == "voce"
+            if m.get("_digitando"):
+                bol = QRectF(area.left() + 4, y, 64, 34)
+                p.setPen(QPen(self.BORDA, 1))
+                p.setBrush(self.FUNDO)
+                p.drawRoundedRect(bol, 16, 16)
+                p.setPen(Qt.NoPen)
+                for i in range(3):
+                    a = 0.35 + 0.65 * max(0.0, math.sin(t * 6 - i * 0.7))
+                    p.setBrush(QColor(242, 242, 242, int(255 * a)))
+                    p.drawEllipse(QPointF(bol.left() + 20 + i * 12, bol.center().y()), 3.2, 3.2)
+                continue
+            txt = str(m.get("texto", "")).strip() or "…"
+            br = fm.boundingRect(QRect(0, 0, maxw, 100000), Qt.TextWordWrap, txt)
+            bw, bh = min(maxw, br.width()) + 28, br.height() + 20
+            x = area.right() - 4 - bw if voce else area.left() + 4
+            bol = QRectF(x, y, bw, bh)
+            if voce:
+                p.setPen(Qt.NoPen)
+                p.setBrush(self.LIMA)
+            else:
+                p.setPen(QPen(self.BORDA, 1))
+                p.setBrush(self.FUNDO)
+            p.drawRoundedRect(bol, 16, 16)
+            p.setPen(QColor(12, 15, 8) if voce else self.TEXTO)
+            p.setFont(fonte(10.5))
+            p.drawText(bol.adjusted(14, 10, -14, -10), Qt.TextWordWrap | Qt.AlignLeft | Qt.AlignTop, txt)
+            self.bolhas.append((bol, txt))
+            tm = time.localtime(m.get("quando", 0) or 0)
+            dia = time.strftime("%d/%m", tm)
+            meta = time.strftime("%H:%M", tm) + ("" if dia == hoje else f" · {dia}")
+            meta = (f"{meta} · voz" if m.get("origem") == "voz" else meta) if voce else f"Jarvis · {meta}"
+            p.setPen(self.APOIO)
+            p.setFont(fonte(7.8))
+            p.drawText(QRectF(x + 4, bol.bottom() + 2, bw - 8, 16),
+                       (Qt.AlignRight if voce else Qt.AlignLeft) | Qt.AlignVCenter, meta)
+        p.restore()
 
 
 class CapturaTrecho(QWidget):
