@@ -1687,7 +1687,7 @@ def responder_pergunta(consulta: str):
     texto = (texto or "").strip()
     if not texto:
         return False, "Nao consegui montar uma resposta."
-    _ui("resposta", f"{consulta[:60]}|||{texto}|||{origem}")
+    _ui("resposta", f"{consulta[:60]}|||{texto}|||Fonte: {origem}")
     return True, texto
 
 

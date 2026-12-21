@@ -19,7 +19,9 @@ $null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Foundation, ContentType
 $null = [Windows.Storage.StorageFile, Windows.Foundation, ContentType=WindowsRuntime]
 function Esperar($tarefa, $tipo) {
     $m = [System.WindowsRuntimeSystemExtensions].GetMethods() |
-        Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.IsGenericMethod }
+        Where-Object { $_.Name -eq 'AsTask' -and $_.IsGenericMethod -and $_.GetParameters().Count -eq 1 -and
+                       $_.GetParameters()[0].ParameterType.Name -like 'IAsyncOperation*' } |
+        Select-Object -First 1
     $t = $m.MakeGenericMethod($tipo).Invoke($null, @($tarefa))
     $t.Wait(-1) | Out-Null
     return $t.Result
@@ -55,7 +57,10 @@ def ocr_imagem(caminho: str) -> str:
              "-Imagem", os.path.abspath(caminho)],
             capture_output=True, text=True, timeout=60,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        return r.stdout.strip() if r.returncode == 0 else ""
+        if r.returncode != 0:
+            print("[ocr] erro:", (r.stderr or r.stdout)[:300])
+            return ""
+        return r.stdout.strip()
     except Exception:  # noqa: BLE001
         return ""
     finally:

@@ -1446,7 +1446,12 @@ class Ilha(QWidget):
     def atualizar_dados(self, d: dict) -> None:
         d = dict(d)
         if d.pop("rapida", False):
-            self.abrir_rapida()
+            if _config().get("rapida_ilha", False):
+                self.abrir_rapida()
+            else:
+                fn = (getattr(_jv(), "ABRIR_CHAT", [None])[0])
+                if fn:
+                    fn()
         if d.pop("alternar", False):
             self.fixa = not self.fixa
             self.ultimo_dentro = time.time()
@@ -4230,6 +4235,14 @@ class Ilha(QWidget):
             self.shelf.remove(caminho)
             _salvar_shelf(self.shelf)
 
+
+    def _shelf_acao(self, caminho, formato):
+        _jv().ARQUIVO_ATUAL[0] = caminho
+        if formato == "ocr":
+            threading.Thread(target=lambda: _jv().ocr_acao({"op": "arquivo"}), daemon=True).start()
+        else:
+            threading.Thread(target=lambda: _jv().shelf_acao({"formato": formato}), daemon=True).start()
+
     def _pagina_shelf(self, p, area):
         agora = time.time()
         if self.arrastando:
@@ -4309,6 +4322,20 @@ class Ilha(QWidget):
             p.drawText(x_, Qt.AlignCenter, "×")
             self.alvos.append((x_, lambda c=c: self._remover_shelf(c)))
             self.tiles_shelf.append((rect, c))
+
+        # acoes do ultimo arquivo: converter sem precisar falar
+        ultimo = self.shelf[-1]
+        rotulos = [("PDF", "pdf"), ("PNG", "png"), ("JPG", "jpg"), ("ZIP", "zip"), ("Ler texto", "ocr")]
+        cw2 = 62
+        x = area.center().x() - (len(rotulos) * (cw2 + 8) - 8) / 2
+        for rotulo, formato in rotulos:
+            r = QRectF(x, area.bottom() - 34, cw2, 26)
+            p.setBrush(QColor(182, 230, 30, 28)); p.setPen(QPen(QColor(182, 230, 30, 160), 1))
+            p.drawRoundedRect(r, 13, 13)
+            p.setPen(QColor(230, 245, 200)); p.setFont(fonte(8.5, QFont.DemiBold))
+            p.drawText(r, Qt.AlignCenter, rotulo)
+            self.alvos.append((r, lambda f=formato, c=ultimo: self._shelf_acao(c, f)))
+            x += cw2 + 8
         extra = len(self.shelf) - cols * 2
         if extra > 0:
             p.setPen(QColor(160, 168, 190))
