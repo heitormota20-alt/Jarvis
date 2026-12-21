@@ -3073,6 +3073,7 @@ def reuniao_alternar():
     """Ctrl+Alt+R: comeca a gravar ou encerra (ata + Trello), sem precisar de voz."""
     op = "encerrar" if _REUNIAO_GRAVADOR[0] is not None else "iniciar"
     ok, msg = reuniao_acao({"op": op})
+    registrar_chat("jarvis", msg, "reuniao")
     falar(msg)
 
 
