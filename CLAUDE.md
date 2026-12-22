@@ -446,3 +446,7 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   lembrete de água com a faixa (`agua_inicio`/`agua_fim`, padrão 8 e 22). "Mostrar na pasta" abria a ilha: `_cc_interativo`
   agora vale para cartões com botões (vídeo, calculadora, pesquisa, `botoes`), então passar o mouse não expande o painel.
   Falta validar no PC.
+- [ ] **Tradução sem o "Ouvir"** (branch `tradutor-sem-ouvir`, 22/12, pedido do dono): o botão "Ouvir" chamava `falar()`, que segura a
+  voz do Jarvis até o fim da leitura, e a escuta parecia travar. O botão está escondido (`b_ouvir.hide()`). A versão que lê à parte
+  com voz nativa e botão "■ Parar" (`ler_em_idioma`, `parar_leitura`) ficou no branch `tradutor-ler-sem-travar`, fora da main,
+  para quando o dono quiser a leitura de volta. Falta validar no PC.
