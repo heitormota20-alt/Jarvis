@@ -64,6 +64,7 @@ INDICE_BUSCA = [
     ("Ditado (Ctrl + Windows)", "Comportamento", "comportamento", "ditado digitar falar texto cursor"),
     ("Aparecer em prints e lives", "Comportamento", "comportamento", "print captura live stream gravar tela esconder"),
     ("Alarme forte e de remédio", "Comportamento", "comportamento", "alarme remedio prioridade tela toda apito"),
+    ("Lembrete de água", "Comportamento", "comportamento", "agua beber hidratacao lembrete intervalo minutos"),
     ("Limite de uso das IAs", "Cérebro", "cerebro", "limite cota uso pedidos restantes groq gemini"),
     ("Páginas da ilha (ordem e ocultar)", "Páginas da ilha", "paginas", "paginas ordem ocultar esconder menu abas painel"),
     ("Versão e procurar atualização", "Sobre", "sobre", "versao sobre atualizacao atualizar codigo commit"),
@@ -2400,25 +2401,33 @@ class Central(QWidget):
         linha_chave(r2, y, "Colar sozinho depois de ler", "O texto lido (Ctrl+Alt+S ou “lê a tela”) vai para onde você estava",
                     lig("ocr_colar"), lambda v: _salvar("ocr_colar", v))
         # Desempenho
-        r3 = QRectF(x2, y0, cw, 64 + 3 * 58 + 10)
+        la = 52      # linhas um pouco mais baixas na coluna da direita: cabe o lembrete de agua
+        r3 = QRectF(x2, y0, cw, 64 + 3 * la + 10)
         y = self._grupo(p, r3, "◉", "Desempenho")
         y = linha_chave(r3, y, "Avisar quando a RAM passar do limite", "E sugerir uma limpeza (sempre pede antes)",
-                        lig("alertas_saude"), lambda v: _salvar("alertas_saude", v))
+                        lig("alertas_saude"), lambda v: _salvar("alertas_saude", v), la)
         y = linha_chave(r3, y, "Liberar o Gemma da memória", "Quando o Photoshop, o Premiere e similares estão abertos",
-                        lig("gemma_liberar_apps_pesados"), lambda v: _salvar("gemma_liberar_apps_pesados", v))
+                        lig("gemma_liberar_apps_pesados"), lambda v: _salvar("gemma_liberar_apps_pesados", v), la)
         linha_chave(r3, y, "Atualizar e reiniciar sozinho", "Baixa a versão nova quando você abre o Jarvis",
-                    lig("atualizar_sozinho"), lambda v: _salvar("atualizar_sozinho", v))
-        # Ditado e alarmes
-        r4 = QRectF(x2, r3.bottom() + gap, cw, 64 + 3 * 58 + 10)
-        y = self._grupo(p, r4, "⏰", "Ditado e alarmes")
+                    lig("atualizar_sozinho"), lambda v: _salvar("atualizar_sozinho", v), la)
+        # Ditado, alarmes e agua
+        r4 = QRectF(x2, r3.bottom() + gap, cw, 64 + 4 * la + 10)
+        y = self._grupo(p, r4, "⏰", "Ditado, alarmes e água")
         y = linha_chave(r4, y, "Ditado (Ctrl + Win)", "Fale e o texto aparece em qualquer app",
-                        cfg.get("ditado", True) is not False, il._set_ditado)
+                        cfg.get("ditado", True) is not False, il._set_ditado, la)
         y = linha_seg(r4, y, "Alarme de remédio", "Forte apita até você confirmar",
                       [("Simples", False), ("Forte", True)], lambda v: (cfg.get("alarme_remedio_max", True) is not False) == v,
-                      lambda v: _salvar("alarme_remedio_max", v))
-        linha_seg(r4, y, "Alarme urgente", "Como ele aparece quando é prioridade máxima",
-                  [("Cartão", False), ("Tela toda", True)], lambda v: bool(cfg.get("alarme_tela_cheia", False)) == v,
-                  lambda v: _salvar("alarme_tela_cheia", v))
+                      lambda v: _salvar("alarme_remedio_max", v), la)
+        y = linha_seg(r4, y, "Alarme urgente", "Como ele aparece quando é prioridade máxima",
+                      [("Cartão", False), ("Tela toda", True)], lambda v: bool(cfg.get("alarme_tela_cheia", False)) == v,
+                      lambda v: _salvar("alarme_tela_cheia", v), la)
+        try:
+            agua_min = int(float(cfg.get("agua_lembrete_min", 60) or 0))
+        except (TypeError, ValueError):
+            agua_min = 60
+        linha_seg(r4, y, "Lembrete de água", "Das 8h às 22h, com um som leve",
+                  [("Não", 0), ("30 min", 30), ("1 h", 60), ("2 h", 120)], lambda v: agua_min == v,
+                  lambda v: _salvar("agua_lembrete_min", v), la)
 
     # --- Conexoes (antes em "Ajustes avancados" da ilha)
     _CONEXOES = [("google", "Google Agenda e Gmail", "Compromissos e e-mails num clique, com a sua conta Google"),

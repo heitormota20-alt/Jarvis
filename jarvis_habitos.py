@@ -19,6 +19,7 @@ FOCO = {"fase": None, "inicio": 0.0, "dur": 0}      # fase: None | "foco" | "pau
 _ALERTAS: dict = {}                                  # id do lembrete de remedio -> {"quando", "renag"}
 _TD: dict = {}                                       # ponte com o Todoist (preenchida pelo jarvis_voz): ativo, criar, pendentes, apagar, concluir
 _TD_ESTADO = {"ult": 0.0, "rodando": False}
+_ERRO_TICK: dict = {}
 _AGUA_LEMB = {"ult": time.time(), "adiado": 0.0}     # ultimo lembrete de agua (ou ultimo copo) e "depois" ate quando
 _DIAS_EN = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
@@ -160,6 +161,25 @@ def agua_status():
     if ml >= meta:
         return True, f"Voce ja bateu a meta: {_litros(ml)} de {_litros(meta)}. Sequencia de {agua_sequencia()} dias."
     return True, f"Hoje voce bebeu {_litros(ml)} de {_litros(meta)}. Faltam {_litros(meta - ml)}."
+
+
+def agua_intervalo(minutos: int):
+    """'me lembra de beber agua a cada 40 minutos' / 'para de me lembrar de beber agua'."""
+    minutos = max(0, int(minutos))
+    if minutos and minutos < 10:
+        minutos = 10
+    jv = sys.modules.get("jarvis_voz")
+    try:
+        c = jv._config()
+        c["agua_lembrete_min"] = minutos
+        jv._salvar_config(c)
+    except Exception:  # noqa: BLE001
+        return False, "Nao consegui salvar o lembrete de agua."
+    _AGUA_LEMB["ult"] = time.time()
+    if not minutos:
+        return True, "Beleza, parei de te lembrar de beber agua."
+    q = f"{minutos} minutos" if minutos < 60 or minutos % 60 else f"{minutos // 60} hora{'s' if minutos >= 120 else ''}"
+    return True, f"Combinado. Te lembro de beber agua a cada {q}, das 8 as 22."
 
 
 def agua_meta(ml: int):
@@ -639,17 +659,33 @@ def _beep() -> None:
         pass
 
 
+def _gota() -> None:
+    """Som do lembrete de agua: duas notas curtas e baixas (uma 'gota'), bem mais leve que o apito."""
+    try:
+        import numpy as np
+        import sounddevice as sd
+        sr = 24000
+        parte = []
+        for f, d in ((880, 0.09), (1320, 0.14)):
+            t = np.arange(int(sr * d)) / sr
+            parte.append(np.sin(2 * np.pi * f * t) * np.exp(-t * 28))
+        onda = (np.concatenate(parte) * 0.12).astype(np.float32)
+        sd.play(onda, sr)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _vigia() -> None:
     while True:
         time.sleep(5)
-        try:
-            _tick_foco()
-            _tick_lembretes()
-            _tick_confirmar()
-            _tick_todoist()
-            _tick_agua()
-        except Exception:  # noqa: BLE001
-            pass
+        # cada verificacao separada: um erro no Todoist (sem internet, token vencido) nao pode calar a agua e o foco
+        for tick in (_tick_foco, _tick_lembretes, _tick_confirmar, _tick_todoist, _tick_agua):
+            try:
+                tick()
+            except Exception as e:  # noqa: BLE001
+                if time.time() - _ERRO_TICK.get(tick.__name__, 0) > 600:      # no log no maximo a cada 10 min
+                    _ERRO_TICK[tick.__name__] = time.time()
+                    print(f"   (habitos: {tick.__name__} falhou: {str(e)[:80]})")
 
 
 def _cfg() -> dict:
@@ -660,12 +696,12 @@ def _cfg() -> dict:
 
 
 def precisa_lembrar_agua(agora: float, ml: int, meta: int, cfg: dict) -> bool:
-    """Lembra de beber agua so se: ligado, entre 8h e 22h, passou o intervalo desde o ultimo copo/lembrete
-    e o dia esta atrasado em relacao ao ritmo da meta. Sem som e sem falar: so um cartao na ilha."""
+    """Lembra de beber agua a cada N minutos (config "agua_lembrete_min", padrao 60; 0 desliga), das 8h as 22h,
+    contando do ultimo copo ou lembrete, ate bater a meta do dia. Cartao na ilha com um som leve, sem falar."""
     try:
-        intervalo = float(cfg.get("agua_lembrete_min", 90) or 0) * 60
+        intervalo = float(cfg.get("agua_lembrete_min", 60) or 0) * 60
     except (TypeError, ValueError):
-        intervalo = 90 * 60
+        intervalo = 60 * 60
     if intervalo <= 0 or ml >= meta:
         return False
     hora = time.localtime(agora)
@@ -674,8 +710,7 @@ def precisa_lembrar_agua(agora: float, ml: int, meta: int, cfg: dict) -> bool:
         return False
     if agora - _AGUA_LEMB["ult"] < intervalo or agora < _AGUA_LEMB["adiado"]:
         return False
-    esperado = meta * (h - 8) / 14
-    return ml < esperado
+    return True
 
 
 def _tick_agua() -> None:
@@ -702,6 +737,8 @@ def _tick_agua() -> None:
     def depois():
         il.aviso = None
         _AGUA_LEMB["adiado"] = time.time() + 30 * 60
+    if _cfg().get("agua_som", True) is not False:
+        threading.Thread(target=_gota, daemon=True).start()
     il.empurrar_aviso({"app": "Água", "titulo": "Hora de beber água", "texto": copos, "tipo": "saude", "dur": 20.0,
                        "botoes": [("Daqui a pouco", False, depois), ("Bebi um copo", True, bebi)]})
 

@@ -4183,7 +4183,7 @@ def todoist_acao(acao: dict):
 
 _PALAVRA_OK = {"timer": "Timer ligado", "timer_cancelar": "Cancelado", "nota": "Anotado", "trocar_voz": "Voz trocada",
                "audio_trocar": "Áudio trocado", "letra_notch": "Pronto", "tocar_spotify": "Tocando", "tocar_youtube": "Tocando",
-               "abrir_app": "Abrindo", "memoria": "Guardado", "rotina": {"executar": "Rotina ligada", "criar": "Rotina salva", "apagar": "Apagada"}, "habito": {"agua_add": "Anotado", "agua_meta": "Meta salva", "foco_iniciar": "Foco ligado", "foco_parar": "Foco encerrado", "lembrete_criar": "Lembrete salvo", "lembrete_em": "Lembrete salvo", "lembrete_apagar": "Apagado", "tomei": "Confirmado"}, "abrir_site": "Abrindo", "gmail": {"enviar": "Enviado", "rascunho": "Rascunho pronto", "ajustar": "Rascunho ajustado", "descartar": "Descartado"}, "midia": "Feito", "claude_perm": "Feito",
+               "abrir_app": "Abrindo", "memoria": "Guardado", "rotina": {"executar": "Rotina ligada", "criar": "Rotina salva", "apagar": "Apagada"}, "habito": {"agua_add": "Anotado", "agua_meta": "Meta salva", "agua_intervalo": "Lembrete de água", "foco_iniciar": "Foco ligado", "foco_parar": "Foco encerrado", "lembrete_criar": "Lembrete salvo", "lembrete_em": "Lembrete salvo", "lembrete_apagar": "Apagado", "tomei": "Confirmado"}, "abrir_site": "Abrindo", "gmail": {"enviar": "Enviado", "rascunho": "Rascunho pronto", "ajustar": "Rascunho ajustado", "descartar": "Descartado"}, "midia": "Feito", "claude_perm": "Feito",
                "trello": {"arquivo": "Enviado", "criar": "Anotado", "mover": "Movido", "concluir": "Concluída"}}
 
 
@@ -5318,6 +5318,15 @@ def atalho_direto(fala: str):
                 return f"{ok}", {"tipo": "habito", "op": "alarme_ok"}
         if re.search(r"\b(tomei|ja tomei|acabei de tomar)\b.*\b(remedio|remedios|comprimido|medicacao|vitamina|pilula|insulina|antibiotico)\b", t):
             return f"{ok}", {"tipo": "habito", "op": "tomei"}
+        if re.search(r"\bagua\b", t) and re.search(r"\b(lembr\w*|avis\w*)\b", t):
+            if re.search(r"\b(para|pare|parar|desliga|desligar|nao precisa|chega|sem)\b", t):
+                return f"{ok}", {"tipo": "habito", "op": "agua_intervalo", "min": 0}
+            m = re.search(r"\ba cada\s+(\d+|uma|meia)?\s*(min\w*|hora\w*)", _num_digitos(t))
+            if m:
+                q = m.group(1) or "1"
+                n = 1 if q == "uma" else 0.5 if q == "meia" else int(q)
+                return f"{ok}", {"tipo": "habito", "op": "agua_intervalo",
+                                 "min": int(n * 60) if m.group(2).startswith("hora") else int(n)}
         if re.search(r"\b(agua|copo|copos|garrafa|litro|litros|ml|mililitros)\b", t) or re.search(r"\b(bebi|tomei)\b", t):
             if re.search(r"\b(meta|objetivo)\b", t) and re.search(r"\b(agua|bebida)\b", t):
                 ml = HAB.parse_ml(t)
@@ -5897,6 +5906,8 @@ def executar_acao(acao):
                 return HAB.agua_add(int(acao.get("ml", 0)))
             if op == "agua_status":
                 return HAB.agua_status()
+            if op == "agua_intervalo":
+                return HAB.agua_intervalo(int(acao.get("min", 60)))
             if op == "agua_meta":
                 return HAB.agua_meta(int(acao.get("ml", 0)))
             if op == "foco_iniciar":
