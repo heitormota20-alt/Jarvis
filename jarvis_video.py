@@ -77,6 +77,30 @@ def _cmd_base() -> list:
     return [EXE]
 
 
+URL_DENO = "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip"
+DENO = os.path.join(FERRAMENTAS, "deno.exe")
+
+
+def _deno() -> str:
+    """O YouTube agora exige um interpretador de JavaScript para liberar os formatos (o yt-dlp usa o Deno).
+    Baixa o deno.exe oficial (~45 MB) na primeira vez que o YouTube precisar. Devolve o caminho ou ''."""
+    if sys.platform != "win32":
+        return ""
+    with _TRAVA:
+        if not os.path.exists(DENO):
+            import io
+            import zipfile
+            os.makedirs(FERRAMENTAS, exist_ok=True)
+            req = urllib.request.Request(URL_DENO, headers={"User-Agent": "Jarvis-desktop/1.0"})
+            with urllib.request.urlopen(req, timeout=180) as r:
+                dados = r.read()
+            with zipfile.ZipFile(io.BytesIO(dados)) as z:
+                with z.open("deno.exe") as src, open(DENO + ".baixando", "wb") as dst:
+                    dst.write(src.read())
+            os.replace(DENO + ".baixando", DENO)
+    return DENO
+
+
 def _downloads() -> str:
     pasta = os.path.join(os.path.expanduser("~"), "Downloads")
     os.makedirs(pasta, exist_ok=True)
@@ -111,20 +135,38 @@ def _erro_amigavel(stderr: str) -> str:
         return "Esse vídeo é privado ou pede login."
     if "unsupported url" in e:
         return "Esse site não é suportado."
-    if "unavailable" in e or "not available" in e or "404" in e:
+    if "requested format" in e or "only images" in e or "n challenge" in e or "js runtime" in e:
+        return "O YouTube não liberou o vídeo. Tente de novo."
+    if "video unavailable" in e or "404" in e:
         return "O vídeo não está disponível."
     linhas = [l for l in (stderr or "").splitlines() if "ERROR" in l]
     return (linhas[-1].split("ERROR:", 1)[-1].strip() if linhas else "Não consegui baixar.")[:140]
 
 
 def baixar(url: str, so_audio: bool = False, progresso=None) -> str:
-    """Baixa para Downloads. progresso(pct: float 0..100) e chamado enquanto baixa. Devolve o caminho do arquivo."""
+    """Baixa para Downloads. progresso(pct: float 0..100) e chamado enquanto baixa. Devolve o caminho do arquivo.
+    No YouTube, se falhar sem o Deno, baixa o Deno e tenta de novo."""
+    try:
+        return _baixar(url, so_audio, progresso, [])
+    except RuntimeError as e:
+        if plataforma(url) != "YouTube" or sys.platform != "win32":
+            raise
+        print("[video] tentando de novo com o Deno (YouTube):", str(e)[:100])
+        try:
+            deno = _deno()
+        except Exception as e2:  # noqa: BLE001
+            print("[video] nao consegui baixar o Deno:", str(e2)[:120])
+            raise e
+        return _baixar(url, so_audio, progresso, ["--js-runtimes", f"deno:{deno}"])
+
+
+def _baixar(url: str, so_audio: bool, progresso, extra: list) -> str:
     if so_audio:
         fmt = "bestaudio[ext=m4a]/bestaudio"
     else:      # um arquivo so, com video e audio juntos (sem ffmpeg); ate 1080p
-        fmt = "best[ext=mp4][vcodec!=none][acodec!=none][height<=1080]/best[vcodec!=none][acodec!=none]/best"
+        fmt = "best[ext=mp4][vcodec!=none][acodec!=none][height<=1080]/18/best[vcodec!=none][acodec!=none]/best"
     modelo = os.path.join(_downloads(), "%(title).80B [%(id)s].%(ext)s")
-    cmd = _cmd_base() + ["-f", fmt, "--no-playlist", "--no-warnings", "--newline", "--windows-filenames",
+    cmd = _cmd_base() + extra + ["-f", fmt, "--no-playlist", "--no-warnings", "--newline", "--windows-filenames",
                          "--progress-template", "download:PCT %(progress._percent_str)s",
                          "--print", "after_move:ARQ %(filepath)s", "-o", modelo, url]
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
@@ -144,6 +186,7 @@ def baixar(url: str, so_audio: bool = False, progresso=None) -> str:
     erro = p.stderr.read()
     p.wait()
     if p.returncode != 0 or not caminho:
+        print("[video] yt-dlp disse:", " | ".join(l.strip() for l in erro.splitlines() if l.strip())[-400:])
         raise RuntimeError(_erro_amigavel(erro))
     return caminho
 

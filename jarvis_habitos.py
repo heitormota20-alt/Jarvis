@@ -163,23 +163,29 @@ def agua_status():
     return True, f"Hoje voce bebeu {_litros(ml)} de {_litros(meta)}. Faltam {_litros(meta - ml)}."
 
 
-def agua_intervalo(minutos: int):
-    """'me lembra de beber agua a cada 40 minutos' / 'para de me lembrar de beber agua'."""
-    minutos = max(0, int(minutos))
-    if minutos and minutos < 10:
-        minutos = 10
+def agua_intervalo(minutos: int, inicio=None, fim=None):
+    """'me lembra de beber agua a cada 40 minutos', 'lembre-me de tomar agua das 8 as 20' (-1 = intervalo atual
+    ou 1 h) / 'para de me lembrar de beber agua' (0)."""
     jv = sys.modules.get("jarvis_voz")
     try:
         c = jv._config()
+        minutos = int(minutos)
+        if minutos < 0:
+            minutos = int(float(c.get("agua_lembrete_min", 60) or 60))
+        if minutos and minutos < 10:
+            minutos = 10
         c["agua_lembrete_min"] = minutos
+        if inicio is not None and fim is not None:
+            c["agua_inicio"], c["agua_fim"] = int(inicio), int(fim)
         jv._salvar_config(c)
     except Exception:  # noqa: BLE001
         return False, "Nao consegui salvar o lembrete de agua."
     _AGUA_LEMB["ult"] = time.time()
     if not minutos:
         return True, "Beleza, parei de te lembrar de beber agua."
-    q = f"{minutos} minutos" if minutos < 60 or minutos % 60 else f"{minutos // 60} hora{'s' if minutos >= 120 else ''}"
-    return True, f"Combinado. Te lembro de beber agua a cada {q}, das 8 as 22."
+    ini, fi = int(c.get("agua_inicio", 8)), int(c.get("agua_fim", 22))
+    q = f"{minutos} minutos" if minutos < 60 or minutos % 60 else ("hora" if minutos == 60 else f"{minutos // 60} horas")
+    return True, f"Combinado. Te lembro de beber agua a cada {q}, das {ini} as {fi}."
 
 
 def agua_meta(ml: int):
@@ -706,7 +712,11 @@ def precisa_lembrar_agua(agora: float, ml: int, meta: int, cfg: dict) -> bool:
         return False
     hora = time.localtime(agora)
     h = hora.tm_hour + hora.tm_min / 60
-    if not (8 <= h < 22):
+    try:
+        ini, fim = float(cfg.get("agua_inicio", 8)), float(cfg.get("agua_fim", 22))
+    except (TypeError, ValueError):
+        ini, fim = 8.0, 22.0
+    if not (ini <= h < fim):
         return False
     if agora - _AGUA_LEMB["ult"] < intervalo or agora < _AGUA_LEMB["adiado"]:
         return False

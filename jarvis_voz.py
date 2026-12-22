@@ -5393,12 +5393,18 @@ def atalho_direto(fala: str):
         if re.search(r"\bagua\b", t) and re.search(r"\b(lembr\w*|avis\w*)\b", t):
             if re.search(r"\b(para|pare|parar|desliga|desligar|nao precisa|chega|sem)\b", t):
                 return f"{ok}", {"tipo": "habito", "op": "agua_intervalo", "min": 0}
-            m = re.search(r"\ba cada\s+(\d+|uma|meia)?\s*(min\w*|hora\w*)", _num_digitos(t))
-            if m:
-                q = m.group(1) or "1"
-                n = 1 if q == "uma" else 0.5 if q == "meia" else int(q)
-                return f"{ok}", {"tipo": "habito", "op": "agua_intervalo",
-                                 "min": int(n * 60) if m.group(2).startswith("hora") else int(n)}
+            td = _num_digitos(t)
+            m = re.search(r"\ba cada\s+(\d+|uma|meia)?\s*(min\w*|hora\w*)", td)
+            faixa = re.search(r"\bd[ao]s?\s+(\d{1,2})(?:\s*h\w*)?\s+(?:as|ate|a)\s+(\d{1,2})\b", td)
+            if m or faixa or not re.search(r"\b(as|amanha|hoje|daqui|em)\s+\d", td):
+                acao = {"tipo": "habito", "op": "agua_intervalo", "min": -1}     # -1 = mantem o intervalo de hoje (ou 1 h)
+                if m:
+                    q = m.group(1) or "1"
+                    n = 1 if q == "uma" else 0.5 if q == "meia" else int(q)
+                    acao["min"] = int(n * 60) if m.group(2).startswith("hora") else int(n)
+                if faixa and int(faixa.group(1)) < int(faixa.group(2)) <= 24:
+                    acao["inicio"], acao["fim"] = int(faixa.group(1)), int(faixa.group(2))
+                return f"{ok}", acao
         if re.search(r"\b(agua|copo|copos|garrafa|litro|litros|ml|mililitros)\b", t) or re.search(r"\b(bebi|tomei)\b", t):
             if re.search(r"\b(meta|objetivo)\b", t) and re.search(r"\b(agua|bebida)\b", t):
                 ml = HAB.parse_ml(t)
@@ -5981,7 +5987,7 @@ def executar_acao(acao):
             if op == "agua_status":
                 return HAB.agua_status()
             if op == "agua_intervalo":
-                return HAB.agua_intervalo(int(acao.get("min", 60)))
+                return HAB.agua_intervalo(int(acao.get("min", 60)), acao.get("inicio"), acao.get("fim"))
             if op == "agua_meta":
                 return HAB.agua_meta(int(acao.get("ml", 0)))
             if op == "foco_iniciar":
