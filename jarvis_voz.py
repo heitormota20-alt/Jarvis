@@ -1159,6 +1159,8 @@ def ler_noticias_ricas(xml_bytes: bytes, quantas: int):
             m = re.search(r"<img[^>]+src=[\"']([^\"']+)", html.unescape(bruto), re.I)
             if m:
                 img = m.group(1)
+        if titulo and _noticia_lixo(titulo, itens):
+            continue
         if titulo:
             if resumo.lower().startswith(titulo.lower()):
                 resumo = resumo[len(titulo):].strip(" -:.")
@@ -1166,6 +1168,15 @@ def ler_noticias_ricas(xml_bytes: bytes, quantas: int):
         if len(itens) >= quantas:
             break
     return itens, nome_fonte
+
+
+def _noticia_lixo(titulo: str, ja: list) -> bool:
+    """Itens automaticos do feed (previsao do tempo cidade por cidade, loterias, horoscopo) e titulos quase iguais."""
+    t = _sem_acento(titulo.lower())
+    if re.match(r"^(previsao do tempo|resultado da (mega|lotofacil|quina|lotomania|timemania)|horoscopo do dia)", t):
+        return True
+    comeco = " ".join(t.split()[:5])
+    return any(" ".join(_sem_acento(i["t"].lower()).split()[:5]) == comeco for i in ja)
 
 
 def _buscar_noticias_ricas(chave: str, quantas: int):
@@ -1188,6 +1199,8 @@ def _buscar_noticias_ricas(chave: str, quantas: int):
     return [], "", ultimo_erro
 
 
+_CORTE_FALA = threading.Event()    # pular/fechar noticia: interrompe a fala atual por inteiro
+
 # card de noticias da ilha: o estado fica aqui e a ilha so desenha (botoes chamam as funcoes abaixo)
 NOTICIAS = {"ativo": False, "itens": [], "idx": 0, "salto": None, "lidas": set(), "fonte": "", "assunto": "", "gen": 0,
             "pular": threading.Event()}
@@ -1197,6 +1210,7 @@ def noticias_proxima() -> None:
     n = NOTICIAS
     if n["ativo"]:
         n["pular"].set()
+        _CORTE_FALA.set()             # a noticia vem em 2 pedacos (titulo + resumo): sem isso o 2o pedaco ainda tocava
         try:
             sd.stop()
         except Exception:  # noqa: BLE001
@@ -1215,6 +1229,7 @@ def noticias_fechar() -> None:
     n["gen"] += 1
     n["ativo"] = False
     n["pular"].set()
+    _CORTE_FALA.set()
     try:
         sd.stop()
     except Exception:  # noqa: BLE001
@@ -4600,6 +4615,12 @@ def rotina_executar(nome: str) -> str:
                             if not zap_esperar(acao, str(det or texto)):
                                 return
                             continue
+                        if tipo == "noticias" and ok:
+                            fim = time.time() + 300
+                            time.sleep(1.0)
+                            while NOTICIAS["ativo"] and time.time() < fim:
+                                time.sleep(0.3)
+                            continue
                         falar_isto = (not ok) or tipo in _ROT_INFO_TIPOS or (
                             tipo in ("trello", "todoist") and acao.get("op") in ("resumo", "lista", "ver")) or (
                             tipo == "habito" and acao.get("op") in ("agua_status", "foco_status", "lembretes"))
@@ -5278,9 +5299,10 @@ def atalho_direto(fala: str):
         if re.search(r"\b(fecha|fechar|para|parar|chega|encerra|encerrar|cancela)\b", t) and re.search(r"\b(noticia|noticias|leitura)\b", t):
             noticias_fechar()
             return f"{ok}", {"tipo": "nada"}
-        if re.search(r"\b(proxima|proximo|pula|pular|avanca|seguinte)\b", t) and re.search(r"\b(noticia|noticias|essa|esse|essa ai)\b", t):
+        if re.search(r"\b(proxima|proximo|pula|pular|pule|passa|avanca|seguinte)\b", t) and not re.search(
+                r"\b(musica|faixa|som|spotify|video)\b", t) and len(t.split()) <= 5:
             noticias_proxima()
-            return f"{ok}", {"tipo": "nada"}
+            return "", {"tipo": "nada"}           # sem "ta na mao": a proxima noticia ja comeca
     # resumo do dia, clima e noticias
     if re.search(r"\b(resumo do dia|resumo da manha|resumo de hoje|briefing|como esta meu dia|o que tem pra hoje)\b", t):
         return f"{ok} Um instante.", {"tipo": "resumo_dia"}
@@ -7680,12 +7702,14 @@ def _tocar_gerada(gerada, texto: str) -> None:
 
 
 def _falar_sem_trava(texto: str) -> None:
+    _CORTE_FALA.clear()
     _ui("pensando", texto)  # enquanto a voz e gerada
     partes = _dividir_fala(texto) if len(texto) > 120 else [texto]
     if len(partes) <= 1:
         gerada = gerar_voz(texto)
-        _ui("falando", texto)
-        _tocar_gerada(gerada, texto)
+        if not _CORTE_FALA.is_set():
+            _ui("falando", texto)
+            _tocar_gerada(gerada, texto)
     else:
         # texto longo: gera a proxima frase enquanto a anterior toca (a 1a sai em ~1 s, nao depois de gerar tudo)
         fila = queue.Queue(maxsize=2)
@@ -7717,7 +7741,7 @@ def _falar_sem_trava(texto: str) -> None:
             if item is None:
                 break
             p, g = item
-            if MUDO[0]:
+            if MUDO[0] or _CORTE_FALA.is_set():
                 parar.set()
                 break
             if primeira:

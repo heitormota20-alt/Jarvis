@@ -300,4 +300,9 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
 - [ ] **Groq dava 403 com a chave certa** (branch `groq-403`, 22/12): `_http_json` não mandava User-Agent, o urllib ia como
   "Python-urllib" e o Cloudflare do Groq recusava (403 sem mensagem). O teste da chave (`jarvis_conexoes`) mandava
   "Jarvis" e passava, por isso a chave parecia boa. Agora vai "Jarvis-desktop/1.0". Falta confirmar no PC.
+- [ ] **Notícias que não pulavam** (branch `noticias-pular`, 22/12): cada notícia é falada em 2 pedaços (título + resumo) e o
+  "pular" só parava o pedaço que tocava; agora `_CORTE_FALA` corta a fala inteira. Com as notícias abertas, "pula",
+  "próxima", "passa" sozinhos pulam a notícia (sem responder "tá na mão"); "próxima música" continua indo para a música.
+  Na rotina, o passo de notícias espera a leitura acabar antes do próximo (antes um passo falava por cima). O feed do G1
+  vinha cheio de "Previsão do tempo hoje para <cidade>": `_noticia_lixo` tira essas, loterias, horóscopo e títulos repetidos.
 
