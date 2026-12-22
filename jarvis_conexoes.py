@@ -462,6 +462,14 @@ def cerebro_pronto(cfg: dict | None = None) -> bool:
     """
     c = _ler() if cfg is None else cfg
     cer = str(c.get("cerebro") or "")
+    # IA do Jarvis (sem chave): vale para quem entrou na conta do Jarvis
+    if c.get("ia_jarvis", True) is not False and (cer == "jarvis" or not c.get("ia_jarvis_escolha")):
+        try:
+            import jarvis_conta
+            if jarvis_conta.logado():
+                return True
+        except Exception:  # noqa: BLE001
+            pass
     if cer == "auto":                     # Automatico gratis: basta uma das chaves gratis (Groq ou Gemini)
         if any(str(c.get(CEREBROS[p]["chave"], "")).strip() for p in ("groq", "gemini")):
             return True
