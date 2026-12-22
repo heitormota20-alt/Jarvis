@@ -370,3 +370,8 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   tem o cartão "IA do Jarvis" com "Restam X de Y hoje"; o primeiro uso logado mostra "Sua IA já está pronta".
   Tudo grátis: Groq Free, Gemini "Nível gratuito", OpenRouter sem saldo (chave com limite de US$ 1) e Supabase Free,
   **nenhuma conta com cartão**. Não cadastrar cartão em nenhuma. Falta validar no PC.
+- [ ] **Jarvis fechava sozinho com o microfone mudo** (branch `mic-sem-crash`, 22/12): no PC o log mostrou 67 reaberturas do
+  microfone em 45 min (mic sem som) e depois "terminou codigo -1073740940" (0xC0000374, memória corrompida). Cada reabertura
+  reiniciava o PortAudio (`sd._terminate/_initialize`) e testava todos os microfones. Agora `Ouvinte.reabrir` espera cada vez
+  mais (1, 2, 4, 8 até 15 min, `_reaberturas` zera quando volta som), só reinicia o PortAudio se abrir o microfone falhar, e a
+  procura por outro microfone roda uma vez só. Falta validar no PC.

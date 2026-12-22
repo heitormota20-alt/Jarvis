@@ -6054,6 +6054,7 @@ class Ouvinte:
         self.mostrar = lambda: True     # a ilha so reage quando isto devolve True (depois de ouvir o nome)
         self.ruido = VOLUME_MINIMO
         self._t_reabriu = 0.0
+        self._reaberturas = 0        # reaberturas seguidas sem som (a espera entre elas dobra)
         self._mudos = 0              # quantas vezes seguidas o microfone voltou mudo depois de reabrir
         self.dispositivo = _mic_escolhido()  # config "microfone": parte do nome; None = padrao do Windows
         self.stream = self._novo_stream()
@@ -6088,27 +6089,33 @@ class Ouvinte:
 
     def reabrir(self, motivo: str = "") -> None:
         """Fecha e abre o microfone de novo (dispositivo travou, trocou ou ficou mudo). No maximo 1 vez por minuto."""
-        if time.time() - self._t_reabriu < 60:
+        # Microfone mudo de verdade (desligado, headset fora) fazia o Jarvis reabrir o audio a cada minuto por horas;
+        # reiniciar o PortAudio tantas vezes derrubava o programa (erro 0xC0000374). Agora espera cada vez mais:
+        # 1, 2, 4, 8 min... ate 15 min entre as tentativas, e so reinicia o PortAudio se abrir o microfone falhar.
+        espera = min(60 * (2 ** min(self._reaberturas, 4)), 900)
+        if time.time() - self._t_reabriu < espera:
             return
         self._t_reabriu = time.time()
+        self._reaberturas += 1
         print(f"\n   (microfone sem sinal{': ' + motivo if motivo else ''}; reabrindo)")
         try:
             self.stream.stop()
             self.stream.close()
         except Exception:  # noqa: BLE001
             pass
-        try:   # atualiza a lista de dispositivos do Windows (microfone USB que caiu e voltou)
-            sd._terminate()
-            sd._initialize()
-        except Exception:  # noqa: BLE001
-            pass
-        try:
-            self.stream = self._novo_stream()
-            self.stream.start()
-            self.limpar()
-            print("   (microfone reaberto)")
-        except Exception as e:  # noqa: BLE001
-            print("   (nao consegui reabrir o microfone:", str(e)[:100], ")")
+        for reiniciar in (False, True):
+            try:
+                if reiniciar:   # atualiza a lista de dispositivos do Windows (microfone USB que caiu e voltou)
+                    sd._terminate()
+                    sd._initialize()
+                self.stream = self._novo_stream()
+                self.stream.start()
+                self.limpar()
+                print("   (microfone reaberto)")
+                return
+            except Exception as e:  # noqa: BLE001
+                if reiniciar:
+                    print("   (nao consegui reabrir o microfone:", str(e)[:100], ")")
 
     def _callback(self, indata, frames, tempo, status):
         if MUDO[0] or DITANDO[0]:
@@ -6206,10 +6213,11 @@ class Ouvinte:
             if volume > 3e-4:
                 t_vivo = time.time()
                 self._mudos = 0
+                self._reaberturas = 0
             elif time.time() - t_vivo > 25 and not MUDO[0] and not DITANDO[0]:
                 self._mudos += 1
                 achado = None
-                if self._mudos >= 2 and volume < 2e-5 and _config().get("trocar_microfone_sozinho", True) is not False:
+                if self._mudos == 2 and volume < 2e-5 and _config().get("trocar_microfone_sozinho", True) is not False:
                     try:                       # mudo de novo depois de reabrir: procura outro microfone que esteja captando
                         self.stream.stop()
                         self.stream.close()
@@ -6222,7 +6230,10 @@ class Ouvinte:
                     self._mudos = 0
                     print(f"   (troquei para o microfone: {achado[1]})")
                     _ui("resposta", f"Troquei de microfone|||O anterior estava mudo; agora uso: {achado[1]}.|||Jarvis")
-                self._t_reabriu = 0.0 if self._mudos >= 2 else self._t_reabriu
+                if achado:
+                    self._reaberturas = 0
+                if self._mudos == 2:
+                    self._t_reabriu = 0.0     # a procura acima fechou o microfone: reabre ja
                 self.reabrir("microfone mudo ha 25 s")
                 t_vivo = time.time()
             _medidor(volume, limite, falando)
