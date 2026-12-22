@@ -1403,10 +1403,35 @@ class Central(QWidget):
         ch = 178.0
         y0 = y + 24
         primeiro = "jarvis" if (self._cb_tem("jarvis") or modo != "auto") else "auto"
-        for n, prov in enumerate((primeiro, "groq", "gemini", "openai", "claude", "local")):
-            r = QRectF(area.left() + (n % 3) * (cw + gap), y0 + (n // 3) * (ch + gap), cw, ch)
-            self._cartao_cerebro(p, r, prov, modo, atual)
-        y = y0 + 2 * (ch + gap) + 6
+        # Simples: com a IA do Jarvis em uso, nada de chave na tela. As outras IAs ficam em "avançado".
+        simples = atual == "jarvis" and self._cb_tem("jarvis") and not getattr(self, "cb_avancado", False) \
+            and not self.cb_sel
+        if simples:
+            r = QRectF(area.left(), y0, cw, ch)
+            self._cartao_cerebro(p, r, "jarvis", modo, atual)
+            info = QRectF(r.right() + gap, y0, area.width() - cw - gap, ch)
+            self._cartao(p, info, 16)
+            self._texto(p, QRectF(info.left() + 22, info.top() + 22, info.width() - 44, 22), "Sua IA já está pronta",
+                        0, BRANCO, fonte=_fm(17, 600))
+            for k, linha in enumerate(("Não precisa de chave nem de conta extra.",
+                                       "Se uma IA ficar lotada, o Jarvis troca sozinho por outra.",
+                                       "É só falar com ele.")):
+                self._texto(p, QRectF(info.left() + 22, info.top() + 54 + k * 22, info.width() - 44, 20), linha,
+                            0, CINZA, fonte=_fm(12.5))
+            lk = QRectF(info.left() + 22, info.bottom() - 40, 280, 22)
+            self._texto(p, lk, "Tenho minha própria chave (avançado) ›", 0, CINZA2, fonte=_fm(12, 600))
+            self.alvos.append((lk, lambda: (setattr(self, "cb_avancado", True), self.update())))
+            y = y0 + ch + gap + 6
+        else:
+            for n, prov in enumerate((primeiro, "groq", "gemini", "openai", "claude", "local")):
+                r = QRectF(area.left() + (n % 3) * (cw + gap), y0 + (n // 3) * (ch + gap), cw, ch)
+                self._cartao_cerebro(p, r, prov, modo, atual)
+            y = y0 + 2 * (ch + gap) + 6
+            if getattr(self, "cb_avancado", False) and atual == "jarvis" and not self.cb_sel:
+                vk = QRectF(area.right() - 230, y - 2, 230, 18)
+                self._texto(p, vk, "‹ Mostrar só a IA do Jarvis", 0, CINZA2, alin=Qt.AlignRight | Qt.AlignVCenter,
+                            fonte=_fm(11.5, 600))
+                self.alvos.append((vk, lambda: (setattr(self, "cb_avancado", False), self.update())))
         prov = self.cb_sel
         if prov and prov in self._CB_DICA:
             # colocar ou trocar a chave: a caixa ocupa a faixa de baixo

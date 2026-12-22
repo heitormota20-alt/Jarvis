@@ -375,3 +375,7 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   reiniciava o PortAudio (`sd._terminate/_initialize`) e testava todos os microfones. Agora `Ouvinte.reabrir` espera cada vez
   mais (1, 2, 4, 8 até 15 min, `_reaberturas` zera quando volta som), só reinicia o PortAudio se abrir o microfone falhar, e a
   procura por outro microfone roda uma vez só. **O Jarvis abre sem microfone**: se o `Ouvinte` não abrir (headset desligado, sem permissão), a ilha/atalhos/chat seguem e a escuta tenta de novo a cada 30 s; a calibração do ruído espera no máximo 3 s (antes travava a abertura com microfone que não manda som ou com o Jarvis mudo). Falta validar no PC.
+- [ ] **Cérebro sem chaves à mostra** (branch `cerebro-simples`, 22/12, pedido do dono): com a IA do Jarvis em uso, Central >
+  Cérebro mostra só o cartão dela e "Sua IA já está pronta"; os cartões de Groq/Gemini/ChatGPT/Claude/Gemma (com chave)
+  ficam atrás de "Tenho minha própria chave (avançado) ›" (`cb_avancado`), com "‹ Mostrar só a IA do Jarvis" para voltar.
+  Quem usa chave própria continua vendo a grade inteira. Renderizado fora da tela; falta validar no PC.
