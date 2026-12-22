@@ -22,6 +22,7 @@ import math
 import ctypes
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import threading
@@ -1540,6 +1541,25 @@ class Ilha(QWidget):
                               "dur": dur, "t_ini": time.time()}
             self.update()
             return
+        if estado == "video":                       # link de video colado: cartao Baixar video / So o audio (rascunho de 22/12)
+            try:
+                self.video = json.loads(texto)
+            except Exception:  # noqa: BLE001
+                return
+            fase = self.video.get("fase")
+            dur = 1e9 if fase in ("escolher", "baixando") else 14.0
+            if self.aviso and self.aviso.get("tipo") == "video":
+                self.aviso["dur"], self.aviso["t_ini"] = dur, time.time()
+            else:
+                self.avisos = [a for a in self.avisos if a.get("tipo") != "video"]
+                if self.aviso:
+                    self.avisos.insert(0, self.aviso)
+                self.aviso = {"app": "Vídeo", "titulo": "", "texto": "", "tipo": "video", "w": 400.0, "h": 138.0,
+                              "dur": dur, "t_ini": time.time()}
+            if self.video.get("img"):
+                _pixmap_url(self.video["img"])
+            self.update()
+            return
         if estado == "hora_card":                   # "que horas sao?": cartao do relogio (modelo do Kobi)
             self._cartao_unico({"app": "Relógio", "titulo": "", "texto": "", "tipo": "hora", "w": 330.0, "h": 96.0, "dur": 6.0})
             return
@@ -1837,8 +1857,8 @@ class Ilha(QWidget):
         av = self.aviso
         if not av and self._previa_ok():
             return self._previa()
-        if av and av.get("tipo") == "calc":
-            return av                               # a calculadora aparece tambem enquanto ele ouve
+        if av and av.get("tipo") in ("calc", "video"):
+            return av                               # a calculadora e o download aparecem tambem enquanto ele ouve/fala
         if not av or self.estado == "ouvindo" or (self.estado == "pensando" and av["tipo"] not in ("noticias", "zap", "zapmsg", "musica", "hora")):
             return None
         if self.estado == "falando" and av["tipo"] not in ("resposta", "clima", "noticias", "zap", "zapmsg", "musica", "hora"):
@@ -3360,6 +3380,86 @@ class Ilha(QWidget):
     _MESES_LONGOS = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro",
                      "outubro", "novembro", "dezembro")
 
+    def _aviso_video(self, p, r):
+        """Link de video: miniatura, titulo, plataforma e duracao; Baixar video / So o audio; barra de progresso;
+        no fim, Abrir e Mostrar na pasta. O arquivo vai para Downloads."""
+        d = getattr(self, "video", None) or {}
+        ac = _ac2()
+        x, larg = r.left() + 16, r.width() - 32
+        th = QRectF(x, r.top() + 16, 72, 46)
+        p.save()
+        cam = QPainterPath()
+        cam.addRoundedRect(th, 8, 8)
+        p.setClipPath(cam)
+        p.fillRect(th, QColor(44, 44, 46))
+        pix = _pixmap_url(d.get("img", "")) if d.get("img") else None
+        if isinstance(pix, QPixmap) and not pix.isNull():
+            dpr = self.devicePixelRatioF()
+            esc = pix.scaled(int(th.width() * dpr), int(th.height() * dpr), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+            esc.setDevicePixelRatio(dpr)
+            p.drawPixmap(QPointF(th.left() + (th.width() - esc.width() / dpr) / 2, th.top() + (th.height() - esc.height() / dpr) / 2), esc)
+        else:                                           # triangulo de play no lugar da miniatura
+            c = th.center()
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(150, 150, 150))
+            p.drawPolygon(QPolygonF([QPointF(c.x() - 6, c.y() - 8), QPointF(c.x() + 9, c.y()), QPointF(c.x() - 6, c.y() + 8)]))
+        p.restore()
+        tx = th.right() + 12
+        tw = r.right() - 16 - tx
+        p.setPen(QColor(242, 242, 242))
+        ft = fonte(10, QFont.DemiBold)
+        p.setFont(ft)
+        p.drawText(QRectF(tx, th.top() - 1, tw, 34), Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap,
+                   QFontMetrics(ft).elidedText(str(d.get("titulo") or "Vídeo"), Qt.ElideRight, int(tw * 2 - 20)))
+        sub = " · ".join(v for v in (d.get("plataforma"), d.get("duracao")) if v)
+        p.setPen(QColor(138, 138, 138))
+        p.setFont(fonte(8.5))
+        p.drawText(QRectF(tx, th.bottom() - 14, tw, 16), Qt.AlignLeft | Qt.AlignVCenter, sub)
+        fase = d.get("fase")
+        y = th.bottom() + 14
+        fb = fonte(9, QFont.Bold)
+
+        def botao(x0, rot, forte, fn):
+            w = QFontMetrics(fb).horizontalAdvance(rot) + 26
+            b = QRectF(x0, y, w, 28)
+            p.setPen(Qt.NoPen)
+            p.setBrush(ac if forte else QColor(255, 255, 255, 30))
+            p.drawRoundedRect(b, 9, 9)
+            p.setPen(QColor(12, 15, 8) if forte else QColor(242, 242, 242))
+            p.setFont(fb)
+            p.drawText(b, Qt.AlignCenter, rot)
+            self.alvos_aviso.append((b, fn))
+            return b.right() + 8
+        if fase == "escolher":
+            xb = botao(x, "Baixar vídeo", True, lambda: _jv().video_baixar(False))
+            botao(xb, "Só o áudio", False, lambda: _jv().video_baixar(True))
+        elif fase == "baixando":
+            pct = max(0.0, min(100.0, float(d.get("pct") or 0)))
+            barra = QRectF(x, y + 4, larg, 5)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255, 30))
+            p.drawRoundedRect(barra, 2.5, 2.5)
+            p.setBrush(ac)
+            p.drawRoundedRect(QRectF(barra.left(), barra.top(), max(5.0, barra.width() * pct / 100), barra.height()), 2.5, 2.5)
+            p.setPen(QColor(138, 138, 138))
+            p.setFont(fonte(8.5))
+            oq = "o áudio" if d.get("audio") else "o vídeo"
+            p.drawText(QRectF(x, y + 12, larg, 16), Qt.AlignLeft | Qt.AlignVCenter,
+                       f"Baixando {oq}… {pct:.0f}% · vai para Downloads" if pct else f"Preparando {oq}…")
+        elif fase == "pronto":
+            arq = str(d.get("arquivo") or "")
+            xb = botao(x, "Abrir", True, lambda a=arq: _abrir_link(a))
+            botao(xb, "Mostrar na pasta", False, lambda a=arq: subprocess.Popen(["explorer", "/select,", a]))
+            p.setPen(QColor(154, 222, 92))
+            p.setFont(fonte(8.5, QFont.DemiBold))
+            p.drawText(QRectF(r.right() - 16 - 110, y, 110, 28), Qt.AlignRight | Qt.AlignVCenter, "✓ Em Downloads")
+        elif fase == "erro":
+            p.setPen(QColor(255, 120, 120))
+            p.setFont(fonte(8.5))
+            p.drawText(QRectF(x, y, larg - 110, 28), Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap, str(d.get("erro") or "Não consegui baixar."))
+            wt = QFontMetrics(fb).horizontalAdvance("Tentar de novo") + 26
+            botao(r.right() - 16 - wt, "Tentar de novo", False, lambda: _jv().video_baixar(bool(d.get("audio"))))
+
     def _aviso_calc(self, p, r):
         """Calculadora ao vivo (rascunho aprovado em 22/12): a conta enquanto voce fala; no fim, o resultado em verde."""
         d = getattr(self, "calc", None) or {}
@@ -3820,6 +3920,9 @@ class Ilha(QWidget):
             return None
         if av["tipo"] == "calc":
             self._aviso_calc(p, r)
+            return None
+        if av["tipo"] == "video":
+            self._aviso_video(p, r)
             return None
         if av["tipo"] == "hora":
             self._aviso_hora(p, r)
