@@ -384,3 +384,9 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   frase toda, porque `_pedido_composto` só valia se a frase começasse com verbo. Agora também conta quando há um pedido antes de
   "depois / em seguida / e também / então" + verbo; aí os atalhos saem da frente e o cérebro monta a lista (`varias`).
   `_VERBO_PEDIDO` ganhou "faz/faça". "toca Chitãozinho e Xororó" e "toca a música depois do sol" continuam um pedido só. Falta validar no PC.
+- [ ] **Pedido com vários passos: o cérebro fazia só o primeiro** (branch `pedido-passos`, 22/12): no PC, "abra o Spotify, toque minha
+  playlist favorita, depois abre o YouTube, coloca na Frog TV e abre o Claude" voltou só `abrir_app Spotify` (a IA respondeu "fazendo
+  tudo", mas mandou uma ação). Agora `_partes_pedido` corta a frase em partes (antes de cada verbo de pedido depois de vírgula/"e"/
+  "depois"/"então"; "Spotify, toque..." vira "toque ... no Spotify") e o pedido ao cérebro leva "Este pedido tem N partes... LISTA,
+  nesta ordem: 1) ... 2) ...". `MAX_ACOES_SEGUIDAS` 4 → 6. Em `_executar_varias`, "abrir Spotify" sai da lista quando há
+  `tocar_spotify` (ele já abre e dá o play) e a espera entre abrir app/site/Spotify e o passo seguinte subiu para 2 s. Falta validar no PC.

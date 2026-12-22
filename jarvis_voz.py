@@ -573,7 +573,7 @@ Fechar programas e apertar atalhos de teclado sao feitos fora de voce (com confi
 13. {"tipo":"ocr","op":"tela"} - ler o texto que esta na tela (OCR) e copiar. {"tipo":"ocr","op":"arquivo"} - OCR da imagem solta na Shelf.
 14. {"tipo":"shelf","op":"converter","formato":"pdf|png|jpg|webp|zip"} - converter/comprimir o arquivo solto na Shelf.
 
-VARIOS PEDIDOS NA MESMA FRASE: se o usuario pedir mais de uma coisa ("abre o Claude e toca Iron Man no Spotify", "abre o Chrome e depois pesquisa receita de bolo"), use "acao" como uma LISTA com uma acao para cada pedido, na ordem em que ele falou (no maximo 4). Ex.: {"fala":"Abrindo o Claude e tocando Iron Man.","acao":[{"tipo":"abrir_app","alvo":"Claude"},{"tipo":"tocar_spotify","busca":"musica","consulta":"Iron Man"}]}. Nunca deixe um dos pedidos de fora.
+VARIOS PEDIDOS NA MESMA FRASE: se o usuario pedir mais de uma coisa ("abre o Claude e toca Iron Man no Spotify", "abre o Chrome e depois pesquisa receita de bolo"), use "acao" como uma LISTA com uma acao para cada pedido, na ordem em que ele falou (no maximo 6). Ex.: {"fala":"Abrindo o Claude e tocando Iron Man.","acao":[{"tipo":"abrir_app","alvo":"Claude"},{"tipo":"tocar_spotify","busca":"musica","consulta":"Iron Man"}]}. Nunca deixe um dos pedidos de fora.
 
 Exemplos:
 @EXEMPLOS@
@@ -4894,6 +4894,35 @@ def _sem_acesso(texto: str) -> bool:
                           r"nao sei (o|qual) (resultado|placar)|meu conhecimento|nao posso ver)", t))
 
 
+def _partes_pedido(fala: str) -> list:
+    """'abra o Spotify, toque minha playlist, depois abre o YouTube e abre o Claude' -> uma parte por pedido.
+    So corta antes de um verbo de pedido que vem depois de virgula ou de 'e / depois / em seguida / entao'."""
+    if not _pedido_composto(fala):
+        return [fala]
+    corte = re.compile(r"(?:\s*,\s*|\s+)(?:(?:e\s+)?depois\s+|em seguida\s+|e\s+tambem\s+|e\s+ai\s+|entao\s+|e\s+)?"
+                       r"(?=" + _VERBO_PEDIDO + r"\b)", re.I)
+    base = _sem_acento(fala).lower()
+    pos = [m.start() for m in corte.finditer(base) if m.start() > 0 and (m.group(0).strip() or "")]
+    partes, ini = [], 0
+    for p in pos:
+        pedaco = fala[ini:p].strip(" ,.;")
+        if pedaco:
+            partes.append(pedaco)
+        ini = p
+    resto = re.sub(r"^\s*,?\s*(?:e\s+)?(?:depois|em seguida|tambem|ai|entao|e)?\s+", "", fala[ini:]).strip(" ,.;")
+    if resto:
+        partes.append(resto)
+    # "Spotify, toque minha playlist": a primeira parte e so o app; vai junto com o pedido seguinte
+    if len(partes) >= 2 and not re.search(r"\b" + _VERBO_PEDIDO + r"\b", _sem_acento(partes[0]).lower()):
+        partes = [partes[1] + " no " + partes[0]] + partes[2:]
+    limpas = []
+    for pt in partes:
+        pt = re.sub(r"^(?:e\s+)?(?:depois|em seguida|e tambem|e ai|entao|e)\s+", "", pt, flags=re.I).strip(" ,.;")
+        if pt:
+            limpas.append(pt)
+    return limpas if len(limpas) >= 2 else [fala]
+
+
 def atalho_direto(fala: str):
     """Pedidos comuns resolvidos sem o modelo (rapido e sem erro). Devolve (fala, acao) ou None."""
     t = _sem_acento(fala).strip(" .!?,;")
@@ -5729,6 +5758,10 @@ def _executar_varias(acoes: list):
     """Varios pedidos na mesma frase, um depois do outro, na ordem falada. Devolve (tudo_ok, texto): o texto junta
     as respostas que precisam ser faladas (clima, conta...) e diz com honestidade o que falhou."""
     falas, falhas, feitas = [], [], 0
+    acoes = [a for a in acoes if isinstance(a, dict)]
+    # "abre o Spotify" + "toca minha playlist": o tocar ja abre o Spotify e da o play; abrir antes so atrapalhava
+    if any(a.get("tipo") == "tocar_spotify" for a in acoes):
+        acoes = [a for a in acoes if not (a.get("tipo") == "abrir_app" and "spotify" in str(a.get("alvo", "")).lower())]
     for i, sub in enumerate(acoes[:MAX_ACOES_SEGUIDAS]):
         if not isinstance(sub, dict) or sub.get("tipo") == "varias":
             continue
@@ -5743,8 +5776,8 @@ def _executar_varias(acoes: list):
         feitas += 1
         if sub.get("tipo") in ACOES_COM_RESPOSTA and det:
             falas.append(str(det).strip())
-        if sub.get("tipo") == "abrir_app" and i < len(acoes) - 1:
-            time.sleep(1.5)                          # da tempo do programa abrir antes do proximo passo
+        if sub.get("tipo") in ("abrir_app", "tocar_spotify", "abrir_site") and i < len(acoes) - 1:
+            time.sleep(2.0)                          # da tempo do programa abrir antes do proximo passo
     if falhas:
         inicio = "Fiz parte do que você pediu. " if feitas else ""
         return False, (inicio + " ".join(falas + falhas)).strip()
@@ -5941,7 +5974,7 @@ def executar_acao(acao):
     return False, "Nao sei fazer essa acao ainda."
 
 
-MAX_ACOES_SEGUIDAS = 4
+MAX_ACOES_SEGUIDAS = 6
 
 
 def _juntar_acoes(acao):
@@ -8568,6 +8601,10 @@ def main() -> None:
                 conteudo = f"{fala}\n\nNotas do Obsidian (use so se forem relevantes):\n{notas}"
             else:
                 conteudo = fala
+            partes = _partes_pedido(fala)
+            if len(partes) >= 2:   # o cerebro costumava fazer so o primeiro: lista as partes para ele nao pular nenhuma
+                conteudo += ("\n\n(Este pedido tem " + str(len(partes)) + " partes. Responda com \"acao\" como LISTA, "
+                             "uma acao para cada parte, nesta ordem: " + " | ".join(f"{i + 1}) {pt}" for i, pt in enumerate(partes)) + ")")
 
             # No historico fica so a fala; as notas vao apenas na pergunta atual.
             t_ini = time.time()
