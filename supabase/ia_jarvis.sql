@@ -40,11 +40,9 @@ begin
   return query select n, lim;
 end $$;
 revoke all on function public.ia_gastar(uuid, int, boolean) from public, anon, authenticated;
+grant execute on function public.ia_gastar(uuid, int, boolean) to service_role;
 
 -- o dono (quem testa) com cota alta
 insert into public.ia_cota_especial (user_id, limite)
 select id, 500 from auth.users where email = 'heitormota20@gmail.com'
 on conflict (user_id) do update set limite = excluded.limite;
-
--- limpeza: guarda so os ultimos 60 dias de contagem
-delete from public.uso_ia where dia < (now() at time zone 'America/Sao_Paulo')::date - 60;

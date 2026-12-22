@@ -353,3 +353,13 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   (401) fica guardada em `ia_chave_recusada` (fim da chave) e essa IA é pulada até a chave mudar (`_chave_recusada`), com um
   aviso único "Chave do X recusada · troque em Central > Cérebro". O cartão "Troquei de IA" saiu (só no log).
   `_GEMINI_ESPERA` 15 → 7 s. Falta validar no PC.
+- [ ] **IA do Jarvis, sem chave** (branch `ia-do-jarvis`, 22/12, pedido do dono: "não quero mais ter que ficar colocando chave"):
+  quem entra na conta do Jarvis usa a IA sem configurar nada. A Edge Function `cerebro` do Supabase
+  (`supabase/functions/cerebro/index.ts`, publicada) guarda as chaves grátis do dono nos segredos do Supabase
+  (`GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`), confere o login (JWT) e a cota do dia
+  (`supabase/ia_jarvis.sql`: `uso_ia`, `ia_cota_especial`, `ia_gastar`; 30 pedidos/dia, o dono tem 500) e tenta
+  Groq → Gemini → OpenRouter (`openrouter/free`). No app: cérebro `"jarvis"` (`_chamar_jarvis`, padrão para quem está
+  logado e não escolheu outro, `ia_jarvis_escolha`); com chave própria, a IA do Jarvis vira reserva. Central > Cérebro
+  tem o cartão "IA do Jarvis" com "Restam X de Y hoje"; o primeiro uso logado mostra "Sua IA já está pronta".
+  Tudo grátis: Groq Free, Gemini "Nível gratuito", OpenRouter sem saldo (chave com limite de US$ 1) e Supabase Free,
+  **nenhuma conta com cartão**. Não cadastrar cartão em nenhuma. Falta validar no PC.

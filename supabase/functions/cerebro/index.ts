@@ -90,9 +90,26 @@ function limpar(msgs: unknown): Msg[] {
     .map((m: any) => ({ role: m.role, content: m.content.slice(0, 60000) }));
 }
 
+// chave de servico do proprio projeto (o Supabase injeta sozinho; nome antigo ou o novo formato de chaves)
+function chaveServico(): string {
+  const antiga = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (antiga) return antiga;
+  const novas = Deno.env.get("SUPABASE_SECRET_KEYS");
+  if (novas) {
+    try {
+      const o = JSON.parse(novas);
+      const v = Array.isArray(o) ? o[0] : Object.values(o)[0];
+      if (v) return String(v);
+    } catch {
+      return novas;
+    }
+  }
+  throw new Error("sem chave de servico");
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return resposta({ erro: "metodo" }, 405);
-  const adm = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const adm = createClient(Deno.env.get("SUPABASE_URL")!, chaveServico());
   const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   const { data: quem, error: erroLogin } = await adm.auth.getUser(jwt);
   if (erroLogin || !quem?.user) return resposta({ erro: "login" }, 401);
