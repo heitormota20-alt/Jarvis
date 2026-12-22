@@ -453,3 +453,6 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
 - [ ] **"Procurar atualização" travava a tela** (branch `att-sem-travar`, 22/12): `_procurar_agora` (clique do botão, na thread da
   interface) chamava `jv.falar("Procurando atualização.")` direto, e o `falar` gera e toca a voz (e espera o `_FALA_LOCK`), congelando
   a ilha e a Central por segundos. Agora essa fala vai dentro da thread da busca. Falta validar no PC.
+- [ ] **Botões do lembrete de água na ilha** (branch `agua-botoes-ilha`, 22/12, rascunho aprovado): na página de hidratação
+  (`_pagina_habitos`), abaixo do "+250 ml / +500 / Desfazer", "LEMBRAR DE BEBER ÁGUA" com a faixa de horário e os chips
+  Não / 30 min / 1 h / 2 h (`HAB.agua_intervalo`, o mesmo `agua_lembrete_min` da Central e da voz). Falta validar no PC.
