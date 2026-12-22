@@ -439,3 +439,10 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   <link>" já baixa. Vai para Downloads. Não testado com download real (YouTube bloqueado no ambiente do Claude); falta no PC.
 - Bateria do fone Redragon H510 Pro e do teclado K616 Fizz Pro no 2.4 GHz: descartado em 22/12 (o receptor não manda a bateria);
   pelo Bluetooth o Windows já informa e o Jarvis já mostra.
+- [ ] **Vídeo do YouTube, água com horário e cartões com botões** (branch `video-youtube-agua-janela`, 22/12): no PC o TikTok baixou,
+  mas o YouTube falhou (o YouTube exige um interpretador de JavaScript desde o fim de 2025). Agora, se o YouTube recusar, o
+  `jarvis_video` baixa o `deno.exe` oficial para `ferramentas/` e tenta de novo com `--js-runtimes deno:...`; o erro completo do
+  yt-dlp vai para o log ("[video] yt-dlp disse:"). "Lembre-me de tomar água das 8 às 20" virava timer de 20 h: agora liga o
+  lembrete de água com a faixa (`agua_inicio`/`agua_fim`, padrão 8 e 22). "Mostrar na pasta" abria a ilha: `_cc_interativo`
+  agora vale para cartões com botões (vídeo, calculadora, pesquisa, `botoes`), então passar o mouse não expande o painel.
+  Falta validar no PC.
