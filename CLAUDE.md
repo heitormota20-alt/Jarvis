@@ -374,4 +374,4 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   microfone em 45 min (mic sem som) e depois "terminou codigo -1073740940" (0xC0000374, memória corrompida). Cada reabertura
   reiniciava o PortAudio (`sd._terminate/_initialize`) e testava todos os microfones. Agora `Ouvinte.reabrir` espera cada vez
   mais (1, 2, 4, 8 até 15 min, `_reaberturas` zera quando volta som), só reinicia o PortAudio se abrir o microfone falhar, e a
-  procura por outro microfone roda uma vez só. Falta validar no PC.
+  procura por outro microfone roda uma vez só. **O Jarvis abre sem microfone**: se o `Ouvinte` não abrir (headset desligado, sem permissão), a ilha/atalhos/chat seguem e a escuta tenta de novo a cada 30 s; a calibração do ruído espera no máximo 3 s (antes travava a abertura com microfone que não manda som ou com o Jarvis mudo). Falta validar no PC.

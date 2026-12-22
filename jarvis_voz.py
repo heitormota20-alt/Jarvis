@@ -6125,8 +6125,14 @@ class Ouvinte:
     def iniciar(self):
         self.stream.start()
         print("Calibrando o ruido do ambiente: fique em silencio por 1 segundo...")
-        vols = [float(np.sqrt(np.mean(self.fila.get() ** 2))) for _ in range(10)]
-        self.ruido = max(float(np.mean(vols)), 0.001)
+        vols = []
+        for _ in range(10):       # microfone que nao manda audio nao trava a abertura: espera 3 s e segue
+            try:
+                vols.append(float(np.sqrt(np.mean(self.fila.get(timeout=3) ** 2))))
+            except queue.Empty:
+                print("   (o microfone nao mandou som na abertura; sigo e ajusto depois)")
+                break
+        self.ruido = max(float(np.mean(vols)), 0.001) if vols else 0.001
 
     def parar(self):
         try:
@@ -8372,8 +8378,23 @@ def main() -> None:
     global OUVINTE
     modo_enter = "--enter" in sys.argv
     if not modo_enter:
-        OUVINTE = Ouvinte()
-        OUVINTE.iniciar()
+        # O Jarvis nao depende do microfone para abrir: se ele nao abrir agora (headset desligado, sem permissao),
+        # a ilha, os atalhos e o chat seguem funcionando e a escuta tenta de novo a cada 30 s, sem travar nada.
+        avisou = False
+        while True:
+            try:
+                OUVINTE = Ouvinte()
+                OUVINTE.iniciar()
+                if avisou:
+                    _ui("resposta", "Microfone de volta|||Pode falar comigo: diga 'Jarvis'.|||Jarvis")
+                break
+            except Exception as e:  # noqa: BLE001
+                print("Microfone nao abriu agora:", str(e)[:120])
+                if not avisou:
+                    _ui("resposta", "Sem microfone por enquanto|||O resto do Jarvis funciona normal. Quando o microfone "
+                        "voltar, eu volto a ouvir sozinho.|||Jarvis")
+                    avisou = True
+                time.sleep(30)
     print(f"Jarvis {VERSAO}")
     if modo_enter:
         print("Pronto. Modo Enter: Enter para falar, Enter para parar.")
