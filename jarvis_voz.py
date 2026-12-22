@@ -561,7 +561,7 @@ Quando o usuario pedir algo que uma acao resolve, preencha "acao". As acoes poss
 13. {"tipo":"arquivo","pergunta":"...","nome":"parte do nome (opcional)"} - le o arquivo que o @NOME@ soltou na ilha e responde sobre ele (sem pergunta = resume). Use para "resume esse arquivo/pdf", "o que diz nesse documento", "qual o prazo no contrato".
 14. {"tipo":"gmail","op":"resumo" ou "ler" ou "buscar","de":"nome do remetente (opcional)","texto":"palavra a buscar (opcional)"} - e-mails do Gmail: "tenho e-mail novo?" = resumo; "le o e-mail do Fulano" = ler com de. Por padrao so entram e-mails de pessoas e empresas (aba Principal, sem no-reply); se ele pedir TODOS, inclusive promocoes/notificacoes/redes sociais, ponha "todos":true. Para RESPONDER: {"tipo":"gmail","op":"rascunho","de":"remetente (opcional)","texto":"o que o @NOME@ quer dizer"} so escreve um rascunho (NUNCA envia); {"tipo":"gmail","op":"enviar"} so quando ele disser enviar/manda/pode enviar; {"tipo":"gmail","op":"ajustar","texto":"o ajuste"} muda o rascunho; {"tipo":"gmail","op":"descartar"}.
 15. {"tipo":"chat"} - abre a janelinha de chat com o historico das conversas ("abre o chat", "mostra nossas conversas").
-16. {"tipo":"habito","op":"agua_add"(ml)|"agua_status"|"foco_iniciar"(min)|"foco_parar"|"lembrete_criar"(fala)|"lembretes"|"tomei"} - agua (copos/litros), modo foco (25 min), lembretes em horario fixo (remedios) e confirmar remedio tomado.
+16. {"tipo":"habito","op":"agua_add"(ml)|"agua_status"|"foco_iniciar"(min)|"foco_parar"|"lembrete_criar"(fala: a frase inteira como a pessoa disse, inclusive "prioridade maxima"/"urgente")|"lembretes"|"tomei"} - agua (copos/litros), modo foco (25 min), lembretes em horario fixo (remedios) e confirmar remedio tomado.
 12. {"tipo":"trocar_voz","modo":"nome","nome":"dora ciborgue" ou "alex" ou "feminina" ou "padrao"...} - troca a VOZ do Jarvis pelo nome (Dora, Alex, Santa, Thalita, Antonio, Francisca; efeitos ciborgue, jarvis, natural). {"tipo":"trocar_voz","modo":"listar"} diz quais vozes existem.
 11b. {"tipo":"todoist","op":"ver","quando":"hoje" ou "amanha" ou "semana" ou "atrasadas"} / {"tipo":"todoist","op":"criar","titulo":"...","prazo":"amanha","urgente":false} / {"tipo":"todoist","op":"concluir","nome":"..."} - quando ele disser a palavra Todoist OU 'minha lista' (ex.: 'adiciona na minha lista comprar leite para amanha'); 'urgente' vira urgente:true.
 17. {"tipo":"whatsapp","contato":"nome de quem recebe (vazio = quem mandou a ultima mensagem)","texto":"a mensagem a enviar"} - manda/responde mensagem no WhatsApp: o Jarvis mostra o rascunho na ilha e so envia depois do "sim". Use para "manda mensagem pro Fulano dizendo ...", "responde dizendo ...", "avisa o Fulano que ...". Mandar para o PROPRIO @NOME@ ("pra mim", "me manda") FUNCIONA: use "contato":"eu" (vai para a conversa "Voce" do WhatsApp dele); nunca diga que nao da. Sem o texto da mensagem, use "texto":"" (o Jarvis pergunta o que escrever). Em "fala" diga so "Beleza.".
@@ -4370,7 +4370,10 @@ def _lembrete_atalho(fala: str, t: str, ok: str):
             if horas or HAB.parse_data(fala):
                 return f"{ok}", {"tipo": "habito", "op": "lembrete_criar", "fala": f"me lembra de {texto} {fala}"}
         return None
-    if not _RE_LEMB_QUER.search(t) or _RE_LEMB_TIMER.search(t):
+    # "alarme de prioridade maxima as 15h", "coloca um alarme urgente daqui a 10 minutos": alarme que apita ate clicar
+    prio = bool(HAB is not None and getattr(HAB, "_RE_PRIORIDADE", None) and HAB._RE_PRIORIDADE.search(t))
+    alarme_forte = prio and bool(re.search(r"\b(alarme|alarmes|despertador|desperta)\b", t))
+    if not alarme_forte and (not _RE_LEMB_QUER.search(t) or _RE_LEMB_TIMER.search(t)):
         return None
     # "manda uma mensagem pra mim no WhatsApp com o lembrete de ...": e mensagem, nao lembrete do Jarvis
     # ("me lembra de mandar mensagem pro Ze" continua lembrete)
@@ -4380,9 +4383,15 @@ def _lembrete_atalho(fala: str, t: str, ok: str):
     if re.search(r"\b(voce|tu|vc)\s+(me\s+)?(lembra|lembrou)\b|\bse lembra\b", t):
         return None
     seg, resto = _lemb_relativo(t)
+    if alarme_forte:
+        resto = re.sub(r"\b(coloca|coloque|cria|crie|poe|bota|liga|ativa|programa|marca)\b|\b(um|o)?\s*(alarme|despertador)\b", " ", resto)
     rotulo = _lemb_rotulo(resto)
+    if prio and rotulo and not HAB._RE_PRIORIDADE.search(_sem_acento(rotulo).lower()):
+        rotulo += " com prioridade maxima"   # o rotulo leva a marca: e por ela que o alarme forte e ligado
     if seg and rotulo:
         return f"{ok}", {"tipo": "habito", "op": "lembrete_em", "texto": _rotulo_original(fala, rotulo), "seg": seg}
+    if seg and prio:                         # "alarme urgente daqui a 10 minutos" sem dizer do que
+        return f"{ok}", {"tipo": "habito", "op": "lembrete_em", "texto": "Alarme com prioridade maxima", "seg": seg}
     if seg:                                  # "me avisa em 5 minutos": sem o que lembrar, vira um timer comum
         return f"{ok}", {"tipo": "timer", "segundos": seg, "rotulo": ""}
     horas, _sp = HAB.parse_horas(fala)

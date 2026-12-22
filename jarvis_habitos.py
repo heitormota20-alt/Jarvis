@@ -334,7 +334,8 @@ def _lembrete_em_local(texto: str, segundos: int):
     texto = texto.strip() or "Lembrete"
     prioridade = bool(_RE_PRIORIDADE.search(_sa(texto)))
     if prioridade:
-        texto = re.sub(r"\s+", " ", _RE_PRIORIDADE.sub(" ", texto)).strip(" .,!?:;-") or "Lembrete"
+        texto = re.sub(r"\s+", " ", _RE_PRIORIDADE.sub(" ", texto)).strip(" .,!?:;-")
+        texto = re.sub(r"(?i)^(?:de|para|pra|que)\s+", "", texto).strip() or "Alarme"
     alvo = time.time() + max(5, int(segundos))
     quando = dt.datetime.fromtimestamp(alvo)
     with _L:
@@ -372,7 +373,7 @@ def _lembrete_criar_local(fala: str):
     texto = re.sub(r"\b(depois de amanha|amanha|hoje|dia \d{1,2}(?: de [a-z]+)?|\d{1,2}/\d{1,2}(?:/\d{2,4})?)\b", " ", texto)
     _d = r"(?:segunda|terca|quarta|quinta|sexta|sabado|domingo)s?"
     texto = re.sub(rf"\b(?:toda|todas|todo|todos|nas|as|na|no|aos|de)?\s*{_d}(?:\s*(?:e|,)\s*{_d})*", " ", texto)
-    soltos = r"(?:jarvis|por favor|pfv|me|eu|cria\w*|crie|pon\w+|poe|faz|fazer|agenda\w*|anota\w*|um|uma|lembrete\w*|lembrar|lembra\w*|lembre|avisar|avisa\w*|avise|chamar|chama\w*|chame|que|de|do|da|das|dos|para|pra|ai|entao|e|a|as|o|na|no)"
+    soltos = r"(?:jarvis|por favor|pfv|me|eu|cria\w*|crie|pon\w+|poe|faz|fazer|agenda\w*|anota\w*|um|uma|lembrete\w*|lembrar|lembra\w*|lembre|avisar|avisa\w*|avise|chamar|chama\w*|chame|coloca\w*|coloque|bota|programa\w*|alarme|despertador|que|de|do|da|das|dos|para|pra|ai|entao|e|a|as|o|na|no)"
     for _ in range(10):
         novo = re.sub(rf"^\W*{soltos}\b\W*", "", texto.strip())
         if novo == texto.strip():
@@ -411,6 +412,8 @@ def _lembrete_criar_local(fala: str):
         delta = (d - dt.date.today()).days
         quando = "hoje" if delta == 0 else "amanha" if delta == 1 else f"dia {d.day:02d}/{d.month:02d}"
     extra = (" Com alarme de prioridade máxima" + (", na tela toda" if urgente else "") + ": apita até você clicar.") if prioridade else ""
+    if texto == "Lembrete" and prioridade:
+        return True, f"Combinado. Alarme marcado para as {qdo}, {quando}.{extra}"
     return True, f"Combinado. Vou te lembrar de {texto} as {qdo}, {quando}.{extra}"
 
 
