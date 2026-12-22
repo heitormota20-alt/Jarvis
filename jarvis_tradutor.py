@@ -67,6 +67,10 @@ class Tradutor(QWidget):
         self.relogio = QTimer(self)
         self.relogio.setSingleShot(True)
         self.relogio.timeout.connect(self._traduzir)
+        self.relogio_pos = QTimer(self)
+        self.relogio_pos.setSingleShot(True)
+        self.relogio_pos.timeout.connect(self._salvar_pos)
+        self._arraste = None
 
         raiz = QVBoxLayout(self)
         raiz.setContentsMargins(18, 14, 18, 16)
@@ -78,7 +82,7 @@ class Tradutor(QWidget):
         marca.setStyleSheet(f"background:{LIMA};border-radius:4px;")
         titulo = QLabel("Tradução")
         titulo.setStyleSheet(f"color:{TEXTO};font-size:14px;font-weight:600;")
-        dica = QLabel("Ctrl+Alt+T · Esc fecha")
+        dica = QLabel("Arraste para mover · Esc fecha")
         dica.setStyleSheet(f"color:{CINZA};font-size:11px;")
         fechar = QPushButton("✕")
         fechar.setCursor(Qt.PointingHandCursor)
@@ -182,7 +186,15 @@ class Tradutor(QWidget):
             except Exception:  # noqa: BLE001
                 pass
         tela = QGuiApplication.primaryScreen().availableGeometry()
-        self.move(tela.x() + (tela.width() - LARG) // 2, tela.y() + 62)
+        x, y = tela.x() + (tela.width() - LARG) // 2, tela.y() + 62
+        try:     # abre onde voce deixou da ultima vez (se ainda couber numa tela)
+            px, py = _jv()._config().get("tradutor_pos") or (None, None)
+            if px is not None and any(t.availableGeometry().adjusted(-40, -10, 40, 10).contains(int(px) + 40, int(py) + 20)
+                                      for t in QGuiApplication.screens()):
+                x, y = int(px), int(py)
+        except Exception:  # noqa: BLE001
+            pass
+        self.move(x, y)
         if texto:
             self.original.blockSignals(True)
             self.original.setPlainText(texto)
@@ -199,6 +211,39 @@ class Tradutor(QWidget):
             self.hide()
         else:
             self.mostrar()
+
+    # ------------------------------------------------- mover como uma janela
+    def mousePressEvent(self, e):
+        """Clicar e arrastar em qualquer parte vazia (titulo, bordas, entre os botoes) move a caixa."""
+        if e.button() == Qt.LeftButton:
+            alca = self.windowHandle()
+            if alca is not None and alca.startSystemMove():   # move nativo do Windows (encaixa e e suave)
+                e.accept()
+                return
+            self._arraste = e.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            e.accept()
+
+    def mouseMoveEvent(self, e):
+        if getattr(self, "_arraste", None) is not None and e.buttons() & Qt.LeftButton:
+            self.move(e.globalPosition().toPoint() - self._arraste)
+            e.accept()
+
+    def mouseReleaseEvent(self, e):
+        self._arraste = None
+
+    def moveEvent(self, e):
+        super().moveEvent(e)
+        if self.isVisible():
+            self.relogio_pos.start(600)        # guarda a posicao quando voce para de arrastar
+
+    def _salvar_pos(self) -> None:
+        try:
+            jv = _jv()
+            c = jv._config()
+            c["tradutor_pos"] = [self.x(), self.y()]
+            jv._salvar_config(c)
+        except Exception:  # noqa: BLE001
+            pass
 
     def keyPressEvent(self, e):
         if e.key() == Qt.Key_Escape:

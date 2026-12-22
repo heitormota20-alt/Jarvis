@@ -347,3 +347,6 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   uma conta" sozinhos (`_RE_SO_CALCULE`) abrem o cartão da calculadora vazio ("Fale a conta"), falam "Pode falar a conta" e
   deixam o microfone aberto 15 s sem precisar do nome. `CALC_MODO` (20 s) faz o `conta_ao_vivo(..., modo_calc=True)` aceitar a
   conta sem "quanto é" ("2535 mais 365 dividido por 3"). Falta validar no PC.
+- [ ] **Tradução lado a lado: mover como janela** (branch `tradutor-mover`, 22/12): clicar e arrastar em qualquer parte vazia
+  da caixa (título, bordas, entre os botões) move ela (`startSystemMove`, com arrasto manual de reserva). A posição fica em
+  `tradutor_pos` no config e a caixa reabre ali (volta para baixo da ilha se a tela mudou). Falta validar no PC.
