@@ -1729,6 +1729,8 @@ class Central(QWidget):
             return bool(str(cfg.get("obsidian_vault", "")).strip())
         if tipo == "celular":
             return False
+        if tipo == "monday":
+            return bool(cfg.get("monday_token"))
         try:
             import jarvis_conexoes
             if tipo == "google":
@@ -1739,6 +1741,16 @@ class Central(QWidget):
 
     def _conectar(self, tipo) -> None:
         if tipo == "celular":
+            return
+        if tipo == "monday":
+            def ligar():
+                try:
+                    import jarvis_monday
+                    print(jarvis_monday.conectar())
+                except Exception as e:  # noqa: BLE001
+                    print("monday falhou:", e)
+                self.update()
+            threading.Thread(target=ligar, daemon=True).start()
             return
         if tipo == "obsidian":
             from PySide6.QtWidgets import QFileDialog
