@@ -360,7 +360,7 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   (`winsound.Beep`), estridentes. Agora `jarvis_habitos._sino_suave`: acorde de sino (dó-mi-sol, 523/659/784 Hz) com entrada
   macia, menos de 1 s, volume baixo, pelo sounddevice. Config `som_foco`: "suave" (padrão), "apito" (o antigo) ou
   "nenhum". Lembretes e alarmes continuam com o apito de antes de propósito. Falta validar no PC.
-- [ ] **IA do Jarvis, sem chave** (branch `ia-do-jarvis`, 22/12, pedido do dono: "não quero mais ter que ficar colocando chave"):
+- [x] **IA do Jarvis, sem chave** (validado no PC em 22/12: respondeu em 2,9 s, sem chave) (branch `ia-do-jarvis`, 22/12, pedido do dono: "não quero mais ter que ficar colocando chave"):
   quem entra na conta do Jarvis usa a IA sem configurar nada. A Edge Function `cerebro` do Supabase
   (`supabase/functions/cerebro/index.ts`, publicada) guarda as chaves grátis do dono nos segredos do Supabase
   (`GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`), confere o login (JWT) e a cota do dia
@@ -379,12 +379,12 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   Cérebro mostra só o cartão dela e "Sua IA já está pronta"; os cartões de Groq/Gemini/ChatGPT/Claude/Gemma (com chave)
   ficam atrás de "Tenho minha própria chave (avançado) ›" (`cb_avancado`), com "‹ Mostrar só a IA do Jarvis" para voltar.
   Quem usa chave própria continua vendo a grade inteira. Renderizado fora da tela; falta validar no PC.
-- [ ] **Pedido com vários passos ia inteiro para o YouTube** (branch `pedido-composto`, 22/12): no PC, "Spotify, toque minha playlist
+- [x] **Pedido com vários passos ia inteiro para o YouTube** (branch `pedido-composto`, 22/12): no PC, "Spotify, toque minha playlist
   favorita, depois abra o YouTube, coloque no canal da Fraga TV e faça uma pesquisa no ChatGPT" virou um `tocar_youtube` com a
   frase toda, porque `_pedido_composto` só valia se a frase começasse com verbo. Agora também conta quando há um pedido antes de
   "depois / em seguida / e também / então" + verbo; aí os atalhos saem da frente e o cérebro monta a lista (`varias`).
   `_VERBO_PEDIDO` ganhou "faz/faça". "toca Chitãozinho e Xororó" e "toca a música depois do sol" continuam um pedido só. Falta validar no PC.
-- [ ] **Pedido com vários passos: o cérebro fazia só o primeiro** (branch `pedido-passos`, 22/12): no PC, "abra o Spotify, toque minha
+- [x] **Pedido com vários passos: o cérebro (validado no PC em 22/12: todos os passos e o play no Spotify) fazia só o primeiro** (branch `pedido-passos`, 22/12): no PC, "abra o Spotify, toque minha
   playlist favorita, depois abre o YouTube, coloca na Frog TV e abre o Claude" voltou só `abrir_app Spotify` (a IA respondeu "fazendo
   tudo", mas mandou uma ação). Agora `_partes_pedido` corta a frase em partes (antes de cada verbo de pedido depois de vírgula/"e"/
   "depois"/"então"; "Spotify, toque..." vira "toque ... no Spotify") e o pedido ao cérebro leva "Este pedido tem N partes... LISTA,
