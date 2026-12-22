@@ -250,3 +250,15 @@ Ler antes de mexer em busca, reunião/ata, pop-up, ilha, Conexões (Trello/
 Monday por login) ou bateria de periféricos. Regras novas do Heitor: dizer o
 plano antes de pedir permissão de código; rascunho de interface aprovado
 antes de implementar; conferir a main antes de tocar em qualquer arquivo.
+
+### Entregas do Claude em 21/12/2026 (noite, em branches, falta o OK do dono e validar no PC)
+
+- [ ] **Central refeita** (branch `central-redesign`, `jarvis_central.py`): ícone do app no menu no lugar da bolinha;
+  Conexões em 3 colunas (Conectadas / Disponíveis / Em breve), ícone do app ocupando o quadrado, Reconectar +
+  **Desconectar** (sempre pergunta antes; tira só o acesso deste PC), rola com a roda quando não cabe; Páginas da
+  ilha com prévia da barra, chave liga/desliga e **arrastar para reordenar** (Início fixo); Sobre com o robô grande
+  animado, "Procurar atualização", "O que mudou" (commits no GitHub) e 4 cartões de detalhes.
+- [ ] **Cartão da música ao passar o mouse** (branch `cartao-musica`, `jarvis_ilha._aviso_musica_controles`):
+  tempos na barra, anterior / tocar-pausar / próxima funcionando (`_musica_acao`), chip Letra (abre a página da
+  letra) e volume clicável. O cartão rápido depois de um comando de voz continua o antigo (`_aviso_musica`).
+
