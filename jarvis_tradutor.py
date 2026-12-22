@@ -174,6 +174,7 @@ class Tradutor(QWidget):
         self.b_ouvir.clicked.connect(self._ouvir)
         self.b_copiar.clicked.connect(self._copiar)
         self.b_colar.clicked.connect(self._colar)
+        self.b_ouvir.hide()        # "Ouvir" desligado por enquanto (pedido do dono em 22/12: a leitura travava a escuta)
         raiz.addLayout(baixo)
         self._pintar_chips()
 
