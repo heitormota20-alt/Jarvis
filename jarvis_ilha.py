@@ -7579,8 +7579,10 @@ class AlarmeMax(QWidget):
         if self.cheia:
             self.setGeometry(g)
         else:
-            alt = 246 if self.confirmar else 214
-            self.setGeometry(int(g.center().x() - 230), int(g.top() + 70), 460, alt)
+            if self.confirmar:
+                self.setGeometry(int(g.center().x() - 230), int(g.top() + 70), 460, 246)
+            else:                                   # modelo do cartao da pesquisa (aprovado em 22/12)
+                self.setGeometry(int(g.center().x() - 225), int(g.top() + 64), 450, 290)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update)
         self.timer.start(33)
@@ -7589,7 +7591,9 @@ class AlarmeMax(QWidget):
     def _cartao(self) -> QRectF:
         if self.cheia:
             c = QPointF(self.width() / 2, self.height() / 2)
-            return QRectF(c.x() - 260, c.y() - 130, 520, 260)
+            if self.confirmar:
+                return QRectF(c.x() - 260, c.y() - 130, 520, 260)
+            return QRectF(c.x() - 270, c.y() - 170, 540, 340)
         return QRectF(10, 10, self.width() - 20, self.height() - 20)
 
     def paintEvent(self, _e):
@@ -7606,40 +7610,82 @@ class AlarmeMax(QWidget):
             self._pintar_confirmar(p, r, pulso)
             p.end()
             return
-        grad = QLinearGradient(r.topLeft(), r.bottomRight())
-        grad.setColorAt(0, QColor(214, 32, 44))
-        grad.setColorAt(1, QColor(150, 12, 24))
-        p.setPen(QPen(QColor(255, 120, 120, int(110 + 140 * pulso)), 2.5))
-        p.setBrush(grad)
-        p.drawRoundedRect(r, 22, 22)
-        esc = 1.25 if self.cheia else 1.0
-        x = r.left() + 24 * esc
-        p.setPen(QColor(255, 225, 225))
-        p.setFont(fonte(8 * esc, QFont.Bold))
-        p.drawText(QRectF(x, r.top() + 18 * esc, r.width() - 48 * esc, 18 * esc), Qt.AlignLeft | Qt.AlignVCenter, "⚠  PRIORIDADE MÁXIMA")
-        p.setPen(QColor(255, 255, 255))
-        p.setFont(fonte(17 * esc, QFont.Bold))
-        p.drawText(QRectF(x, r.top() + 42 * esc, r.width() - 48 * esc, 64 * esc), Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap,
-                   str(self.d.get("texto") or "Lembrete"))
-        p.setPen(QColor(255, 210, 210))
-        p.setFont(fonte(9 * esc))
-        p.drawText(QRectF(x, r.top() + 106 * esc, r.width() - 48 * esc, 18 * esc), Qt.AlignLeft | Qt.AlignVCenter,
-                   f"{self.d.get('hora', '')} · apitando até você clicar")
-        self.botoes = []
-        rot1 = "Ok, tomei" if self.d.get("remedio") else "Ok"
-        bh = 36 * esc
-        y = r.bottom() - bh - 18 * esc
-        b1 = QRectF(x, y, (r.width() - 48 * esc) * 0.62, bh)
-        b2 = QRectF(b1.right() + 10 * esc, y, r.right() - 24 * esc - b1.right() - 10 * esc, bh)
-        for rect, rot, forte, acao in ((b1, rot1, True, "ok"), (b2, "+5 min", False, "adiar")):
-            p.setPen(Qt.NoPen)
-            p.setBrush(QColor(255, 255, 255) if forte else QColor(255, 255, 255, 46))
-            p.drawRoundedRect(rect, bh / 2, bh / 2)
-            p.setPen(QColor(170, 14, 26) if forte else QColor(255, 255, 255))
-            p.setFont(fonte(10 * esc, QFont.Bold))
-            p.drawText(rect, Qt.AlignCenter, rot)
-            self.botoes.append((rect, acao))
+        self._pintar_cartao_ilha(p, r, pulso)
         p.end()
+
+    def _pintar_cartao_ilha(self, p, r, pulso):
+        """Alarme no modelo do cartao da pesquisa: fundo da ilha, faixa vermelha com a sirene no topo,
+        "PRIORIDADE MAXIMA · hora" em caixa alta, a tarefa em destaque e, embaixo, "+5 min" e "Ok"."""
+        t = time.time() - self.t0
+        esc = r.width() / 430.0
+        pad = 12 * esc
+        p.setPen(QPen(QColor(255, 72, 84, int(60 + 120 * pulso)), 1.6))      # borda acende e apaga devagar
+        p.setBrush(QColor(10, 10, 11, 250))
+        p.drawRoundedRect(r, 22 * esc, 22 * esc)
+        q = QRectF(r.left() + pad, r.top() + pad, r.width() - 2 * pad, 118 * esc)
+        p.save()
+        cam = QPainterPath()
+        cam.addRoundedRect(q, 16 * esc, 16 * esc)
+        p.setClipPath(cam)
+        g = QLinearGradient(q.topLeft(), q.bottomRight())
+        g.setColorAt(0, QColor(150, 16, 28))
+        g.setColorAt(1, QColor(58, 6, 12))
+        p.fillRect(q, g)
+        p.setPen(Qt.NoPen)                                   # textura de pontinhos, como a faixa da pesquisa
+        p.setBrush(QColor(255, 255, 255, 12))
+        yy = q.top() + 6
+        while yy < q.bottom():
+            xx = q.left() + 6
+            while xx < q.right():
+                p.drawEllipse(QPointF(xx, yy), 0.9, 0.9)
+                xx += 9
+            yy += 9
+        p.setBrush(QColor(255, 60, 70, int(30 + 50 * pulso)))                 # halo atras da sirene
+        p.drawEllipse(q.center(), 46 * esc, 46 * esc)
+        p.restore()
+        self._sirene(p, q.center().x(), q.center().y() + 4 * esc, 34 * esc, t)
+        x0 = r.left() + pad + 4 * esc
+        w = r.width() - 2 * pad - 8 * esc
+        y = q.bottom() + 14 * esc
+        f = fonte(8.5 * esc, QFont.Bold)
+        f.setLetterSpacing(QFont.AbsoluteSpacing, 1.2)
+        p.setFont(f)
+        p.setPen(QColor(255, 92, 100))
+        p.drawText(QRectF(x0, y, w, 16 * esc), Qt.AlignLeft | Qt.AlignVCenter,
+                   f"PRIORIDADE MÁXIMA · {self.d.get('hora', '')}".strip(" ·"))
+        y += 22 * esc
+        ft = fonte(14.5 * esc, QFont.Bold)
+        p.setFont(ft)
+        p.setPen(QColor(246, 248, 242))
+        texto = str(self.d.get("texto") or "Lembrete")
+        texto = QFontMetrics(ft).elidedText(texto, Qt.ElideRight, int(w * 2 - 30 * esc))
+        p.drawText(QRectF(x0, y, w, 48 * esc), Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, texto)
+        # rodape: bolinha pulsando + "apitando ate voce clicar" | "+5 min" e "Ok"
+        cy = r.bottom() - pad - 16 * esc
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 72, 84, int(120 + 135 * pulso)))
+        p.drawEllipse(QPointF(x0 + 6 * esc, cy), 4.5 * esc, 4.5 * esc)
+        p.setPen(QColor(200, 204, 196))
+        p.setFont(fonte(9 * esc))
+        p.drawText(QRectF(x0 + 18 * esc, cy - 10 * esc, w / 2, 20 * esc), Qt.AlignLeft | Qt.AlignVCenter, "apitando até você clicar")
+        self.botoes = []
+        ac = _ac2()
+        rot_ok = "Ok, tomei" if self.d.get("remedio") else "Ok"
+        fb = fonte(9.5 * esc, QFont.Bold)
+        wok = QFontMetrics(fb).horizontalAdvance(rot_ok) + 34 * esc
+        bok = QRectF(r.right() - pad - 4 * esc - wok, cy - 15 * esc, wok, 30 * esc)
+        p.setPen(Qt.NoPen)
+        p.setBrush(ac)
+        p.drawRoundedRect(bok, 15 * esc, 15 * esc)
+        p.setPen(QColor(12, 15, 8))
+        p.setFont(fb)
+        p.drawText(bok, Qt.AlignCenter, rot_ok)
+        rot2 = "+5 min"
+        w2 = QFontMetrics(fb).horizontalAdvance(rot2) + 24 * esc
+        b2 = QRectF(bok.left() - 8 * esc - w2, bok.top(), w2, bok.height())
+        p.setPen(QColor(200, 204, 196))
+        p.drawText(b2, Qt.AlignCenter, rot2)
+        self.botoes = [(bok.adjusted(-6, -8, 6, 8), "ok"), (b2.adjusted(-6, -8, 2, 8), "adiar")]
 
     @staticmethod
     def _sirene(p, cx, cy, s, t):
