@@ -31,7 +31,6 @@ Esses documentos guardam o cronograma oficial. Quando um item for concluído e v
 4. **O Jarvis é só ilha.** O modo tela cheia "J.A.R.V.I.S." foi descartado.
 5. **Desempenho importa:** o Jarvis roda o tempo todo, então evite varreduras pesadas e animações que gastem CPU sem necessidade.
 6. Para mudanças de visual, siga os protótipos do usuário (vídeo e telas) e mostre antes de considerar pronto.
-7. **Regra do mascote:** espaço grande usa o **robô da marca** (antena, orelhas, visor lima com a onda; `jarvis_central._robo`, `jarvis_ilha.desenhar_robo_marca`, primeiro uso). Espaço pequeno (ilha recolhida, avatar, ícones) usa o **quadradinho** (`desenhar_mascote_simples`). Ex.: a pesquisa rápida sem imagem mostra o robô grande no fundo lima.
 
 ## Onde paramos (17/12/2026, fim do dia no PC do trabalho)
 
@@ -243,9 +242,11 @@ oficial do GitHub e implementa para ele só testar). Para não dar conflito:
   qualquer -> ZIP, sempre ao lado do original sem sobrescrever. A Shelf de
   arrastar ja existia na ilha. Falta validar no PC (OCR real e conversao de imagem).
 
-### Entrega do Claude em 21/12/2026 (falta validar no PC)
+## Registro de 21/12/2026 (noite, Lume)
 
-- [ ] **Pop-up de conversa refeito** (`jarvis_ilha.ChatJanela`, commits `eab1fb0` e o seguinte; documentação em `docs/pop-up-de-conversa.md`): janela transparente, tudo desenhado no `paintEvent`, só o `QLineEdit` é widget (com estilo só nele). Sem conversa: caixa embaixo no centro, avatar no meio da borda, "Pressione Esc para ignorar". Com conversa: **um painel único** que cresce para cima com as bolhas dentro (o dono não quer balões soltos na área de trabalho). Antes de mexer nessa tela, leia a documentação. Falta validar no PC: posição acima da barra de tarefas, foco ao abrir pelo atalho e nitidez em 125/150%.
-- [ ] **Cartão da pesquisa rápida no layout B aprovado** (`jarvis_ilha._aviso_resposta`, `_layout_resposta`, `_pixmap_url`): faixa de imagem no topo (Wikipedia; Tavily com `include_images`; sem imagem, o robô grande da marca no fundo lima), pergunta em caixa alta na cor de destaque, descrição de até 6 linhas que define a altura do cartão, e embaixo a fonte (W da Wikipedia ou o site) + "Abrir fonte ↗". A imagem é baixada como `QImage` na thread e vira `QPixmap` só na tela. Antes a imagem nunca chegava: o marcador `@@IMG@@` ia para o resumo da IA e se perdia. Prévia em `docs/cartao-pesquisa-rapida.png`. Falta validar no PC.
-- [ ] **Reunião grava o som do sistema de verdade** (`jarvis_reuniao.Gravador._gravar_sistema`): o `sounddevice` não tem loopback (`WasapiSettings` só aceita `exclusive`/`auto_convert`/`explicit_sample_format`), então o `loopback=True` dava erro e gravava só o microfone. Agora usa o pacote `soundcard` (loopback WASAPI do alto-falante padrão, numa thread com COM próprio); quem não tem, ele instala na hora com o `uv.exe` do Jarvis (`_garantir_soundcard`). `soundcard` entrou no `requirements.txt`. Falta validar no PC com uma call real.
-
+Documento completo das entregas do dia, testes feitos pelo Heitor, testes
+pendentes e pendências de código: **`docs/2026-12-21-entregas-lume.md`**.
+Ler antes de mexer em busca, reunião/ata, pop-up, ilha, Conexões (Trello/
+Monday por login) ou bateria de periféricos. Regras novas do Heitor: dizer o
+plano antes de pedir permissão de código; rascunho de interface aprovado
+antes de implementar; conferir a main antes de tocar em qualquer arquivo.
