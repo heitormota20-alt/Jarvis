@@ -3,7 +3,7 @@
 // repassamos para a primeira IA que responder: Groq -> Gemini -> OpenRouter (modelos gratis).
 // As chaves ficam nos segredos do Supabase (Edge Functions > Secrets), nunca no app:
 //   GROQ_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY  (as que faltarem sao puladas)
-//   IA_COTA_PADRAO (opcional, padrao 30), GROQ_MODELO, GEMINI_MODELO, OPENROUTER_MODELO (opcionais)
+//   IA_COTA_PADRAO (opcional, padrao 30), GROQ_MODELO, GEMINI_MODELO, GEMINI_MODELO_FORTE, OPENROUTER_MODELO (opcionais)
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const COTA_PADRAO = Number(Deno.env.get("IA_COTA_PADRAO") ?? "30");
@@ -82,28 +82,41 @@ async function gemini(chave: string, modelo: string, msgs: Msg[], tokens: number
   return partes.filter((p: any) => !p.thought).map((p: any) => p.text ?? "").join("").trim();
 }
 
-function provedores() {
-  const lista: { nome: string; chamar: (m: Msg[], t: number, j: boolean) => Promise<string> }[] = [];
+// Cada tipo de pedido vai primeiro para a IA que combina com ele (o app manda "tipo"):
+//   rapido -> Gemini Flash-Lite (responde em ~1 s e aguenta muitos pedidos por dia)
+//   pensar -> Groq gpt-oss-120b (varios passos, raciocinio)
+//   longo  -> Gemini Flash (ata, traducao, resumo: textos enormes)
+// Se a primeira falhar, as outras entram na ordem. Sem "tipo" (app antigo) = pensar.
+function provedores(tipo = "pensar") {
+  type P = { nome: string; chamar: (m: Msg[], t: number, j: boolean) => Promise<string> };
+  const todos: Record<string, P> = {};
   const groq = Deno.env.get("GROQ_API_KEY");
   if (groq) {
     const modelo = Deno.env.get("GROQ_MODELO") ?? "openai/gpt-oss-120b";
-    lista.push({ nome: "groq", chamar: (m, t, j) => estiloOpenAI("https://api.groq.com/openai/v1/chat/completions", groq, modelo, m, t, j) });
+    todos.groq = { nome: "groq", chamar: (m, t, j) => estiloOpenAI("https://api.groq.com/openai/v1/chat/completions", groq, modelo, m, t, j) };
   }
   const gem = Deno.env.get("GEMINI_API_KEY");
   if (gem) {
-    const modelo = Deno.env.get("GEMINI_MODELO") ?? "gemini-flash-lite-latest";
-    lista.push({ nome: "gemini", chamar: (m, t, j) => gemini(gem, modelo, m, t, j) });
+    const leve = Deno.env.get("GEMINI_MODELO") ?? "gemini-flash-lite-latest";
+    const forte = Deno.env.get("GEMINI_MODELO_FORTE") ?? "gemini-flash-latest";
+    todos.gemini_leve = { nome: "gemini-lite", chamar: (m, t, j) => gemini(gem, leve, m, t, j) };
+    todos.gemini_forte = { nome: "gemini", chamar: (m, t, j) => gemini(gem, forte, m, t, j) };
   }
   const orr = Deno.env.get("OPENROUTER_API_KEY");
   if (orr) {
     const modelo = Deno.env.get("OPENROUTER_MODELO") ?? "openrouter/free";
-    lista.push({
+    todos.openrouter = {
       nome: "openrouter",
       chamar: (m, t, j) => estiloOpenAI("https://openrouter.ai/api/v1/chat/completions", orr, modelo, m, t, j,
         { "HTTP-Referer": "https://github.com/heitormota20-alt/Jarvis", "X-Title": "Jarvis" }, 20000),
-    });
+    };
   }
-  return lista;
+  const ordem: Record<string, string[]> = {
+    rapido: ["gemini_leve", "groq", "gemini_forte", "openrouter"],
+    pensar: ["groq", "gemini_forte", "gemini_leve", "openrouter"],
+    longo: ["gemini_forte", "gemini_leve", "groq", "openrouter"],
+  };
+  return (ordem[tipo] ?? ordem.pensar).map((k) => todos[k]).filter(Boolean);
 }
 
 function limpar(msgs: unknown): Msg[] {
@@ -161,15 +174,19 @@ Deno.serve(async (req) => {
   if (usados > limite) return resposta({ erro: "cota", usados: limite, limite }, 429);
 
   const falhas: string[] = [];
-  for (const p of provedores()) {
+  const tipo = ["rapido", "pensar", "longo"].includes(corpo.tipo) ? corpo.tipo : "pensar";
+  for (const p of provedores(tipo)) {
     try {
       const texto = await p.chamar(msgs, tokens, json);
-      if (texto) return resposta({ texto, provedor: p.nome, usados, limite });
+      if (texto) {
+        if (falhas.length) console.log(`cerebro (${tipo}) respondeu pelo ${p.nome} depois de:`, falhas.join(" | "));
+        return resposta({ texto, provedor: p.nome, tipo, usados, limite });
+      }
       falhas.push(`${p.nome}: vazio`);
     } catch (e) {
       falhas.push(`${p.nome}: ${String((e as Error)?.message ?? e).slice(0, 120)}`);
     }
   }
-  console.log("cerebro sem resposta:", falhas.join(" | "));
+  console.log(`cerebro (${tipo}) sem resposta:`, falhas.join(" | "));
   return resposta({ erro: "indisponivel", usados, limite }, 503);
 });

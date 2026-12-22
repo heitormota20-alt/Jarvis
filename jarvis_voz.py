@@ -7023,6 +7023,14 @@ def _amanha_meia_noite() -> float:
     return a.timestamp()
 
 
+_TIPO_PEDIDO = threading.local()   # "rapido" | "pensar" | "longo": o servidor escolhe a IA por isso
+
+
+def tipo_pedido(tipo: str):
+    """Marca o tipo do proximo pedido ao cerebro nesta thread (o servidor manda cada tipo para a IA certa)."""
+    _TIPO_PEDIDO.v = tipo
+
+
 def _chamar_jarvis(mensagens, tokens=400, json_modo=True) -> str:
     """Pede ao servidor do Jarvis (Supabase, funcao "cerebro"). Ele confere o login e a cota do dia e usa as IAs
     gratis do dono (Groq, Gemini, OpenRouter), trocando sozinho se uma estiver lotada."""
@@ -7037,7 +7045,9 @@ def _chamar_jarvis(mensagens, tokens=400, json_modo=True) -> str:
         raise RuntimeError("HTTP 401 sem login") from e
     req = urllib.request.Request(
         c.URL + "/functions/v1/cerebro",
-        data=json.dumps({"mensagens": mensagens, "tokens": int(tokens), "json": bool(json_modo)}).encode("utf-8"),
+        data=json.dumps({"mensagens": mensagens, "tokens": int(tokens), "json": bool(json_modo),
+                         "tipo": "longo" if int(tokens) >= 1500 else (getattr(_TIPO_PEDIDO, "v", "") or "rapido")}
+                        ).encode("utf-8"),
         headers={"Content-Type": "application/json", "apikey": c.CHAVE_PUBLICA, "Authorization": "Bearer " + tok,
                  "User-Agent": "Jarvis-desktop/1.0"},
         method="POST")
@@ -8263,7 +8273,13 @@ def processar_texto(fala: str, rapido: bool = False) -> None:
             if direto:
                 texto_fala, acao = direto
             else:
-                resposta = perguntar(_HIST[:1] + _HIST[1:][-6:] + [{"role": "user", "content": fala}])
+                partes = _partes_pedido(fala)
+                tipo_pedido("pensar" if len(partes) >= 2 or len(fala) > 160 else "rapido")
+                conteudo = fala
+                if len(partes) >= 2:
+                    conteudo += ("\n\n(Este pedido tem " + str(len(partes)) + " partes. Responda com \"acao\" como LISTA, "
+                                 "uma acao para cada parte, nesta ordem: " + " | ".join(f"{i + 1}) {pt}" for i, pt in enumerate(partes)) + ")")
+                resposta = perguntar(_HIST[:1] + _HIST[1:][-6:] + [{"role": "user", "content": conteudo}])
                 texto_fala, acao = interpretar(resposta)
                 if not acao and _sem_acesso(texto_fala):
                     acao = {"tipo": "responder", "consulta": fala}
@@ -8602,6 +8618,7 @@ def main() -> None:
             else:
                 conteudo = fala
             partes = _partes_pedido(fala)
+            tipo_pedido("pensar" if len(partes) >= 2 or len(fala) > 160 else "rapido")
             if len(partes) >= 2:   # o cerebro costumava fazer so o primeiro: lista as partes para ele nao pular nenhuma
                 conteudo += ("\n\n(Este pedido tem " + str(len(partes)) + " partes. Responda com \"acao\" como LISTA, "
                              "uma acao para cada parte, nesta ordem: " + " | ".join(f"{i + 1}) {pt}" for i, pt in enumerate(partes)) + ")")

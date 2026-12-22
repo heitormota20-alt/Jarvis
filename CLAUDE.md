@@ -396,3 +396,10 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   +1024 tokens e, se o JSON falhar, tenta de novo sem exigir JSON; Gemini tira o `thinkingConfig` e tenta de novo no 400 e a
   conversa sempre começa pelo usuário; OpenRouter espera até 20 s. **Já publicado no Supabase** (22/12, ~03:20). No app,
   `ia_jarvis_cota` volta o cartão para "ok" quando o servidor responde (antes ficava "Fora do ar" até reiniciar). Falta validar no PC.
+- [ ] **IA do Jarvis escolhe a IA pelo tipo de pedido** (branch `ia-por-tipo`, 22/12, pedido do dono): o app manda `tipo` para a função
+  `cerebro` (`tipo_pedido()` + `_TIPO_PEDIDO` por thread; `tokens >= 1500` = "longo"; pedido com 2+ partes ou mais de 160 letras =
+  "pensar"; o resto = "rapido"). No servidor: rapido → Gemini Flash-Lite → Groq → Gemini Flash → OpenRouter; pensar → Groq gpt-oss-120b
+  → Gemini Flash → Flash-Lite → OpenRouter; longo → Gemini Flash → Flash-Lite → Groq → OpenRouter (segredo opcional
+  `GEMINI_MODELO_FORTE`). O log da função registra quando teve de trocar ("respondeu pelo X depois de: ..."). Motivo: o Groq grátis
+  aguenta ~8 mil tokens por minuto e o prompt do Jarvis tem ~4 mil, então pedidos comuns vão para o Gemini Lite. **Servidor já
+  publicado** (app antigo sem `tipo` = pensar, igual a antes). Chat/pergunta rápida também manda as partes. Falta validar no PC.
