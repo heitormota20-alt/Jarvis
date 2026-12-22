@@ -4859,7 +4859,7 @@ def _agenda_quando(t: str) -> str:
     return "amanha" if re.search(r"\b(amanha|pra manha|pramanha)\b", t) else "hoje"
 
 
-_VERBO_PEDIDO = (r"(abre|abra|abrir|toca|toque|tocar|coloca|coloque|bota|bote|poe|ponha|reproduz\w*|pesquisa|pesquise|"
+_VERBO_PEDIDO = (r"(abre|abra|abrir|toca|toque|tocar|coloca|coloque|bota|bote|poe|ponha|reproduz\w*|pesquisa|pesquise|faz|faca|"
                  r"procura|busca|pausa|pausar|liga|desliga|manda|mande|envia|aumenta|abaixa|diminui|sobe|muda|troca|"
                  r"cria|crie|adiciona|anota|marca|inicia|comeca|pula|passa|mostra|le|lê|fala|diz|me (?:lembra|fala|diz|mostra))")
 _RE_COMPOSTO = re.compile(r"\b(?:e|e depois|depois|e tambem|e ja|e ai|ai|entao)\s+(?:me\s+|ja\s+|tambem\s+)?"
@@ -4869,8 +4869,15 @@ _RE_COMECA_PEDIDO = re.compile(r"^\s*(?:jarvis\W*\s*)?(?:por favor\s*)?" + _VERB
 
 def _pedido_composto(t: str) -> bool:
     """'abre o claude e toca iron man' = dois pedidos; 'toca chitaozinho e xororo' = um (depois do 'e' nao vem verbo)."""
-    t = _sem_acento(t)
-    return bool(_RE_COMECA_PEDIDO.search(t) and _RE_COMPOSTO.search(t))
+    t = _sem_acento(t).lower()
+    if _RE_COMECA_PEDIDO.search(t) and _RE_COMPOSTO.search(t):
+        return True
+    # "Spotify, toque minha playlist, depois abra o YouTube": comeca pelo app, mas tem um pedido antes do "depois"
+    m = re.search(r"(?:,\s*|\b)(?:e depois|depois|em seguida|e tambem|e ai|entao|tambem)\s*,?\s*(?:me\s+|ja\s+)?"
+                  + _VERBO_PEDIDO + r"\b", t)
+    if m and re.search(r"\b" + _VERBO_PEDIDO + r"\b", t[:m.start()]):
+        return True
+    return False
 
 
 # perguntas sobre coisas que mudam (jogo, placar, noticia, preco): a busca responde; o cerebro sozinho nao sabe

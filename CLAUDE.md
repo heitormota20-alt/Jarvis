@@ -379,3 +379,8 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   Cérebro mostra só o cartão dela e "Sua IA já está pronta"; os cartões de Groq/Gemini/ChatGPT/Claude/Gemma (com chave)
   ficam atrás de "Tenho minha própria chave (avançado) ›" (`cb_avancado`), com "‹ Mostrar só a IA do Jarvis" para voltar.
   Quem usa chave própria continua vendo a grade inteira. Renderizado fora da tela; falta validar no PC.
+- [ ] **Pedido com vários passos ia inteiro para o YouTube** (branch `pedido-composto`, 22/12): no PC, "Spotify, toque minha playlist
+  favorita, depois abra o YouTube, coloque no canal da Fraga TV e faça uma pesquisa no ChatGPT" virou um `tocar_youtube` com a
+  frase toda, porque `_pedido_composto` só valia se a frase começasse com verbo. Agora também conta quando há um pedido antes de
+  "depois / em seguida / e também / então" + verbo; aí os atalhos saem da frente e o cérebro monta a lista (`varias`).
+  `_VERBO_PEDIDO` ganhou "faz/faça". "toca Chitãozinho e Xororó" e "toca a música depois do sol" continuam um pedido só. Falta validar no PC.
