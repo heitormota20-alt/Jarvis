@@ -314,3 +314,7 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   (`{"translation": "...\n..."}`), porque o `perguntar` sempre pede JSON. Agora `jarvis_voz.traduzir_texto` pede
   `{"traducao": ...}` pelo `perguntar_longo` (não corta texto longo) e `_texto_de_json` tira o texto de dentro, mesmo
   com crases ou JSON cortado. Falta validar no PC.
+- [ ] **Ilha recolhe ao clicar fora** (branch `ilha-clique-fora`, 22/12): aberta por clique, a ilha ficava fixada até o
+  mouse ficar 6 s longe. Agora `_clique_fora` (chamado no `_sanear`, a cada quadro com a ilha aberta) lê o botão do
+  mouse no Windows (`GetAsyncKeyState`) e recolhe na hora se o clique foi fora. Não recolhe com menu aberto, arrastando
+  arquivo/volume ou com texto digitado numa caixa da ilha. Falta validar no PC.

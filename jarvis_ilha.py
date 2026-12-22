@@ -1988,14 +1988,36 @@ class Ilha(QWidget):
         if (self.width(), self.height()) != (w, h) or (self.x(), self.y()) != (x, y):
             self.setGeometry(x, y, w, h)
 
+    def _clique_fora(self, dentro: bool) -> None:
+        """Clicou fora da ilha aberta (em outro app ou na area de trabalho): recolhe na hora.
+        O Qt nao avisa cliques em outras janelas, entao olha o botao do mouse direto no Windows."""
+        try:
+            u = ctypes.windll.user32
+            apertado = bool((u.GetAsyncKeyState(0x01) | u.GetAsyncKeyState(0x02)) & 0x8000)
+        except Exception:  # noqa: BLE001 - fora do Windows nao faz nada
+            return
+        antes = getattr(self, "_btn_antes", False)
+        self._btn_antes = apertado
+        if not apertado or antes or dentro or not self.fixa:
+            return
+        if self.menu_aberto or self.arrastando or self.vol_arrasto:
+            return
+        # digitando numa caixa da ilha (pergunta rapida etc.): nao perde o que foi escrito
+        if any(c.isVisible() and (getattr(c, "text", lambda: "")() or "").strip() for c, _ in self._campos):
+            return
+        self.fixa = False
+        self.sobre = False
+        self.update()
+
     def _sanear(self) -> None:
         """Evita a ilha ficar presa aberta: o Qt as vezes perde o leaveEvent (menu, arrastar, resize)."""
-        if self.menu_aberto or QGuiApplication.mouseButtons() != Qt.NoButton:
-            return
         pos = QCursor.pos()
         e = self.esc
         dentro = QRectF(self.x() + MARGEM * e, self.y() + MARGEM * e, self.larg * e, self.alt * e).adjusted(-6, -6, 6, 6).contains(
             QPointF(pos))
+        self._clique_fora(dentro)
+        if self.menu_aberto or QGuiApplication.mouseButtons() != Qt.NoButton:
+            return
         if dentro:
             self.ultimo_dentro = time.time()
         elif self.fixa and time.time() - self.ultimo_dentro > 6.0 and not any(c.hasFocus() for c, _ in self._campos):
