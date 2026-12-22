@@ -274,4 +274,10 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   **na hora** em Downloads e o nome do cliente só renomeia (responde no chat ou "Jarvis, o cliente é ...").
   Corrigido também o `ata_trello_acao` (passava tuplas no lugar dos trechos). Cérebro: cartões remanejados
   (uso de hoje numa linha, "conferir" à direita, Trocar/Remover ao lado do botão).
+- [ ] **Busca em português, ChatGPT no pop-up e OCR que cola** (branch `busca-pt-ocr-colar`, 22/12): Tavily com
+  `country: brazil` + `language: pt` (tenta sem eles se a API recusar) e `_resposta_em_portugues` (o cérebro reescreve o
+  resumo do Tavily, que vem em inglês). "Jarvis, pergunta pro ChatGPT ..." abre `chatgpt.com/?q=` numa janelinha
+  (`_navegador_windows` acha o Chrome/Edge fora do PATH). OCR: `lembrar_janela` guarda onde o cursor estava (Ctrl+Alt+S
+  e "lê a tela") e `colar_na_janela` volta e aperta Ctrl+V (config `ocr_colar`, chave em Comportamento > Ilha e tela);
+  `_copiar_texto` com argtypes completos. A chave do Tavily foi gravada no `jarvis_config.json` do PC de casa (fora do git).
 

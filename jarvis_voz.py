@@ -729,6 +729,7 @@ SITES_BUSCA = {
     "bing": "https://www.bing.com/search?q=",
     "grok": "https://grok.com/?q=",
     "perplexity": "https://www.perplexity.ai/search?q=",
+    "chatgpt": "https://chatgpt.com/?q=",
 }
 
 
@@ -1666,6 +1667,27 @@ def _titulo_bonito(consulta: str) -> str:
     return (t[:1].upper() + t[1:])[:60] if t else consulta[:60]
 
 
+def _resposta_em_portugues(consulta: str, rapida: dict) -> str:
+    """O resumo do Tavily vem em ingles: o cerebro reescreve em portugues do Brasil, curto, a partir do resumo e dos
+    trechos. Se o cerebro falhar, devolve o resumo original (melhor em ingles do que nada)."""
+    original = (rapida.get("resposta") or "").strip()
+    trechos = "\n".join(f"- {t}" for t in (rapida.get("trechos") or [])[:4])
+    pedido = ("Responda a pergunta em portugues do Brasil, em NO MAXIMO 3 frases curtas e naturais, usando o resumo e "
+              "os trechos abaixo (podem estar em ingles: traduza). Numeros, nomes e datas exatamente como estao. "
+              'Responda em JSON: {"fala":"..."}\n'
+              f"Pergunta: {consulta}\nResumo: {original}\nTrechos:\n{trechos}")
+    try:
+        resposta = perguntar([{"role": "system", "content": 'Voce resume resultados de busca. Responda so em JSON {"fala":"..."}.'},
+                              {"role": "user", "content": pedido}])
+        texto, _ = interpretar(resposta)
+        texto = (texto or "").strip()
+        if texto:
+            return texto
+    except Exception as e:  # noqa: BLE001
+        print("[busca] nao consegui passar para portugues:", str(e)[:100])
+    return original
+
+
 def responder_pergunta(consulta: str):
     """Busca na web, resume em poucas frases (falada) e mostra o texto na ilha."""
     consulta = (consulta or "").strip()
@@ -1685,8 +1707,9 @@ def responder_pergunta(consulta: str):
                 except Exception:  # noqa: BLE001
                     pass
             dominio = urllib.parse.urlparse(url).hostname or "a web"
-            _ui("resposta", f"{pergunta}|||{rapida['resposta']}|||Fonte: {dominio.removeprefix('www.')}|||{img}|||{url}")
-            return True, rapida["resposta"]
+            texto_pt = _resposta_em_portugues(consulta, rapida)
+            _ui("resposta", f"{pergunta}|||{texto_pt}|||Fonte: {dominio.removeprefix('www.')}|||{img}|||{url}")
+            return True, texto_pt
     definicao = bool(re.match(r"^(o que (e|sao|significa)|quem (e|foi|sao)|qual o significado)", _sem_acento(consulta)))
     fontes = []
     try:
@@ -3309,6 +3332,8 @@ def _copiar_texto(texto: str) -> bool:
         import ctypes
         u, k = ctypes.windll.user32, ctypes.windll.kernel32
         k.GlobalAlloc.restype = ctypes.c_void_p
+        k.GlobalAlloc.argtypes = [ctypes.c_uint, ctypes.c_size_t]
+        k.GlobalUnlock.argtypes = [ctypes.c_void_p]
         k.GlobalLock.restype = ctypes.c_void_p
         k.GlobalLock.argtypes = [ctypes.c_void_p]
         u.SetClipboardData.restype = ctypes.c_void_p
@@ -3333,6 +3358,67 @@ def _copiar_texto(texto: str) -> bool:
         return False
 
 
+_JANELA_ALVO = [0]   # onde o cursor de texto estava antes do OCR (para colar la depois)
+
+
+def lembrar_janela() -> None:
+    """Guarda a janela em foco agora, se nao for o proprio Jarvis (ilha, recorte, chat)."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+        u = ctypes.windll.user32
+        u.GetForegroundWindow.restype = wintypes.HWND
+        h = u.GetForegroundWindow()
+        if not h:
+            return
+        pid = wintypes.DWORD()
+        u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        if pid.value == os.getpid():
+            return
+        cls = ctypes.create_unicode_buffer(64)
+        u.GetClassNameW(h, cls, 64)
+        if cls.value in ("Progman", "WorkerW", "Shell_TrayWnd"):   # area de trabalho / barra: nao tem onde colar
+            _JANELA_ALVO[0] = 0
+            return
+        _JANELA_ALVO[0] = h
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def colar_na_janela() -> bool:
+    """Volta para a janela guardada e aperta Ctrl+V. False quando nao ha onde colar (ou o ajuste esta desligado)."""
+    h = _JANELA_ALVO[0]
+    _JANELA_ALVO[0] = 0
+    if not h or sys.platform != "win32" or _config().get("ocr_colar", True) is False:
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+        u = ctypes.windll.user32
+        u.IsWindow.argtypes = [wintypes.HWND]
+        u.SetForegroundWindow.argtypes = [wintypes.HWND]
+        u.IsIconic.argtypes = [wintypes.HWND]
+        u.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+        if not u.IsWindow(h):
+            return False
+        if u.IsIconic(h):
+            u.ShowWindow(h, 9)                          # SW_RESTORE
+        u.keybd_event(0x12, 0, 0, 0)                     # Alt solto: o Windows deixa trocar o foco
+        u.keybd_event(0x12, 0, 2, 0)
+        u.SetForegroundWindow(h)
+        time.sleep(0.25)
+        u.GetForegroundWindow.restype = wintypes.HWND
+        if u.GetForegroundWindow() != h:
+            return False
+        import jarvis_teclas
+        return jarvis_teclas.apertar("ctrl+v")
+    except Exception as e:  # noqa: BLE001
+        print("[ocr] nao consegui colar:", str(e)[:100])
+        return False
+
+
 def ocr_acao(acao: dict):
     try:
         import jarvis_ocr as OCR
@@ -3344,11 +3430,14 @@ def ocr_acao(acao: dict):
             return False, "Solta uma imagem na ilha primeiro, ai eu leio ela."
         texto = OCR.ocr_imagem(caminho)
     else:
+        lembrar_janela()
         _ui("pensando", "Lendo a tela...")
         texto = OCR.ocr_tela()
     if not texto:
         return False, "Nao achei texto legivel ai. Confere se o OCR do Windows tem o portugues instalado."
-    copiado = " Ja copiei para voce colar onde quiser." if _copiar_texto(texto) else ""
+    copiado = ""
+    if _copiar_texto(texto):
+        copiado = " Ja colei onde voce estava." if colar_na_janela() else " Ja copiei, e so colar onde quiser."
     _ui("resposta", f"Texto lido|||{texto[:1500]}|||OCR")
     return True, f"Li {len(texto.split())} palavras.{copiado}"
 
@@ -4737,6 +4826,10 @@ def atalho_direto(fala: str):
         return f"{ok}", {"tipo": "shelf", "op": "converter", "formato": "zip"}
     if re.match(r"^(o que (e|sao|significa)|quem (e|foi|sao|ganhou|descobriu|inventou)|quando (foi|aconteceu|nasceu)|onde (fica|nasceu)|quanto (custa|vale|e)|qual (e|foi|era) (a|o) |como (se )?(faz|funciona|fazer)|me explica|explica|por que|me fala sobre|fala sobre|conta sobre)", t) and not re.search(r"\b(voce|jarvis|seu nome|minha|meu)\b", t):
         return f"{ok} Um instante.", {"tipo": "responder", "consulta": t}
+    # "pergunta pro ChatGPT X": abre o ChatGPT numa janelinha com a pergunta (gratis; a resposta fica la)
+    m = re.match(r"^(?:pergunta|perguntar|pesquisa|pesquisar|busca|buscar|ve|ver)\s+(?:(?:pro|para o|ao|no|com o)\s+)?chat\s?gpt\s*(?:sobre\s+|se\s+)?(.+)$", t)
+    if m and m.group(1).strip():
+        return f"{ok} Abrindo o ChatGPT.", {"tipo": "pesquisar", "site": "chatgpt", "termo": m.group(1).strip(), "popup": True}
     m = re.match(r"^(?:pesquisa|pesquisar|busca|buscar|procura|procurar)\s+(.+)$", t)
     if m:
         c = m.group(1)

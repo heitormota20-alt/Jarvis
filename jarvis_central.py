@@ -2320,12 +2320,14 @@ class Central(QWidget):
         linha_seg(r, y + 132, "Sarcasmo", "Quanto de ironia ele coloca nas respostas",
                   [("Nenhum", "nenhum"), ("Leve", "leve"), ("Médio", "medio")], lambda v: nivel == v, il._set_sarcasmo, 64)
         # Ilha na tela
-        r2 = QRectF(x1, r.bottom() + gap, cw, 64 + 2 * 58 + 10)
-        y = self._grupo(p, r2, "◐", "Ilha na tela")
+        r2 = QRectF(x1, r.bottom() + gap, cw, 64 + 3 * 58 + 10)
+        y = self._grupo(p, r2, "◐", "Ilha e tela")
         y = linha_chave(r2, y, "Esconder em tela cheia", "Some em jogos e vídeos em tela cheia de verdade",
                         lig("ilha_esconder_tela_cheia"), lambda v: _salvar("ilha_esconder_tela_cheia", v))
-        linha_chave(r2, y, "Aparecer em prints e lives", "Desligue para a ilha não sair em gravações",
-                    not bool(cfg.get("esconder_dos_prints", False)), lambda v: il._set_prints(not v))
+        y = linha_chave(r2, y, "Aparecer em prints e lives", "Desligue para a ilha não sair em gravações",
+                        not bool(cfg.get("esconder_dos_prints", False)), lambda v: il._set_prints(not v))
+        linha_chave(r2, y, "Colar sozinho depois de ler", "O texto lido (Ctrl+Alt+S ou “lê a tela”) vai para onde você estava",
+                    lig("ocr_colar"), lambda v: _salvar("ocr_colar", v))
         # Desempenho
         r3 = QRectF(x2, y0, cw, 64 + 3 * 58 + 10)
         y = self._grupo(p, r3, "◉", "Desempenho")

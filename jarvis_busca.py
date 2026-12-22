@@ -25,6 +25,7 @@ DESTINOS = {
     "bing": "https://www.bing.com/search?q={q}",
     "grok": "https://grok.com/?q={q}",
     "perplexity": "https://www.perplexity.ai/search?q={q}",
+    "chatgpt": "https://chatgpt.com/?q={q}",
     "youtube": "https://www.youtube.com/results?search_query={q}",
 }
 _BAIXAR = [None]  # o autoteste troca por uma funcao falsa
@@ -48,21 +49,29 @@ def resposta_rapida(consulta: str) -> dict:
     chave = _chave_tavily()
     if not consulta or not chave:
         return {"resposta": "", "fontes": []}
-    dados = json.dumps({"api_key": chave, "query": consulta,
-                        "include_answer": True, "include_images": True, "max_results": 3}).encode()
-    try:
-        if _BAIXAR[0] is not None:
-            res = json.loads(_BAIXAR[0](dados))
-        else:
-            req = urllib.request.Request("https://api.tavily.com/search", data=dados,
-                                         headers={"Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=15) as r:
-                res = json.loads(r.read().decode())
-    except Exception:  # noqa: BLE001 - busca rapida nunca pode derrubar o Jarvis
+    base = {"api_key": chave, "query": consulta, "include_answer": True, "include_images": True, "max_results": 4}
+    res = None
+    # 1a tentativa: prioriza sites do Brasil e em portugues; se a API recusar esses campos, busca sem eles
+    for extra in ({"country": "brazil", "language": "pt"}, {}):
+        dados = json.dumps({**base, **extra}).encode()
+        try:
+            if _BAIXAR[0] is not None:
+                res = json.loads(_BAIXAR[0](dados))
+            else:
+                req = urllib.request.Request("https://api.tavily.com/search", data=dados,
+                                             headers={"Content-Type": "application/json"})
+                with urllib.request.urlopen(req, timeout=15) as r:
+                    res = json.loads(r.read().decode())
+            break
+        except Exception:  # noqa: BLE001 - busca rapida nunca pode derrubar o Jarvis
+            res = None
+    if not res:
         return {"resposta": "", "fontes": []}
     imgs = [i if isinstance(i, str) else (i or {}).get("url", "") for i in (res.get("images") or [])]
+    resultados = [x for x in res.get("results", []) if isinstance(x, dict)]
     return {"resposta": (res.get("answer") or "").strip(),
-            "fontes": [x["url"] for x in res.get("results", []) if x.get("url")],
+            "fontes": [x["url"] for x in resultados if x.get("url")],
+            "trechos": [f"{x.get('title', '')}: {x.get('content', '')}"[:700] for x in resultados if x.get("content")],
             "imagens": [i for i in imgs if i]}
 
 
@@ -71,11 +80,22 @@ def url_avancada(consulta: str, destino: str = "google") -> str:
     return base.format(q=urllib.parse.quote_plus((consulta or "").strip()))
 
 
+def _navegador_windows() -> str:
+    """No Windows o Chrome quase nunca esta no PATH: procura nos lugares de sempre (e o Edge, que todo Windows tem)."""
+    bases = [os.environ.get(k, "") for k in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")]
+    for b in bases:
+        for rel in (r"Google\Chrome\Application\chrome.exe", r"Microsoft\Edge\Application\msedge.exe"):
+            c = os.path.join(b, rel) if b else ""
+            if c and os.path.exists(c):
+                return c
+    return ""
+
+
 def abrir_avancado(consulta: str, destino: str = "google", popup: bool = False) -> str:
     url = url_avancada(consulta, destino)
     if popup:
         chrome = (shutil.which("chrome") or shutil.which("google-chrome")
-                  or shutil.which("chromium"))
+                  or shutil.which("chromium") or _navegador_windows())
         if chrome:
             subprocess.Popen([chrome, f"--app={url}", "--window-size=900,700"])
             return url
@@ -99,7 +119,7 @@ def _autoteste() -> int:
     _BAIXAR[0] = lambda dados: json.dumps(
         {"answer": "Nao lancou.", "results": [{"url": "https://exemplo.com"}]})
     r = resposta_rapida("gta 6 lancou pra pc?")
-    assert r == {"resposta": "Nao lancou.", "fontes": ["https://exemplo.com"], "imagens": []}, r
+    assert r == {"resposta": "Nao lancou.", "fontes": ["https://exemplo.com"], "trechos": [], "imagens": []}, r
     _BAIXAR[0] = None
     os.environ.pop("TAVILY_API_KEY", None)
     print("jarvis_busca: autoteste OK")

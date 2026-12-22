@@ -8051,6 +8051,10 @@ class CapturaTrecho(QWidget):
         self.botoes = []
 
     def mostrar(self):
+        try:
+            _jv().lembrar_janela()          # para colar o texto lido de volta onde o cursor estava
+        except Exception:  # noqa: BLE001
+            pass
         tela = QGuiApplication.primaryScreen()
         self.foto = tela.grabWindow(0)
         self.setGeometry(tela.geometry())
@@ -8129,8 +8133,10 @@ class CapturaTrecho(QWidget):
                                              {"role": "user", "content": texto}])
                 except Exception:  # noqa: BLE001
                     pass
-            _jv()._copiar_texto(texto)
-            _jv()._ui("resposta", f"{'Traducao' if modo == 'traduzir' else 'Texto do trecho'}|||{texto[:1500]}|||OCR")
+            jv = _jv()
+            colou = jv._copiar_texto(texto) and jv.colar_na_janela()
+            origem = "OCR · colado onde você estava" if colou else "OCR · copiado, é só colar"
+            jv._ui("resposta", f"{'Traducao' if modo == 'traduzir' else 'Texto do trecho'}|||{texto[:1500]}|||{origem}")
         threading.Thread(target=run, daemon=True).start()
 
 
