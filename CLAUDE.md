@@ -292,4 +292,9 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   se não vier, mostra o melhor trecho em português (`_trecho_portugues`) com a fonte.
   Mesmo branch: "busque/pesquise/procure no ChatGPT X", "pesquisa X no ChatGPT" e "abre o ChatGPT" (antes só "pergunta
   pro ChatGPT" funcionava); o termo vai com os acentos da fala.
+- [ ] **Fonte clicável e trecho limpo** (branch `busca-fonte`, 22/12): no PC o "Abrir fonte" não abria e o trecho vinha de
+  descrição do YouTube (markdown e "Transcript"). Agora o cartão inteiro da pesquisa abre a fonte (`_abrir_link`, com
+  `os.startfile` numa thread e log "[ilha] abrindo fonte"), `jarvis_busca.limpar_trecho` tira #, links e transcrição, e
+  sites de texto vêm antes de vídeo/rede social (`_e_video`). ChatGPT: a voz escreve "chat GT"; agora aceita e também
+  "X no ChatGPT" sem verbo. Falta validar no PC se o clique abre (se não abrir, o log mostra se o clique chegou).
 

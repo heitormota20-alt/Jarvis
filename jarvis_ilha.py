@@ -3642,7 +3642,10 @@ class Ilha(QWidget):
                 p.setFont(fb)
                 p.drawText(br, Qt.AlignRight | Qt.AlignVCenter, rot)
                 url = av["url"]
-                self.alvos_aviso.append((br.adjusted(-6, -4, 4, 4), lambda u=url: webbrowser.open(u)))
+                self.alvos_aviso.append((br.adjusted(-10, -8, 8, 8), lambda u=url: _abrir_link(u)))
+        if av.get("url"):
+            # o cartao inteiro tambem abre a fonte (o botao pequeno era dificil de acertar)
+            self.alvos_aviso.append((QRectF(r), lambda u=av["url"]: _abrir_link(u)))
         return None
 
     def _aviso_zapmsg(self, p, r, av):
@@ -7041,6 +7044,21 @@ def _texto_codigo(info: dict) -> str:
         return ""
     t = f"Código {info['sha'][:7]}" + (f", de {info['data']}" if info.get("data") else "")
     return t + (f". Última mudança: {info['msg']}" if info.get("msg") else "")
+
+
+def _abrir_link(url: str) -> None:
+    """Abre no navegador padrao sem travar a ilha (os.startfile no Windows; webbrowser fora dele)."""
+    print("[ilha] abrindo fonte:", url, flush=True)
+
+    def abrir():
+        try:
+            os.startfile(url)  # noqa: S606
+        except Exception:  # noqa: BLE001
+            try:
+                webbrowser.open(url)
+            except Exception as e:  # noqa: BLE001
+                print("[ilha] nao abriu o link:", e, flush=True)
+    threading.Thread(target=abrir, daemon=True).start()
 
 
 def _jv():

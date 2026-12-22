@@ -13,6 +13,7 @@ Teste offline: python jarvis_busca.py --autoteste
 from __future__ import annotations
 
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -70,10 +71,35 @@ def resposta_rapida(consulta: str) -> dict:
         return {"resposta": "", "fontes": []}
     imgs = [i if isinstance(i, str) else (i or {}).get("url", "") for i in (res.get("images") or [])]
     resultados = [x for x in res.get("results", []) if isinstance(x, dict)]
+    # sites de texto antes de video/rede social (a "descricao" do YouTube costuma ser transcricao solta)
+    resultados.sort(key=lambda x: 1 if _e_video(x.get("url", "")) else 0)
+    for x in resultados:
+        x["content"] = limpar_trecho(x.get("content", "") or "")
     return {"resposta": (res.get("answer") or "").strip(),
             "fontes": [x["url"] for x in resultados if x.get("url")],
-            "trechos": [f"{x.get('title', '')}: {x.get('content', '')}"[:700] for x in resultados if x.get("content")],
+            "trechos": [f"{x.get('title', '')}: {x['content']}"[:700] for x in resultados if len(x["content"]) > 30],
             "imagens": [i for i in imgs if i]}
+
+
+_VIDEO = ("youtube.com", "youtu.be", "tiktok.com", "instagram.com", "facebook.com", "kwai", "x.com", "twitter.com")
+
+
+def _e_video(url: str) -> bool:
+    return any(v in (url or "").lower() for v in _VIDEO)
+
+
+def limpar_trecho(t: str) -> str:
+    """Tira marcacao de pagina (#, ##, ###, *, links), linhas de 'Transcript', datas soltas e espacos repetidos."""
+    linhas = []
+    for ln in (t or "").splitlines():
+        ln = ln.strip()
+        if not ln or re.match(r"^(#+\s*)?(transcript|transcri[cç][aã]o|inscreva-se|subscribe)\b", ln, re.I):
+            continue
+        ln = re.sub(r"^#+\s*", "", ln)
+        ln = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", ln)      # [texto](link) -> texto
+        ln = re.sub(r"[*_`|]+", "", ln)
+        linhas.append(ln)
+    return re.sub(r"\s+", " ", " ".join(linhas)).strip()
 
 
 def url_avancada(consulta: str, destino: str = "google") -> str:

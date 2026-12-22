@@ -1668,11 +1668,11 @@ def _titulo_bonito(consulta: str) -> str:
 
 
 def _trecho_portugues(rapida: dict) -> str:
-    """Primeiro trecho que parece portugues (com country=brazil quase sempre ha um), cortado em 2 frases."""
+    """Melhor trecho em portugues (sites de texto vem primeiro), cortado em 2 frases inteiras."""
     for t in rapida.get("trechos") or []:
         corpo = t.split(": ", 1)[-1].strip()
-        if re.search(r"\b(de|do|da|que|nao|não|com|para|uma|foi|ontem)\b", corpo.lower()) and len(corpo) > 40:
-            frases = re.split(r"(?<=[.!?])\s+", corpo)
+        if re.search(r"\b(de|do|da|que|nao|não|com|para|uma|foi|ontem|é)\b", corpo.lower()) and len(corpo) > 40:
+            frases = [f for f in re.split(r"(?<=[.!?])\s+", corpo) if len(f) > 15]
             return " ".join(frases[:2])[:320]
     return ""
 
@@ -4859,9 +4859,9 @@ def atalho_direto(fala: str):
         return f"{ok} Um instante.", {"tipo": "responder", "consulta": t}
     # "pergunta pro ChatGPT X": abre o ChatGPT numa janelinha com a pergunta (gratis; a resposta fica la)
     _verbo = r"(?:pergunta|pergunte|perguntar|pesquisa|pesquise|pesquisar|busca|busque|buscar|procura|procure|procurar|ve|veja|ver|abre|abra)"
-    _gpt = r"(?:o\s+)?(?:t?chat\s?g\s?p\s?t|gpt)"
+    _gpt = r"(?:o\s+)?(?:t?chat\s?(?:g\s?p?\s?t|j\s?p\s?t|gp)|gpt)"   # a voz escreve "chat GT", "chat GPT", "chatgpt"...
     m = (re.match(rf"^{_verbo}\s+(?:(?:pro|para o|pra|ao|no|com o|la no)\s+)?{_gpt}\s*(?:sobre\s+|se\s+|por\s+)?(.+)$", t)
-         or re.match(rf"^{_verbo}\s+(.+?)\s+(?:no|pro|com o|pelo|ao)\s+{_gpt}$", t))
+         or re.match(rf"^(?:{_verbo}\s+)?(.+?)\s+(?:no|pro|com o|pelo|ao)\s+{_gpt}$", t))
     if m and m.group(1).strip():
         termo = m.group(1).strip()
         orig = unicodedata.normalize("NFC", fala).lower().strip(" .!?,;")
