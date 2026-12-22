@@ -411,3 +411,8 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   `_pre_gerar` também deixa prontas as respostas dos comandos diretos ("Boa. Tocando suas favoritas.", "Fechou. Abrindo." ...,
   5 × 6 frases). A abertura mostra a voz em uso de verdade ("voz: Microsoft pt-BR-FranciscaNeural"), não mais "voz ElevenLabs".
   Próximo passo, se a medição mostrar que o 1º pedaço chega bem antes da frase inteira: tocar enquanto o áudio chega. Falta validar no PC.
+- [ ] **Calculadora ao vivo mais firme** (branch `calc-ao-vivo-firme`, 22/12): no PC a conta só aparecia no fim. `conta_ao_vivo`
+  agora entende número por extenso inteiro (`extenso_para_digitos`: centenas, mil, milhão), operador pela metade ("dividido",
+  "multiplicado"), ignora a última palavra ainda sendo dita e, com a calculadora aberta, palavras soltas ("hum", "para mim").
+  Com a calculadora aberta o parcial não desiste depois de 2,5 s; o cartão vazio fica 20 s. Log `[calc] ao vivo: ...` a cada
+  mudança. Validados no PC em 22/12: Cérebro simples e diagnóstico do PC. Falta validar a calculadora no PC.
