@@ -49,7 +49,8 @@ def resposta_rapida(consulta: str) -> dict:
     chave = _chave_tavily()
     if not consulta or not chave:
         return {"resposta": "", "fontes": []}
-    base = {"api_key": chave, "query": consulta, "include_answer": True, "include_images": True, "max_results": 4}
+    # sem o resumo do Tavily (vinha em ingles e era mais uma IA no caminho): so os resultados, mais rapido
+    base = {"api_key": chave, "query": consulta, "include_answer": False, "include_images": True, "max_results": 4}
     res = None
     # 1a tentativa: prioriza sites do Brasil e em portugues; se a API recusar esses campos, busca sem eles
     for extra in ({"country": "brazil", "language": "pt"}, {}):

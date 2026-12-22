@@ -1678,32 +1678,29 @@ def _trecho_portugues(rapida: dict) -> str:
 
 
 def _resposta_em_portugues(consulta: str, rapida: dict) -> str:
-    """O resumo do Tavily vem em ingles: uma IA da nuvem (rapida) reescreve em portugues. Prazo de 6 s; se passar,
-    ou se nao houver nuvem, usa um trecho em portugues dos resultados (o Gemma no PC demoraria demais aqui)."""
-    original = (rapida.get("resposta") or "").strip()
+    """Uma IA so, uma tentativa: o Groq (o mais rapido; o Gemini se nao houver chave do Groq) le os resultados e
+    responde em portugues. Sem troca de IA e sem Gemma: se nao responder em 4 s, vale o melhor trecho em portugues."""
     trechos = "\n".join(f"- {t}" for t in (rapida.get("trechos") or [])[:4])
-    pedido = ("Responda a pergunta em portugues do Brasil, em NO MAXIMO 3 frases curtas e naturais, usando o resumo e "
-              "os trechos abaixo (podem estar em ingles: traduza). Numeros, nomes e datas exatamente como estao. "
-              'Responda em JSON: {"fala":"..."}\n'
-              f"Pergunta: {consulta}\nResumo: {original}\nTrechos:\n{trechos}")
-    msgs = [{"role": "system", "content": 'Voce resume resultados de busca. Responda so em JSON {"fala":"..."}.'},
-            {"role": "user", "content": pedido}]
+    prov = next((p for p in ("groq", "gemini") if _chave_prov(p) and _DESCANSO.get(p, 0) < time.time()), "")
     saida = [""]
+    if prov and trechos:
+        pedido = ("Responda a pergunta em portugues do Brasil, em 1 ou 2 frases curtas e naturais, usando SOMENTE os "
+                  "trechos abaixo. Numeros, nomes e datas exatamente como estao. Se eles nao responderem, diga que nao "
+                  'encontrou. Responda em JSON: {"fala":"..."}\n'
+                  f"Pergunta: {consulta}\nTrechos:\n{trechos}")
+        msgs = [{"role": "system", "content": 'Voce resume resultados de busca. Responda so em JSON {"fala":"..."}.'},
+                {"role": "user", "content": pedido}]
 
-    def pedir():
-        try:
-            prov = cerebro_atual()
-            r = _nuvem_com_reserva(msgs, 300, True, prov if prov != "local" else "")
-            if r:
-                saida[0] = (interpretar(r)[0] or "").strip()
-        except Exception as e:  # noqa: BLE001
-            print("[busca] nao consegui passar para portugues:", str(e)[:100])
-    th = threading.Thread(target=pedir, daemon=True)
-    th.start()
-    th.join(6.0)
-    if saida[0]:
-        return saida[0]
-    return _trecho_portugues(rapida) or original
+        def pedir():
+            try:
+                saida[0] = (interpretar(_chamar_nuvem(prov, msgs, 200, True))[0] or "").strip()
+            except Exception as e:  # noqa: BLE001
+                print(f"[busca] {prov} nao respondeu:", str(e)[:100])
+                _por_de_descanso(prov, e)
+        th = threading.Thread(target=pedir, daemon=True)
+        th.start()
+        th.join(4.0)
+    return saida[0] or _trecho_portugues(rapida) or (rapida.get("resposta") or "")
 
 
 def responder_pergunta(consulta: str):
@@ -1716,7 +1713,7 @@ def responder_pergunta(consulta: str):
     pergunta = consulta.strip(" ?!.")[:70]          # o cartao mostra a pergunta (caixa alta), como no layout aprovado
     if BUSCA is not None:
         rapida = BUSCA.resposta_rapida(consulta)
-        if rapida.get("resposta"):
+        if rapida.get("trechos") or rapida.get("resposta"):
             img = (rapida.get("imagens") or [""])[0]
             url = (rapida.get("fontes") or [""])[0]
             if not img:
@@ -1726,6 +1723,8 @@ def responder_pergunta(consulta: str):
                     pass
             dominio = urllib.parse.urlparse(url).hostname or "a web"
             texto_pt = _resposta_em_portugues(consulta, rapida)
+            if not texto_pt:
+                texto_pt = "Achei resultados, mas nada que responda direto. Abre a fonte para ver."
             _ui("resposta", f"{pergunta}|||{texto_pt}|||Fonte: {dominio.removeprefix('www.')}|||{img}|||{url}")
             return True, texto_pt
     definicao = bool(re.match(r"^(o que (e|sao|significa)|quem (e|foi|sao)|qual o significado)", _sem_acento(consulta)))

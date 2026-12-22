@@ -286,4 +286,8 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   trecho em português dos resultados (`_trecho_portugues`). Perguntas de coisa atual (`_RE_ATUAL`: jogo, placar,
   notícia, preço...) vão direto para a busca, e se o cérebro responder "não tenho acesso/tempo real" (`_sem_acesso`)
   a busca roda no lugar.
+- [ ] **Busca com uma IA só** (branch `busca-simples`, 22/12, pedido do dono: "passando por várias IAs"): o Tavily não
+  gera mais resumo (`include_answer: False`), só devolve os resultados do Brasil/pt. `_resposta_em_portugues` faz uma
+  tentativa só com o Groq (ou o Gemini se não houver chave do Groq), prazo de 4 s, sem troca de IA e sem Gemma;
+  se não vier, mostra o melhor trecho em português (`_trecho_portugues`) com a fonte.
 
