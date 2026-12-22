@@ -280,4 +280,10 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   (`_navegador_windows` acha o Chrome/Edge fora do PATH). OCR: `lembrar_janela` guarda onde o cursor estava (Ctrl+Alt+S
   e "lê a tela") e `colar_na_janela` volta e aperta Ctrl+V (config `ocr_colar`, chave em Comportamento > Ilha e tela);
   `_copiar_texto` com argtypes completos. A chave do Tavily foi gravada no `jarvis_config.json` do PC de casa (fora do git).
+- [ ] **Busca rápida e sem "não tenho acesso"** (branch `busca-rapida`, 22/12): no PC o Groq deu 403 e o Gemini 503 a cada
+  pedido, e tudo caía no Gemma (resposta em ~1 min). Agora `_DESCANSO` tira da fila por 30 min a IA que recusou a chave
+  (401/403) e por 2 min a lotada (429/503). `_resposta_em_portugues` só usa nuvem e tem prazo de 6 s; senão usa um
+  trecho em português dos resultados (`_trecho_portugues`). Perguntas de coisa atual (`_RE_ATUAL`: jogo, placar,
+  notícia, preço...) vão direto para a busca, e se o cérebro responder "não tenho acesso/tempo real" (`_sem_acesso`)
+  a busca roda no lugar.
 

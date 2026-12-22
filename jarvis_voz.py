@@ -1667,25 +1667,43 @@ def _titulo_bonito(consulta: str) -> str:
     return (t[:1].upper() + t[1:])[:60] if t else consulta[:60]
 
 
+def _trecho_portugues(rapida: dict) -> str:
+    """Primeiro trecho que parece portugues (com country=brazil quase sempre ha um), cortado em 2 frases."""
+    for t in rapida.get("trechos") or []:
+        corpo = t.split(": ", 1)[-1].strip()
+        if re.search(r"\b(de|do|da|que|nao|não|com|para|uma|foi|ontem)\b", corpo.lower()) and len(corpo) > 40:
+            frases = re.split(r"(?<=[.!?])\s+", corpo)
+            return " ".join(frases[:2])[:320]
+    return ""
+
+
 def _resposta_em_portugues(consulta: str, rapida: dict) -> str:
-    """O resumo do Tavily vem em ingles: o cerebro reescreve em portugues do Brasil, curto, a partir do resumo e dos
-    trechos. Se o cerebro falhar, devolve o resumo original (melhor em ingles do que nada)."""
+    """O resumo do Tavily vem em ingles: uma IA da nuvem (rapida) reescreve em portugues. Prazo de 6 s; se passar,
+    ou se nao houver nuvem, usa um trecho em portugues dos resultados (o Gemma no PC demoraria demais aqui)."""
     original = (rapida.get("resposta") or "").strip()
     trechos = "\n".join(f"- {t}" for t in (rapida.get("trechos") or [])[:4])
     pedido = ("Responda a pergunta em portugues do Brasil, em NO MAXIMO 3 frases curtas e naturais, usando o resumo e "
               "os trechos abaixo (podem estar em ingles: traduza). Numeros, nomes e datas exatamente como estao. "
               'Responda em JSON: {"fala":"..."}\n'
               f"Pergunta: {consulta}\nResumo: {original}\nTrechos:\n{trechos}")
-    try:
-        resposta = perguntar([{"role": "system", "content": 'Voce resume resultados de busca. Responda so em JSON {"fala":"..."}.'},
-                              {"role": "user", "content": pedido}])
-        texto, _ = interpretar(resposta)
-        texto = (texto or "").strip()
-        if texto:
-            return texto
-    except Exception as e:  # noqa: BLE001
-        print("[busca] nao consegui passar para portugues:", str(e)[:100])
-    return original
+    msgs = [{"role": "system", "content": 'Voce resume resultados de busca. Responda so em JSON {"fala":"..."}.'},
+            {"role": "user", "content": pedido}]
+    saida = [""]
+
+    def pedir():
+        try:
+            prov = cerebro_atual()
+            r = _nuvem_com_reserva(msgs, 300, True, prov if prov != "local" else "")
+            if r:
+                saida[0] = (interpretar(r)[0] or "").strip()
+        except Exception as e:  # noqa: BLE001
+            print("[busca] nao consegui passar para portugues:", str(e)[:100])
+    th = threading.Thread(target=pedir, daemon=True)
+    th.start()
+    th.join(6.0)
+    if saida[0]:
+        return saida[0]
+    return _trecho_portugues(rapida) or original
 
 
 def responder_pergunta(consulta: str):
@@ -4769,6 +4787,20 @@ def _pedido_composto(t: str) -> bool:
     return bool(_RE_COMECA_PEDIDO.search(t) and _RE_COMPOSTO.search(t))
 
 
+# perguntas sobre coisas que mudam (jogo, placar, noticia, preco): a busca responde; o cerebro sozinho nao sabe
+_RE_ATUAL = re.compile(r"\b(placar|resultado do jogo|ultimo jogo|proximo jogo|jogo d[oa]s? |quanto (foi|ficou|esta|ta) o jogo|"
+                       r"quem ganhou|quem venceu|quem joga|quando joga|que horas joga|tabela do|classificacao do|"
+                       r"noticias? (sobre|de|do|da)|o que aconteceu (com|no|na)|lancamento d[oa]|quanto custa|preco d[oa]|"
+                       r"cotacao d[oa]|quem morreu|quem e o (atual|novo)|ultimas noticias)")
+
+
+def _sem_acesso(texto: str) -> bool:
+    """O cerebro respondeu que nao sabe coisa atual? Entao a busca tenta."""
+    t = _sem_acento((texto or "").lower())
+    return bool(re.search(r"(nao tenho acesso|tempo real|nao consigo acessar|nao tenho informac|pesquis\w* no google|"
+                          r"nao sei (o|qual) (resultado|placar)|meu conhecimento|nao posso ver)", t))
+
+
 def atalho_direto(fala: str):
     """Pedidos comuns resolvidos sem o modelo (rapido e sem erro). Devolve (fala, acao) ou None."""
     t = _sem_acento(fala).strip(" .!?,;")
@@ -4830,6 +4862,8 @@ def atalho_direto(fala: str):
     m = re.match(r"^(?:pergunta|perguntar|pesquisa|pesquisar|busca|buscar|ve|ver)\s+(?:(?:pro|para o|ao|no|com o)\s+)?chat\s?gpt\s*(?:sobre\s+|se\s+)?(.+)$", t)
     if m and m.group(1).strip():
         return f"{ok} Abrindo o ChatGPT.", {"tipo": "pesquisar", "site": "chatgpt", "termo": m.group(1).strip(), "popup": True}
+    if _RE_ATUAL.search(t) and not re.search(r"\b(voce|jarvis|minha|meu|meus|minhas|lembrete|alarme|timer)\b", t):
+        return f"{ok} Um instante.", {"tipo": "responder", "consulta": t}
     m = re.match(r"^(?:pesquisa|pesquisar|busca|buscar|procura|procurar)\s+(.+)$", t)
     if m:
         c = m.group(1)
@@ -6624,12 +6658,27 @@ def _chamar_groq(mensagens, tokens=400, json_modo=True) -> str:
 _AVISO_TROCA = [0.0]
 
 
+_DESCANSO: dict = {}   # prov -> ate quando pular (chave recusada: 30 min; lotada/limite: 2 min)
+
+
+def _por_de_descanso(prov: str, e: BaseException) -> None:
+    t = str(e).lower()
+    cod = getattr(e, "code", None)
+    if cod in (401, 403) or " 401" in t or " 403" in t:
+        _DESCANSO[prov] = time.time() + 1800
+    elif cod in (429, 503) or " 429" in t or " 503" in t or "high demand" in t:
+        _DESCANSO[prov] = time.time() + 120
+
+
 def _nuvens_em_ordem(principal: str) -> list:
-    """O cerebro escolhido primeiro; se ele falhar, as outras IAs com chave salva (troca automatica)."""
+    """O cerebro escolhido primeiro; se ele falhar, as outras IAs com chave salva (troca automatica).
+    Quem acabou de recusar a chave ou estava lotado fica de fora por um tempo, para nao atrasar cada pedido."""
     ordem = [principal] if principal in _PROVS else []
     if _config().get("trocar_ia_sozinho", True) is not False:
         ordem += [p for p in ("gemini", "groq", "openai", "claude") if p not in ordem and _chave_prov(p)]
-    return ordem
+    agora = time.time()
+    livres = [p for p in ordem if _DESCANSO.get(p, 0) < agora]
+    return livres or ordem
 
 
 def _nuvem_com_reserva(mensagens, tokens, json_modo, principal: str) -> str:
@@ -6650,6 +6699,7 @@ def _nuvem_com_reserva(mensagens, tokens, json_modo, principal: str) -> str:
         except Exception as e:  # noqa: BLE001
             print(f"({_PROVS[p]['nome']} indisponivel: {str(e)[:80]})")
             _ERROS_CEREBRO.append(f"{_PROVS[p]['nome']}: {_motivo_curto(e)}")
+            _por_de_descanso(p, e)
     return ""
 
 
@@ -7780,6 +7830,8 @@ def processar_texto(fala: str, rapido: bool = False) -> None:
             else:
                 resposta = perguntar(_HIST[:1] + _HIST[1:][-6:] + [{"role": "user", "content": fala}])
                 texto_fala, acao = interpretar(resposta)
+                if not acao and _sem_acesso(texto_fala):
+                    acao = {"tipo": "responder", "consulta": fala}
                 _HIST.extend([{"role": "user", "content": fala}, {"role": "assistant", "content": resposta}])
             if acao:
                 ok, detalhe = executar_acao(acao)
@@ -8107,6 +8159,8 @@ def main() -> None:
                 continue
             t_llm = time.time() - t_ini
             texto_fala, acao = interpretar(resposta)
+            if not acao and _sem_acesso(texto_fala):
+                acao = {"tipo": "responder", "consulta": fala}
             t_ini = time.time()
             if acao:
                 print(f"(acao: {acao})")
