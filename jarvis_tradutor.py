@@ -36,17 +36,17 @@ class _Sinal(QObject):
 
 def _chip_css(ativo: bool) -> str:
     if ativo:
-        return (f"QPushButton{{background:{LIMA};color:#1a2a00;border:none;border-radius:9px;"
-                "padding:3px 11px;font-size:12px;font-weight:600;}")
-    return (f"QPushButton{{background:{CHIP};color:#bdbdbd;border:none;border-radius:9px;padding:3px 11px;"
+        return (f"QPushButton{{background:{LIMA};color:#1a2a00;border:none;border-radius:13px;"
+                "padding:0 13px;font-size:12px;font-weight:600;}")
+    return (f"QPushButton{{background:{CHIP};color:#bdbdbd;border:none;border-radius:13px;padding:0 13px;"
             "font-size:12px;}QPushButton:hover{background:#353535;color:#ffffff;}")
 
 
 def _botao_css(destaque: bool = False) -> str:
     if destaque:
-        return (f"QPushButton{{background:{LIMA};color:#1a2a00;border:none;border-radius:11px;padding:6px 14px;"
+        return (f"QPushButton{{background:{LIMA};color:#1a2a00;border:none;border-radius:17px;padding:0 18px;"
                 "font-size:12px;font-weight:600;}QPushButton:hover{background:#d4ff5c;}")
-    return (f"QPushButton{{background:{CHIP};color:#e0e0e0;border:none;border-radius:11px;padding:6px 14px;"
+    return (f"QPushButton{{background:{CHIP};color:#e0e0e0;border:none;border-radius:17px;padding:0 18px;"
             "font-size:12px;}QPushButton:hover{background:#353535;}")
 
 
@@ -106,7 +106,8 @@ class Tradutor(QWidget):
         le.setContentsMargins(12, 10, 12, 10)
         le.setSpacing(6)
         self.rot_origem = QLabel("Detectar idioma")
-        self.rot_origem.setStyleSheet(f"background:{CHIP};color:{LIMA};border-radius:9px;padding:3px 11px;font-size:12px;")
+        self.rot_origem.setStyleSheet(f"background:{CHIP};color:{LIMA};border-radius:13px;padding:0 13px;font-size:12px;")
+        self.rot_origem.setFixedHeight(26)
         linha = QHBoxLayout()
         linha.addWidget(self.rot_origem)
         linha.addStretch(1)
@@ -138,6 +139,7 @@ class Tradutor(QWidget):
         for cod, nome in _NOMES.items():
             b = QPushButton(nome)
             b.setCursor(Qt.PointingHandCursor)
+            b.setFixedHeight(26)
             b.clicked.connect(lambda _c=False, c=cod: self._escolher(c))
             chips.addWidget(b)
             self.chips[cod] = b
@@ -162,6 +164,7 @@ class Tradutor(QWidget):
         self.b_colar = QPushButton("Colar onde eu estava")
         for b, dest in ((self.b_ouvir, False), (self.b_copiar, False), (self.b_colar, True)):
             b.setCursor(Qt.PointingHandCursor)
+            b.setFixedHeight(34)
             b.setStyleSheet(_botao_css(dest))
             baixo.addWidget(b)
         self.b_ouvir.clicked.connect(self._ouvir)
