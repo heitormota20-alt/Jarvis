@@ -229,19 +229,37 @@ Transcricao:
 {transcricao}"""
 
 
-def montar_ata(trechos, perguntar):
-    """perguntar(mensagens)->texto do modelo (injetado pelo jarvis_voz)."""
-    pedido = PEDIDO_ATA.format(hoje=dt.date.today().isoformat(),
-                               transcricao=transcricao_texto(trechos)[:60000])
-    resposta = perguntar([{"role": "system", "content": "Voce monta atas. Responda so em JSON."},
-                          {"role": "user", "content": pedido}])
-    m = re.search(r"\{.*\}", resposta or "", re.S)
-    ata = json.loads(m.group(0)) if m else {}
+def _cortar(texto, limite):
+    """Transcricao longa demais para o cerebro: fica com o comeco e o fim (onde costumam estar objetivo e combinados)."""
+    if len(texto) <= limite:
+        return texto
+    metade = limite // 2
+    return texto[:metade] + "\n[...trecho do meio omitido...]\n" + texto[-metade:]
+
+
+def montar_ata(trechos, perguntar, texto=None, limite=60000):
+    """perguntar(mensagens)->texto do modelo (injetado pelo jarvis_voz). texto: ata/transcricao pronta (ex.: PDF).
+    Se o cerebro falhar ou devolver JSON quebrado, a ata sai mesmo assim (so com a transcricao)."""
+    bruto = texto if texto is not None else transcricao_texto(trechos)
+    pedido = PEDIDO_ATA.format(hoje=dt.date.today().isoformat(), transcricao=_cortar(bruto, limite))
+    ata = {}
+    try:
+        resposta = perguntar([{"role": "system", "content": "Voce monta atas. Responda so em JSON."},
+                              {"role": "user", "content": pedido}])
+        m = re.search(r"\{.*\}", resposta or "", re.S)
+        ata = json.loads(m.group(0)) if m else {}
+        if not isinstance(ata, dict):
+            ata = {}
+    except Exception as e:  # noqa: BLE001
+        print("[reuniao] o cerebro nao montou a ata:", str(e)[:120])
+        ata = {"resumo": "Não consegui resumir automaticamente desta vez. A transcrição completa está no fim da ata."}
     ata.setdefault("titulo", "Reuniao " + dt.datetime.now().strftime("%d/%m/%Y %H:%M"))
     for chave in ("resumo",):
         ata.setdefault(chave, "")
     for chave in ("decisoes", "tarefas", "pendencias"):
         ata.setdefault(chave, [])
+    if not ata["resumo"] and not ata["tarefas"] and not ata["decisoes"]:
+        ata["resumo"] = "Não consegui resumir automaticamente desta vez. A transcrição completa está no fim da ata."
     return ata
 
 

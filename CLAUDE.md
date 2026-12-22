@@ -268,4 +268,10 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   Rotinas (cartões em 2 colunas, passos em etiquetas, ícone do WhatsApp, menu ⋯ com Apagar que confirma, modelos
   prontos) e Sobre com o robô procurando atualização (`_robo_busca`; ✓ em dia, raio quando baixou;
   `ilha._att_resultado`).
+- [ ] **Ata da reunião não saía** (branch `ata-reuniao`): o `perguntar` corta a resposta em 400 tokens (nuvem) / 140
+  (Gemma), então o JSON da ata vinha partido e dava erro. Agora `perguntar_longo` (2500 tokens; no Gemma usa
+  `num_ctx` 8192 só para a ata), `montar_ata` nunca falha (sem resumo, sai com a transcrição), a ata é salva
+  **na hora** em Downloads e o nome do cliente só renomeia (responde no chat ou "Jarvis, o cliente é ...").
+  Corrigido também o `ata_trello_acao` (passava tuplas no lugar dos trechos). Cérebro: cartões remanejados
+  (uso de hoje numa linha, "conferir" à direita, Trocar/Remover ao lado do botão).
 

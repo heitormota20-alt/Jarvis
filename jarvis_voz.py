@@ -3190,13 +3190,46 @@ def ata_trello_acao(acao: dict):
         return False, f"Nao consegui ler a ata: {str(e)[:80]}"
     if not texto.strip():
         return False, "A ata veio sem texto legivel."
-    ata = REUNIAO.montar_ata([("ata", texto[:12000])], perguntar)
+    ata = REUNIAO.montar_ata([], perguntar_longo, texto=texto[:12000], limite=_limite_ata())
     n = len(ata.get("tarefas", []))
     if not n:
         return True, "Li a ata, mas nao achei tarefa nenhuma para virar card."
     criados = REUNIAO.tarefas_para_trello(ata, lambda t, p, d: trello_criar(t, "", p, d), caminho)
     ok_n = sum(1 for c, _ in criados if c)
     return ok_n > 0, f"Criei {ok_n} de {n} cards no Trello a partir da ata."
+
+
+_CTX_ATA = 8192
+
+
+def _limite_ata() -> int:
+    """Quanto da transcricao cabe no pedido: o Gemma no PC tem pouco contexto (num_ctx), a nuvem aguenta mais."""
+    try:
+        if cerebro_atual() == "local":
+            return max(3000, (_CTX_ATA - 3200) * 3)
+    except Exception:  # noqa: BLE001
+        pass
+    return 60000
+
+
+def ata_definir_cliente(resposta: str) -> str:
+    """Resposta a "qual e o nome do cliente?": regrava a ata com o cliente no nome do arquivo."""
+    ata, trechos, md_ant, pdf_ant = _ATA_PENDENTE[0]
+    _ATA_PENDENTE[0] = None
+    nome = re.sub(r"^\s*(o\s+)?(nome\s+do\s+)?cliente\s+(e|é|eh|se chama)\s+", "", resposta.strip(), flags=re.I).strip(" .!")
+    if not nome or re.fullmatch(r"(nenhum|sem cliente|nao sei|não sei|pula|deixa)", nome, re.I):
+        return f"Beleza, a ata ficou sem cliente: {pdf_ant}"
+    ata["cliente"] = nome[:1].upper() + nome[1:]
+    md, pdf = REUNIAO.salvar_ata(ata, trechos)
+    for antigo, novo in ((md_ant, md), (pdf_ant, pdf)):   # a versao sem cliente (feita por nos agora ha pouco) sai
+        try:
+            if antigo != novo and os.path.exists(antigo):
+                os.remove(antigo)
+        except OSError:
+            pass
+    _REUNIAO_ATA[0] = (ata, pdf)
+    return (f"Ata do cliente {ata['cliente']} salva em Downloads: {pdf}. "
+            "Quando quiser os cards, me pede para criar no Trello.")
 
 
 def reuniao_acao(acao: dict):
@@ -3225,15 +3258,21 @@ def reuniao_acao(acao: dict):
             trechos = REUNIAO.transcrever(mic, sistema)
             if not trechos:
                 return False, "Nao ouvi nada na gravacao, entao nao montei ata."
-            ata = REUNIAO.montar_ata(trechos, perguntar)
+            ata = REUNIAO.montar_ata(trechos, perguntar_longo, limite=_limite_ata())
             ata["data"] = time.strftime("%d/%m/%Y %H:%M")
-            dur = max(0, time.time() - getattr(g, "inicio", time.time()))
+            dur = g.duracao() if hasattr(g, "duracao") else max(0, time.time() - getattr(g, "inicio", time.time()))
             ata["duracao"] = f"{int(dur // 60)}min {int(dur % 60)}s"
-            _ATA_PENDENTE[0] = (ata, trechos)
-            registrar_chat("jarvis", "Reuniao encerrada. Qual e o nome do cliente?", "reuniao")
+            # salva ja (sem cliente): a ata nunca mais se perde se ninguem responder a pergunta do cliente
+            md, pdf = REUNIAO.salvar_ata(ata, trechos)
+            _ATA_PENDENTE[0] = (ata, trechos, md, pdf)
+            _REUNIAO_ATA[0] = (ata, pdf)
+            n = len(ata.get("tarefas", []))
+            pergunta = (f"Ata pronta e salva em Downloads, com {n} tarefa(s). Qual e o nome do cliente? "
+                        "Responde no chat ou fala: Jarvis, o cliente e tal.")
+            registrar_chat("jarvis", pergunta, "reuniao")
             if ABRIR_CHAT[0]:
                 ABRIR_CHAT[0]()
-            return True, "Reuniao encerrada. Qual e o nome do cliente?"
+            return True, pergunta
         if op == "entrar":
             link = str(acao.get("link", ""))
             if not link:
@@ -6850,13 +6889,13 @@ def _llm_ctx() -> int:
         return 4096
 
 
-def _chamar_ollama(mensagens, com_think: bool) -> str:
+def _chamar_ollama(mensagens, com_think: bool, tokens: int = 140, ctx: int = 0) -> str:
     corpo = {
         "model": MODELO_LLM, "messages": mensagens, "stream": False, "format": "json",
         "keep_alive": _keep_alive(),
         # contexto folgado: com o prompt (~2000 tokens) + historico + notas, 3072 estourava e o Ollama
         # reprocessava tudo a cada pedido (perdia o cache do inicio do prompt)
-        "options": {"num_ctx": _llm_ctx(), "num_predict": 140, "temperature": 0.3},
+        "options": {"num_ctx": ctx or _llm_ctx(), "num_predict": tokens, "temperature": 0.3},
     }
     if com_think:
         corpo["think"] = False  # nao gastar tempo "pensando" em conversa por voz
@@ -6875,6 +6914,26 @@ def _chamar_ollama(mensagens, com_think: bool) -> str:
             d = json.load(r)
     _stats_ollama(d)
     return d["message"]["content"].strip()
+
+
+def perguntar_longo(mensagens, tokens: int = 2500) -> str:
+    """Igual ao perguntar, mas deixa a resposta ser longa (ata de reuniao). O perguntar normal corta em 400
+    tokens na nuvem e 140 no Gemma, o que partia o JSON da ata no meio e a ata nunca saia."""
+    _ERROS_CEREBRO.clear()
+    _prov = cerebro_atual()
+    if _prov != "local":
+        r = _nuvem_com_reserva(mensagens, tokens, True, _prov)
+        if r:
+            return r
+    try:
+        # contexto maior so para a ata (o Ollama recarrega uma vez; a conversa normal continua com o de sempre)
+        return _chamar_ollama(mensagens, com_think=True, tokens=tokens, ctx=_CTX_ATA)
+    except Exception:  # noqa: BLE001
+        if _prov == "local":
+            r = _nuvem_com_reserva(mensagens, tokens, True, "")
+            if r:
+                return r
+        raise
 
 
 def perguntar(mensagens) -> str:
@@ -7616,14 +7675,7 @@ def processar_texto(fala: str, rapido: bool = False) -> None:
     with _PROC_LOCK:
         registrar_chat("voce", fala, "texto")
         if _ATA_PENDENTE[0] is not None:
-            ata, trechos = _ATA_PENDENTE[0]
-            _ATA_PENDENTE[0] = None
-            ata["cliente"] = fala.strip()
-            md, pdf = REUNIAO.salvar_ata(ata, trechos)
-            _REUNIAO_ATA[0] = (ata, pdf)
-            n = len(ata.get("tarefas", []))
-            msg = (f"Ata pronta e salva em Downloads: {pdf}. {n} tarefa(s) detectada(s). "
-                   "Quando quiser os cards, me manda a ata no chat pedindo para criar no Trello.")
+            msg = ata_definir_cliente(fala)
             registrar_chat("jarvis", msg, "reuniao")
             falar(msg)
             return
@@ -7909,6 +7961,12 @@ def main() -> None:
             if re.sub(r"[^\w]", "", fala.lower()) in {"sair", "tchau", "encerrar"}:
                 falar(random.choice(["Falou! Até mais.", "Valeu, até mais!"]) if _tom() == "amigo" else f"Ate logo, {NOME}.")
                 break
+
+            if _ATA_PENDENTE[0] is not None and re.search(r"\bcliente\b", fala, re.I):
+                msg = ata_definir_cliente(fala)
+                registrar_chat("jarvis", msg, "reuniao")
+                falar(msg)
+                continue
 
             direto = atalho_direto(fala)
             if direto:

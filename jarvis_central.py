@@ -1193,7 +1193,7 @@ class Central(QWidget):
         self.update()
 
     _CB_CARTOES = {
-        "auto": ("Automático grátis", "Recomendado", "", "Groq e Gemini de graça; troca sozinho quando um bate no limite"),
+        "auto": ("Automático grátis", "Recomendado", "", "Groq e Gemini de graça; troca sozinho no limite"),
         "groq": ("Groq", "Mais rápido", "", "Grátis com limite diário"),
         "gemini": ("Gemini (Google)", "Grátis", "", "Grátis com limite diário"),
         "openai": ("ChatGPT (OpenAI)", "Pago", "cinza", "Paga por uso, com a sua conta da OpenAI"),
@@ -1244,74 +1244,92 @@ class Central(QWidget):
         self._logo_cerebro(p, lg, prov)
         self._texto(p, QRectF(lg.right() + 12, lg.top(), r.right() - lg.right() - 24, 21), nome, 0, BRANCO, fonte=_fm(15, 600))
         self._pilula(p, lg.right() + 12, lg.top() + 23, selo, tipo_selo)
-        if prov not in ("auto", "local") and tem:
-            rr = QRectF(r.right() - 74, r.top() + 12, 62, 18)
-            self._texto(p, rr, "remover", 0, ERRO, alin=Qt.AlignRight | Qt.AlignVCenter, fonte=_fm(11, 600))
-            self.alvos.append((rr.adjusted(-4, -3, 4, 3), lambda pv=prov: self._cb_remover(pv)))
         if prov in ("groq", "gemini") and tem:
             desc = desc + ". Chave salva"
         self._texto(p, QRectF(r.left() + 15, lg.bottom() + 8, r.width() - 30, 36), desc, 0, CINZA, fonte=_fm(12.5),
                     alin=Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
-        # uso de hoje
-        stt = self._cb_status(prov)
-        yb = r.bottom() - 70
-        if stt:
-            txt, frac, cor = stt
-            partes = txt.split(" · ")
-            esq = "Hoje"
-            dir_ = partes[0].replace("Hoje: ", "")
-            if frac is not None and len(partes) > 1:
-                dir_ = partes[-1].replace(" hoje", "")
-            if prov == "auto":
-                dir_ = txt.replace("Hoje: ", "")
-            self._texto(p, QRectF(r.left() + 15, yb, 60, 16), esq, 0, CINZA2, fonte=_fm(11))
-            self._texto(p, QRectF(r.left() + 70, yb, r.width() - 85, 16), dir_, 0, cor or CINZA2, fonte=_fm(11),
-                        alin=Qt.AlignRight | Qt.AlignVCenter)
+        # uso de hoje: texto curto a esquerda, "conferir" a direita, barrinha embaixo
+        yb = r.bottom() - 15 - 32 - 30
+        uso = self._cb_uso_curto(prov)
+        if uso:
+            txt, frac, cor = uso
+            fu = _fm(11.5)
+            larg_conf = 0
+            if prov in ("groq", "openai", "claude"):
+                conf = getattr(self, "_conferindo", "") == prov
+                rot = "conferindo…" if conf else "conferir"
+                larg_conf = QFontMetrics(_fm(11.5, 600)).horizontalAdvance(rot) + 6
+                bc = QRectF(r.right() - 15 - larg_conf, yb, larg_conf, 16)
+                self._texto(p, bc, rot, 0, AVISO if conf else VERDE, alin=Qt.AlignRight | Qt.AlignVCenter, elide=False,
+                            fonte=_fm(11.5, 600))
+                if not conf:
+                    self.alvos.append((bc.adjusted(-4, -3, 4, 3), lambda pv=prov: self._cb_conferir(pv)))
+            self._texto(p, QRectF(r.left() + 15, yb, r.width() - 30 - larg_conf - 8, 16), txt, 0, cor or CINZA2, fonte=fu)
             br = QRectF(r.left() + 15, yb + 20, r.width() - 30, 4)
             p.setPen(Qt.NoPen)
             p.setBrush(LINHA)
             p.drawRoundedRect(br, 2, 2)
-            usado = (1.0 - frac) if frac is not None else min(1.0, 0.02 + 0.01 * int((re.findall(r"\d+", partes[0]) or ["0"])[0]))
-            livre = frac if frac is not None else 1.0
-            p.setBrush(ERRO if livre < 0.1 else AVISO if livre < 0.3 else VERDE)
-            p.drawRoundedRect(QRectF(br.left(), br.top(), max(4.0, br.width() * max(0.0, min(1.0, usado))), 4), 2, 2)
-            if prov in ("groq", "openai", "claude"):
-                conf = getattr(self, "_conferindo", "") == prov
-                bc = QRectF(r.left() + 52, yb, 70, 16)
-                self._texto(p, bc, "conferindo…" if conf else "conferir", 0, AVISO if conf else VERDE, fonte=_fm(11, 600))
-                if not conf:
-                    self.alvos.append((bc.adjusted(-4, -3, 4, 3), lambda pv=prov: self._cb_conferir(pv)))
-        # botoes
+            if frac is not None:
+                livre = max(0.0, min(1.0, frac))
+                p.setBrush(ERRO if livre < 0.1 else AVISO if livre < 0.3 else VERDE)
+                p.drawRoundedRect(QRectF(br.left(), br.top(), max(4.0, br.width() * (1.0 - livre)), 4), 2, 2)
+        # botoes: principal + links pequenos (Trocar / Remover)
         yb = r.bottom() - 15 - 32
-        largura = r.width() - 30
-        if em_uso:
-            b = QRectF(r.left() + 15, yb, largura, 32)
-            p.setPen(Qt.NoPen)
-            p.setBrush(QColor("#141C13"))
-            p.drawRoundedRect(b, 16, 16)
-            self._texto(p, b, "✓ Em uso", 0, QColor("#F2F5EC"), alin=Qt.AlignCenter, elide=False, fonte=_fm(12.5, 600))
-            return
-        extra = ""
-        if prov == "local":
+        links = []
+        if prov not in ("auto", "local") and tem:
+            links = [("Trocar", lambda pv=prov: self._cb_trocar(pv), CINZA), ("Remover", lambda pv=prov: self._cb_remover(pv), ERRO)]
+        elif prov == "local" and not em_uso:
             try:
                 import jarvis_conexoes
                 est = jarvis_conexoes.LOCAL_ESTADO.get("msg", "")
             except Exception:  # noqa: BLE001
                 est = ""
-            extra = "baixando…" if est else ("Baixado" if self._ollama_ok() else "Baixa ~1,8 GB")
-            rot = "Usar este"
-        elif tem or prov == "auto" and tem:
-            rot = "Usar este"
-            extra = "Trocar chave" if prov != "auto" else ""
+            links = [("baixando…" if est else ("Baixado" if self._ollama_ok() else "~1,8 GB"), None, CINZA2)]
+        fl = _fm(12, 600)
+        larg_links = sum(QFontMetrics(fl).horizontalAdvance(t) + 16 for t, _f, _c in links)
+        bw = r.width() - 30 - larg_links
+        b = QRectF(r.left() + 15, yb, bw, 32)
+        if em_uso:
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor("#141C13"))
+            p.drawRoundedRect(b, 16, 16)
+            self._texto(p, b, "✓ Em uso", 0, QColor("#F2F5EC"), alin=Qt.AlignCenter, elide=False, fonte=_fm(12.5, 600))
         else:
-            rot = "+ Colocar chave"
-        we = QFontMetrics(_fm(12.5, 600)).horizontalAdvance(extra) + 20 if extra else 0
-        self._botao(p, QRectF(r.left() + 15, yb, largura - we, 32), rot, lambda pv=prov: self._cb_escolher(pv))
-        if extra:
-            er = QRectF(r.right() - 15 - we, yb, we, 32)
-            self._texto(p, er, extra, 0, CINZA, alin=Qt.AlignCenter, elide=False, fonte=_fm(12.5, 600))
-            if extra == "Trocar chave":
-                self.alvos.append((er, lambda pv=prov: self._cb_trocar(pv)))
+            rot = "Usar este" if (tem or prov == "local") else "+ Colocar chave"
+            self._botao(p, b, rot, lambda pv=prov: self._cb_escolher(pv))
+        x = b.right() + 4
+        for t, fn, cor in links:
+            w = QFontMetrics(fl).horizontalAdvance(t) + 16
+            lr = QRectF(x, yb, w, 32)
+            self._texto(p, lr, t, 0, cor, alin=Qt.AlignCenter, elide=False, fonte=fl)
+            if fn:
+                self.alvos.append((lr, fn))
+            x += w
+
+    def _cb_uso_curto(self, prov):
+        """(texto curto, fracao livre ou None, cor) para o cartao; None sem chave."""
+        if prov == "auto":
+            partes = []
+            for pv, nome in (("groq", "Groq"), ("gemini", "Gemini")):
+                if self._cb_tem(pv):
+                    st = self._cb_status(pv)
+                    n = (re.findall(r"\d+", st[0].split(" · ")[0]) or ["0"])[0] if st else "0"
+                    partes.append(f"{nome} {n}")
+            return ("Hoje: " + " · ".join(partes), None, None) if partes else None
+        st = self._cb_status(prov)
+        if not st:
+            return None
+        txt, frac, cor = st
+        partes = txt.split(" · ")
+        n = (re.findall(r"\d+", partes[0]) or ["0"])[0]
+        curto = f"Hoje: {n} pedido{'s' if n != '1' else ''}"
+        if frac is not None:
+            achou = re.search(r"restam ([\d.]+) de ([\d.]+)", txt)
+            if achou:
+                curto = f"Restam {achou.group(1)} de {achou.group(2)}"
+        if cor == ERRO and "limite às" in txt:
+            curto = "Bateu no limite às " + txt.split("limite às ")[1][:5]
+        return curto, frac, cor
 
     def _cb_trocar(self, prov) -> None:
         self.cb_auto = False
@@ -1337,7 +1355,7 @@ class Central(QWidget):
         self._rotulo_secao(p, area.left(), y, "QUEM RESPONDE")
         gap = 14.0
         cw = (area.width() - 2 * gap) / 3
-        ch = 172.0
+        ch = 178.0
         y0 = y + 24
         for n, prov in enumerate(("auto", "groq", "gemini", "openai", "claude", "local")):
             r = QRectF(area.left() + (n % 3) * (cw + gap), y0 + (n // 3) * (ch + gap), cw, ch)
@@ -1385,7 +1403,7 @@ class Central(QWidget):
         nr = QRectF(vr.right() + gap, vr.top(), area.width() - wv - gap, vr.height())
         self._rotulo_secao(p, vr.left(), y, "QUEM ENTENDE SUA VOZ")
         self._rotulo_secao(p, nr.left(), y, "NOME DO ASSISTENTE")
-        vr.setHeight(min(vr.height(), 104))
+        vr.setHeight(min(vr.height(), 84))
         nr.setHeight(vr.height())
         self._cartao(p, vr, 16)
         seg = QRectF(vr.left() + 14, vr.top() + 12, vr.width() - 28, 32)
@@ -1403,10 +1421,8 @@ class Central(QWidget):
                     p.drawRoundedRect(sr, 8, 8)
                 self._texto(p, sr, nome.split(" (")[0], 0, BRANCO if on else CINZA, alin=Qt.AlignCenter, fonte=_fm(12, 600))
                 self.alvos.append((sr, lambda c=chave: self._voz_motor(c)))
-        desc = next((d for c, _n, _s, d in opcoes if c == motor), "")
-        self._texto(p, QRectF(vr.left() + 14, seg.bottom() + 8, vr.width() - 28, 18), desc, 0, CINZA, fonte=_fm(12))
-        self._texto(p, QRectF(vr.left() + 14, seg.bottom() + 28, vr.width() - 28, 18), estado_voz, 0,
-                    VERDE if "pelo" in estado_voz else AVISO, fonte=_fm(11.5, 600))
+        self._texto(p, QRectF(vr.left() + 14, seg.bottom() + 10, vr.width() - 28, 18), estado_voz, 0,
+                    VERDE if "pelo" in estado_voz else AVISO, fonte=_fm(12, 600))
         self._cartao(p, nr, 16)
         self.nome_ia.setGeometry(int(nr.left() + 14), int(nr.top() + 12), int(nr.width() - 28 - 92), 34)
         if not self.nome_ia.isVisible():
@@ -1416,8 +1432,8 @@ class Central(QWidget):
                 self.nome_ia.setText("Jarvis")
             self.nome_ia.show()
         self._botao(p, QRectF(nr.right() - 14 - 84, nr.top() + 12, 84, 34), "Salvar", self._salvar_nome_ia)
-        dica_nome = getattr(self, "_nome_ok", "") or "2 ou 3 sílabas, diferente das palavras do dia a dia."
-        self._texto(p, QRectF(nr.left() + 14, nr.top() + 54, nr.width() - 28, 40), dica_nome, 0,
+        dica_nome = getattr(self, "_nome_ok", "") or "2 ou 3 sílabas, fácil de reconhecer."
+        self._texto(p, QRectF(nr.left() + 14, nr.top() + 52, nr.width() - 28, 28), dica_nome, 0,
                     VERDE if getattr(self, "_nome_ok", "") else CINZA2, fonte=_fm(11.5),
                     alin=Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
 
