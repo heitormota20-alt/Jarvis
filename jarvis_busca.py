@@ -75,10 +75,36 @@ def resposta_rapida(consulta: str) -> dict:
     resultados.sort(key=lambda x: 1 if _e_video(x.get("url", "")) else 0)
     for x in resultados:
         x["content"] = limpar_trecho(x.get("content", "") or "")
+    imgs = [i for i in imgs if i]
+    if not imgs:     # o Tavily nao mandou foto: pega a imagem de capa (og:image) do primeiro site de texto
+        for x in resultados[:2]:
+            capa = imagem_da_pagina(x.get("url", ""))
+            if capa:
+                imgs = [capa]
+                break
     return {"resposta": (res.get("answer") or "").strip(),
             "fontes": [x["url"] for x in resultados if x.get("url")],
             "trechos": [f"{x.get('title', '')}: {x['content']}"[:700] for x in resultados if len(x["content"]) > 30],
             "imagens": [i for i in imgs if i]}
+
+
+def imagem_da_pagina(url: str, prazo: float = 3.0) -> str:
+    """A imagem de capa que o site declara para redes sociais (og:image / twitter:image). "" se nao achar."""
+    if not url.startswith("http") or _BAIXAR[0] is not None:
+        return ""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 Jarvis-desktop/1.0"})
+        with urllib.request.urlopen(req, timeout=prazo) as r:
+            bruto = r.read(300_000).decode("utf-8", "ignore")
+    except Exception:  # noqa: BLE001
+        return ""
+    for padrao in (r'<meta[^>]+(?:property|name)=["\'](?:og:image(?::url)?|twitter:image)["\'][^>]+content=["\']([^"\']+)',
+                   r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\'](?:og:image(?::url)?|twitter:image)["\']'):
+        m = re.search(padrao, bruto, re.I)
+        if m:
+            img = m.group(1).replace("&amp;", "&").strip()
+            return urllib.parse.urljoin(url, img)
+    return ""
 
 
 GNEWS_URL = "https://news.google.com/rss/search?q={q}&hl=pt-BR&gl=BR&ceid=BR:pt-419"

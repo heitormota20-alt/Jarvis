@@ -1320,6 +1320,17 @@ class Central(QWidget):
         if not st:
             return None
         txt, frac, cor = st
+        # como foi a ultima resposta dessa IA: chave recusada / lotada / funcionando
+        try:
+            d = _jv().limite_info(prov)
+        except Exception:  # noqa: BLE001
+            d = {}
+        cod, quando = int(d.get("status", 0) or 0), float(d.get("status_t", 0) or 0)
+        hora = time.strftime("%H:%M", time.localtime(quando)) if quando else ""
+        if cod in (401, 403):
+            return f"Chave recusada às {hora}: troque a chave", None, ERRO
+        if cod in (429, 503) and time.time() - quando < 600:
+            return f"Lotada às {hora}, volta em instantes", None, AVISO
         partes = txt.split(" · ")
         n = (re.findall(r"\d+", partes[0]) or ["0"])[0]
         curto = f"Hoje: {n} pedido{'s' if n != '1' else ''}"
@@ -1329,6 +1340,8 @@ class Central(QWidget):
                 curto = f"Restam {achou.group(1)} de {achou.group(2)}"
         if cor == ERRO and "limite às" in txt:
             curto = "Bateu no limite às " + txt.split("limite às ")[1][:5]
+        elif 200 <= cod < 300 and hora:
+            curto = f"✓ ok às {hora} · " + curto[0].lower() + curto[1:]
         return curto, frac, cor
 
     def _cb_trocar(self, prov) -> None:

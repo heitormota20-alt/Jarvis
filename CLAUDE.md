@@ -330,3 +330,9 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   parar de digitar (`jarvis_voz.traduzir_detectar`, uma chamada devolve origem + tradução; se o texto já estiver no
   destino, vai para o inglês). O Traduzir do Ctrl+Alt+S abre essa caixa com o texto lido. Renderizado fora da tela;
   falta validar no PC.
+- [ ] **Miniatura da busca e estado de cada IA** (branch `busca-foto-status`, 22/12): no PC a busca do Corinthians saiu sem
+  foto. Agora `_consulta_limpa` tira "busca para mim / pesquisa / me diz..." antes de buscar; a foto do Tavily tem até 6 s
+  desde o início (antes eram 3 s depois do Google Notícias); sem foto no Tavily, `jarvis_busca.imagem_da_pagina` pega o
+  og:image do primeiro site; o log mostra "[busca] foto: ok/sem foto". Central > Cérebro: `_registrar_limite` guarda o
+  código da última resposta (`status`, `status_t`) e o cartão mostra "Chave recusada às HH:MM" (401/403), "Lotada" (429/503)
+  ou "✓ ok às HH:MM". No log do PC (22/12, 01:5x) o Groq respondia **401 Invalid API Key**: a chave salva é inválida.
