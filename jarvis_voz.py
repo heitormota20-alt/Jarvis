@@ -1724,11 +1724,24 @@ def _resposta_em_portugues(consulta: str, rapida: dict) -> str:
     return saida[0] or _trecho_portugues(rapida) or (rapida.get("resposta") or "")
 
 
+_RE_PEDIDO_BUSCA = re.compile(
+    r"^(?:jarvis,?\s+)?(?:(?:me\s+)?(?:busca|busque|pesquisa|pesquise|procura|procure|ve|veja|descobre|descubra|"
+    r"diz|diga|fala|fale|conta|conte)\s+)?(?:(?:para|pra|pro)\s+mim\s+)?(?:a[ií]\s+)?(?:na\s+(?:web|internet)\s+)?",
+    re.I)
+
+
+def _consulta_limpa(consulta: str) -> str:
+    """"busca para mim qual foi o ultimo jogo do X" -> "qual foi o ultimo jogo do X" (o pedido atrapalha a busca e a foto)."""
+    c = _RE_PEDIDO_BUSCA.sub("", (consulta or "").strip(), count=1).strip(" ,?!.")
+    return c if len(c) >= 3 else (consulta or "").strip()
+
+
 def responder_pergunta(consulta: str):
     """Busca na web, resume em poucas frases (falada) e mostra o texto na ilha."""
     consulta = (consulta or "").strip()
     if not consulta:
         return False, "Nao entendi o que pesquisar."
+    consulta = _consulta_limpa(consulta)
     # modo rapido: resposta curta e concreta via API, se houver chave configurada
     _ASSUNTO.update(titulo="", img="", url="")
     pergunta = consulta.strip(" ?!.")[:70]          # o cartao mostra a pergunta (caixa alta), como no layout aprovado
@@ -1742,6 +1755,7 @@ def responder_pergunta(consulta: str):
         # o Google Noticias nao manda foto: o Tavily roda junto (ao mesmo tempo) so para trazer a miniatura
         foto = {}
         th_foto = None
+        t0 = time.time()
         if atual and len(buscas) > 1:
             th_foto = threading.Thread(target=lambda: foto.update(BUSCA.resposta_rapida(consulta)), daemon=True)
             th_foto.start()
@@ -1754,7 +1768,7 @@ def responder_pergunta(consulta: str):
             if rapida.get("trechos") or rapida.get("resposta"):
                 break
         if th_foto is not None and not rapida.get("imagens"):
-            th_foto.join(3.0)                       # espera um pouco a foto; sem ela, o cartao usa o robo
+            th_foto.join(max(0.5, 6.0 - (time.time() - t0)))   # ate 6 s desde o inicio; sem foto, o cartao usa o robo
             rapida = {**rapida, "imagens": foto.get("imagens") or []}
         if rapida.get("trechos") or rapida.get("resposta"):
             img = (rapida.get("imagens") or [""])[0]
@@ -1764,6 +1778,7 @@ def responder_pergunta(consulta: str):
                     img = _wiki_assunto(consulta).get("img", "")
                 except Exception:  # noqa: BLE001
                     pass
+            print(f"[busca] foto: {'ok' if img else 'sem foto'} ({time.time() - t0:.1f} s)", flush=True)
             dominio = (rapida.get("nomes") or [""])[0] or urllib.parse.urlparse(url).hostname or "a web"
             texto_pt = _resposta_em_portugues(consulta, rapida)
             if not texto_pt:
@@ -6538,6 +6553,7 @@ def _registrar_limite(url: str, cab, status: int) -> None:
                 d.clear()
                 d["dia"] = hoje
             d["pedidos"] = int(d.get("pedidos", 0)) + 1
+            d["status"], d["status_t"] = int(status or 0), time.time()   # a Central mostra se a ultima resposta deu certo
             if status == 429:
                 d["erros_limite"] = int(d.get("erros_limite", 0)) + 1
                 d["ultimo_limite"] = time.time()

@@ -324,3 +324,9 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   `_GMAIL_AUTOMATICOS`); se o servidor recusar, volta ao `UNSEEN`. Config `gmail_so_pessoas` (padrão ligado); por voz,
   "todos os e-mails, inclusive promoções" manda `"todos": true`. Buscar por remetente ("e-mail da Fulana") continua em
   tudo. Sem chave na Central: a página Comportamento não tem espaço livre. Falta validar no PC.
+- [ ] **Miniatura da busca e estado de cada IA** (branch `busca-foto-status`, 22/12): no PC a busca do Corinthians saiu sem
+  foto. Agora `_consulta_limpa` tira "busca para mim / pesquisa / me diz..." antes de buscar; a foto do Tavily tem até 6 s
+  desde o início (antes eram 3 s depois do Google Notícias); sem foto no Tavily, `jarvis_busca.imagem_da_pagina` pega o
+  og:image do primeiro site; o log mostra "[busca] foto: ok/sem foto". Central > Cérebro: `_registrar_limite` guarda o
+  código da última resposta (`status`, `status_t`) e o cartão mostra "Chave recusada às HH:MM" (401/403), "Lotada" (429/503)
+  ou "✓ ok às HH:MM". No log do PC (22/12, 01:5x) o Groq respondia **401 Invalid API Key**: a chave salva é inválida.
