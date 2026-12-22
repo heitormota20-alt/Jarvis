@@ -290,4 +290,6 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   gera mais resumo (`include_answer: False`), só devolve os resultados do Brasil/pt. `_resposta_em_portugues` faz uma
   tentativa só com o Groq (ou o Gemini se não houver chave do Groq), prazo de 4 s, sem troca de IA e sem Gemma;
   se não vier, mostra o melhor trecho em português (`_trecho_portugues`) com a fonte.
+  Mesmo branch: "busque/pesquise/procure no ChatGPT X", "pesquisa X no ChatGPT" e "abre o ChatGPT" (antes só "pergunta
+  pro ChatGPT" funcionava); o termo vai com os acentos da fala.
 

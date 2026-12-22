@@ -4858,9 +4858,18 @@ def atalho_direto(fala: str):
     if re.match(r"^(o que (e|sao|significa)|quem (e|foi|sao|ganhou|descobriu|inventou)|quando (foi|aconteceu|nasceu)|onde (fica|nasceu)|quanto (custa|vale|e)|qual (e|foi|era) (a|o) |como (se )?(faz|funciona|fazer)|me explica|explica|por que|me fala sobre|fala sobre|conta sobre)", t) and not re.search(r"\b(voce|jarvis|seu nome|minha|meu)\b", t):
         return f"{ok} Um instante.", {"tipo": "responder", "consulta": t}
     # "pergunta pro ChatGPT X": abre o ChatGPT numa janelinha com a pergunta (gratis; a resposta fica la)
-    m = re.match(r"^(?:pergunta|perguntar|pesquisa|pesquisar|busca|buscar|ve|ver)\s+(?:(?:pro|para o|ao|no|com o)\s+)?chat\s?gpt\s*(?:sobre\s+|se\s+)?(.+)$", t)
+    _verbo = r"(?:pergunta|pergunte|perguntar|pesquisa|pesquise|pesquisar|busca|busque|buscar|procura|procure|procurar|ve|veja|ver|abre|abra)"
+    _gpt = r"(?:o\s+)?(?:t?chat\s?g\s?p\s?t|gpt)"
+    m = (re.match(rf"^{_verbo}\s+(?:(?:pro|para o|pra|ao|no|com o|la no)\s+)?{_gpt}\s*(?:sobre\s+|se\s+|por\s+)?(.+)$", t)
+         or re.match(rf"^{_verbo}\s+(.+?)\s+(?:no|pro|com o|pelo|ao)\s+{_gpt}$", t))
     if m and m.group(1).strip():
-        return f"{ok} Abrindo o ChatGPT.", {"tipo": "pesquisar", "site": "chatgpt", "termo": m.group(1).strip(), "popup": True}
+        termo = m.group(1).strip()
+        orig = unicodedata.normalize("NFC", fala).lower().strip(" .!?,;")
+        if len(orig) == len(t):                      # devolve os acentos ("pão", "França") para o ChatGPT
+            termo = orig[m.start(1):m.end(1)].strip()
+        return f"{ok} Abrindo o ChatGPT.", {"tipo": "pesquisar", "site": "chatgpt", "termo": termo, "popup": True}
+    if re.match(rf"^{_verbo}\s+(?:o\s+)?{_gpt}$", t):             # "abre o ChatGPT" sem pergunta
+        return f"{ok} Abrindo o ChatGPT.", {"tipo": "abrir_site", "alvo": "https://chatgpt.com"}
     if _RE_ATUAL.search(t) and not re.search(r"\b(voce|jarvis|minha|meu|meus|minhas|lembrete|alarme|timer)\b", t):
         return f"{ok} Um instante.", {"tipo": "responder", "consulta": t}
     m = re.match(r"^(?:pesquisa|pesquisar|busca|buscar|procura|procurar)\s+(.+)$", t)
