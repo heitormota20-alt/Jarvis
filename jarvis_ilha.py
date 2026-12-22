@@ -5138,6 +5138,22 @@ class Ilha(QWidget):
         self._botao_painel(p, QRectF(x0, area.top() + 66, 84, 26), f"+{a['copo']} ml", True, lambda: self._hab_acao("agua_add", 0))
         self._botao_painel(p, QRectF(x0 + 92, area.top() + 66, 62, 26), "+500", False, lambda: self._hab_acao("agua_add", 500))
         self._botao_painel(p, QRectF(x0 + 156, area.top() + 66, 62, 26), "Desfazer", False, lambda: self._hab_acao("agua_add", -a["copo"]))
+        # lembrete de agua: de quanto em quanto tempo (o mesmo ajuste da Central > Comportamento)
+        cfg = _config()
+        try:
+            agua_min = int(float(cfg.get("agua_lembrete_min", 60) or 0))
+        except (TypeError, ValueError):
+            agua_min = 60
+        ini, fim = cfg.get("agua_inicio", 8), cfg.get("agua_fim", 22)
+        p.setPen(QColor(200, 206, 224))
+        p.setFont(fonte(8.5, QFont.DemiBold))
+        p.drawText(QRectF(x0, area.top() + 102, 220, 16), Qt.AlignVCenter | Qt.AlignLeft, "LEMBRAR DE BEBER ÁGUA")
+        p.setPen(QColor(150, 158, 180))
+        p.setFont(fonte(8))
+        p.drawText(QRectF(x0, area.top() + 118, 220, 14), Qt.AlignVCenter | Qt.AlignLeft,
+                   f"das {ini}h às {fim}h" if agua_min else "desligado")
+        self._chips_robo(p, x0, area.top() + 138, [("Não", 0), ("30 min", 30), ("1 h", 60), ("2 h", 120)],
+                         lambda v: agua_min == v, lambda v: self._hab_acao("agua_intervalo", v), 230)
         # lembretes
         lx = area.left() + 352
         p.setPen(QColor(200, 206, 224))
