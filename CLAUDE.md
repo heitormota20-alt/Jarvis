@@ -403,3 +403,11 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   `GEMINI_MODELO_FORTE`). O log da função registra quando teve de trocar ("respondeu pelo X depois de: ..."). Motivo: o Groq grátis
   aguenta ~8 mil tokens por minuto e o prompt do Jarvis tem ~4 mil, então pedidos comuns vão para o Gemini Lite. **Servidor já
   publicado** (app antigo sem `tipo` = pensar, igual a antes). Chat/pergunta rápida também manda as partes. Falta validar no PC.
+- [ ] **Voz mais rápida e medida de verdade** (branch `voz-rapida`, 22/12): o "gerar voz 4,9 s" do log era enganoso (o valor ficava velho
+  quando a frase vinha do cache, e a pré-geração em segundo plano sobrescrevia). Agora o log mostra `voz comecou em X s` (`ESPERA_VOZ`,
+  do pedido de fala até o som) e, a cada frase nova da Microsoft, `[voz] Microsoft: 1o pedaco em X s, frase inteira em Y s`
+  (`_gerar_edge` usa o `stream()` do edge-tts). `adiantar_voz` começa a gerar a fala enquanto a ação roda (atalhos e cérebro);
+  `gerar_voz` não pede a mesma frase duas vezes ao mesmo tempo (`_VOZ_ANDAMENTO`, a segunda espera a primeira e pega do cache).
+  `_pre_gerar` também deixa prontas as respostas dos comandos diretos ("Boa. Tocando suas favoritas.", "Fechou. Abrindo." ...,
+  5 × 6 frases). A abertura mostra a voz em uso de verdade ("voz: Microsoft pt-BR-FranciscaNeural"), não mais "voz ElevenLabs".
+  Próximo passo, se a medição mostrar que o 1º pedaço chega bem antes da frase inteira: tocar enquanto o áudio chega. Falta validar no PC.

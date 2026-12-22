@@ -117,7 +117,7 @@ except Exception as _e:  # noqa: BLE001
     HAB = None
     print("(habitos indisponiveis:", _e, ")")
 
-VERSAO = "v37 (voz ElevenLabs)"
+VERSAO = "v37"
 # Ajustes da escuta (se ainda cortar a fala, aumente SILENCIO_FIM; se pegar barulho demais, aumente SENSIBILIDADE)
 SILENCIO_FIM = 1.1    # segundos de silencio para considerar que voce terminou
 FALA_MAXIMA = 30      # segundos maximos de uma fala
@@ -7605,6 +7605,7 @@ def limpar_para_fala(texto: str) -> str:
 
 _edge_ok = True
 ULTIMA_GERACAO = [0.0]
+ESPERA_VOZ = [0.0]          # do pedido de fala ate o som comecar (o que a pessoa sente)
 ARQ_CACHE_EDGE = os.path.join(PASTA, "cache_voz_edge")
 
 
@@ -7641,12 +7642,21 @@ def _gerar_edge(texto: str):
             except Exception:  # noqa: BLE001
                 pass
 
+    primeiro = [0.0]
+
     async def gerar():
-        await edge_tts.Communicate(texto, voz, rate=vel, pitch=tom).save(caminho)
+        with open(caminho, "wb") as f:
+            async for c in edge_tts.Communicate(texto, voz, rate=vel, pitch=tom).stream():
+                if c.get("type") == "audio":
+                    if not primeiro[0]:
+                        primeiro[0] = time.time() - t0
+                    f.write(c["data"])
 
     t0 = time.time()
     asyncio.run(gerar())
     ULTIMA_GERACAO[0] = time.time() - t0
+    if threading.current_thread().name != "voz_pre":
+        print(f"   [voz] Microsoft: 1o pedaco em {primeiro[0]:.1f}s, frase inteira em {ULTIMA_GERACAO[0]:.1f}s ({len(texto)} letras)")
     dados, taxa = sf.read(caminho, dtype="float32")
     if arq:
         try:
@@ -7815,8 +7825,44 @@ def conectar_elevenlabs() -> None:
     input("\nEnter para fechar.")
 
 
+_VOZ_ANDAMENTO = {}            # texto -> Event: a mesma frase ja esta sendo gerada em outra thread
+_VOZ_TRAVA = threading.Lock()
+
+
 def gerar_voz(texto: str):
-    """Como _gerar_voz_real, mas lembra as frases curtas (ex.: 'Sim, Heitor?') para responder na hora."""
+    """Como _gerar_voz_real, mas lembra as frases curtas e nao pede a mesma frase duas vezes ao mesmo tempo
+    (a fala adiantada durante a acao e a fala de verdade): a segunda espera a primeira e pega do cache."""
+    with _VOZ_TRAVA:
+        ev = _VOZ_ANDAMENTO.get(texto)
+        dono = ev is None
+        if dono:
+            ev = _VOZ_ANDAMENTO[texto] = threading.Event()
+    if not dono:
+        ev.wait(15)
+    try:
+        return _gerar_voz_cache(texto)
+    finally:
+        if dono:
+            with _VOZ_TRAVA:
+                _VOZ_ANDAMENTO.pop(texto, None)
+            ev.set()
+
+
+def adiantar_voz(texto: str) -> None:
+    """Comeca a gerar a fala enquanto a acao roda; quando falar() pedir a mesma frase, ela ja esta pronta."""
+    t = acentuar(limpar_para_fala(texto or ""))
+    if t and not MUDO[0] and len(t) <= 220:
+        threading.Thread(target=lambda: _silencioso(gerar_voz, t), daemon=True, name="voz_adiantada").start()
+
+
+def _silencioso(f, *a):
+    try:
+        f(*a)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _gerar_voz_cache(texto: str):
     cfg = _config()
     chave = None
     if len(texto) <= 40:
@@ -8114,10 +8160,12 @@ def _tocar_gerada(gerada, texto: str) -> None:
 
 def _falar_sem_trava(texto: str) -> None:
     _CORTE_FALA.clear()
+    t_fala = time.time()
     _ui("pensando", texto)  # enquanto a voz e gerada
     partes = _dividir_fala(texto) if len(texto) > 120 else [texto]
     if len(partes) <= 1:
         gerada = gerar_voz(texto)
+        ESPERA_VOZ[0] = time.time() - t_fala
         if not _CORTE_FALA.is_set():
             _ui("falando", texto)
             _tocar_gerada(gerada, texto)
@@ -8156,6 +8204,7 @@ def _falar_sem_trava(texto: str) -> None:
                 parar.set()
                 break
             if primeira:
+                ESPERA_VOZ[0] = time.time() - t_fala
                 _ui("falando", texto)
                 primeira = False
             _tocar_gerada(g, p)
@@ -8451,7 +8500,10 @@ def main() -> None:
                         "voltar, eu volto a ouvir sozinho.|||Jarvis")
                     avisou = True
                 time.sleep(30)
-    print(f"Jarvis {VERSAO}")
+    _cfgv = _config()
+    _motor = ("ElevenLabs" if _eleven_ativo() else "VoiceStudio" if _vs_ativo()
+              else "Kokoro (no PC)" if _cfgv.get("voz_kokoro") else f"Microsoft {_cfgv.get('voz_edge') or VOZ_EDGE}")
+    print(f"Jarvis {VERSAO} (voz: {_motor})")
     if modo_enter:
         print("Pronto. Modo Enter: Enter para falar, Enter para parar.")
     else:
@@ -8514,6 +8566,12 @@ def main() -> None:
                   "Beleza.", "Fechou.", "Boa.", "Pode deixar.", "Tá na mão.", "Um instante.", "Falou! Até mais.",
                   f"Bom dia, {NOME}! Bora ver como tá o dia.", f"Boa tarde, {NOME}! Bora ver como tá o dia.",
                   f"Boa noite, {NOME}! Bora ver como tá o dia."]
+        # respostas dos comandos diretos ("toca minhas favoritas", "abre o Chrome"...): "<ok> <o que faz>"
+        oks = ["Beleza.", "Fechou.", "Boa.", "Pode deixar.", "Tá na mão."] if _tom() == "amigo" else [f"Pois nao, {NOME}."]
+        for fim in ("Um instante.", "Pesquisando.", "Tocando suas favoritas.", "Tocando no YouTube.", "Abrindo.",
+                    "Abrindo o ChatGPT."):
+            frases += [f"{ok} {fim}" for ok in oks]
+        threading.current_thread().name = "voz_pre"
         for f in frases:
             try:
                 gerar_voz(acentuar(limpar_para_fala(f)))
@@ -8596,6 +8654,7 @@ def main() -> None:
                 t_stt_llm = 0.0
                 if acao.get("tipo") in ACOES_COM_RESPOSTA and acao.get("tipo") not in SEM_ESPERA and acao.get("op") != "perguntar_titulo":
                     falar(texto_fala)  # "Um instante." enquanto busca na internet
+                adiantar_voz(texto_fala)
                 ok, detalhe = executar_acao(acao)
                 if not ok:
                     print(f"(falhou: {detalhe})")
@@ -8605,7 +8664,7 @@ def main() -> None:
                 print(f"Jarvis: {acentuar(texto_fala)}")
                 registrar_chat("jarvis", acentuar(texto_fala), "voz")
                 falar(texto_fala)
-                print(f"   (tempos: transcrever {t_stt:.1f}s | sem modelo | gerar voz {ULTIMA_GERACAO[0]:.1f}s)")
+                print(f"   (tempos: transcrever {t_stt:.1f}s | sem modelo | voz comecou em {ESPERA_VOZ[0]:.1f}s)")
                 conversa_ate = time.time() + _janela_sem_nome()
                 continue
 
@@ -8645,6 +8704,7 @@ def main() -> None:
             t_ini = time.time()
             if acao:
                 print(f"(acao: {acao})")
+                adiantar_voz(texto_fala)
                 ok, detalhe = executar_acao(acao)
                 if not ok:
                     print(f"(falhou: {detalhe})")
@@ -8658,7 +8718,7 @@ def main() -> None:
             registrar_chat("jarvis", acentuar(texto_fala), "voz")
             falar(texto_fala)
             print(f"   (tempos: transcrever {t_stt:.1f}s | notas {t_notas:.1f}s | pensar {t_llm:.1f}s | acao {t_acao:.1f}s | "
-                  f"gerar voz {ULTIMA_GERACAO[0]:.1f}s)")
+                  f"voz comecou em {ESPERA_VOZ[0]:.1f}s)")
             if LLM_STATS and cerebro_atual() == "local":
                 print("   (gemma: carga {carga:.1f}s | prompt {p_tok} tok em {p_seg:.1f}s | resposta {g_tok} tok em {g_seg:.1f}s)".format(**LLM_STATS))
             conversa_ate = time.time() + _janela_sem_nome()  # janela para continuar sem dizer "Jarvis"
