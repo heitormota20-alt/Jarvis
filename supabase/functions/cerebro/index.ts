@@ -18,9 +18,9 @@ function resposta(corpo: unknown, status = 200): Response {
   });
 }
 
-async function postar(url: string, corpo: unknown, cab: Record<string, string>): Promise<any> {
+async function postar(url: string, corpo: unknown, cab: Record<string, string>, espera = ESPERA_MS): Promise<any> {
   const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), ESPERA_MS);
+  const t = setTimeout(() => ctl.abort(), espera);
   try {
     const r = await fetch(url, {
       method: "POST",
@@ -37,11 +37,22 @@ async function postar(url: string, corpo: unknown, cab: Record<string, string>):
 }
 
 async function estiloOpenAI(url: string, chave: string, modelo: string, msgs: Msg[], tokens: number, json: boolean,
-                            extra: Record<string, string> = {}): Promise<string> {
-  const corpo: Record<string, unknown> = { model: modelo, messages: msgs, max_tokens: tokens + 200, temperature: 0.3 };
+                            extra: Record<string, string> = {}, espera = ESPERA_MS): Promise<string> {
+  // gpt-oss pensa antes de responder e o pensamento conta no limite: com pouca folga o JSON saia cortado
+  const corpo: Record<string, unknown> = { model: modelo, messages: msgs, max_tokens: tokens + 1024, temperature: 0.3 };
+  if (/gpt-oss/.test(modelo)) corpo.reasoning_effort = "low";
   if (json) corpo.response_format = { type: "json_object" };
-  const d = await postar(url, corpo, { Authorization: `Bearer ${chave}`, ...extra });
-  return String(d?.choices?.[0]?.message?.content ?? "").trim();
+  const cab = { Authorization: `Bearer ${chave}`, ...extra };
+  try {
+    const d = await postar(url, corpo, cab, espera);
+    return String(d?.choices?.[0]?.message?.content ?? "").trim();
+  } catch (e) {
+    // "Failed to validate JSON": tenta de novo sem exigir JSON (o Jarvis acha o JSON dentro do texto)
+    if (!json || !/HTTP 400/.test(String((e as Error)?.message))) throw e;
+    delete corpo.response_format;
+    const d = await postar(url, corpo, cab, espera);
+    return String(d?.choices?.[0]?.message?.content ?? "").trim();
+  }
 }
 
 async function gemini(chave: string, modelo: string, msgs: Msg[], tokens: number, json: boolean): Promise<string> {
@@ -54,8 +65,19 @@ async function gemini(chave: string, modelo: string, msgs: Msg[], tokens: number
   if (json) ger.responseMimeType = "application/json";
   const corpo: Record<string, unknown> = { contents, generationConfig: ger };
   if (sistema) corpo.system_instruction = { parts: [{ text: sistema }] };
-  const d = await postar(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, corpo,
-    { "x-goog-api-key": chave });
+  // o Gemini exige que a conversa comece pelo usuario
+  while (contents.length && contents[0].role !== "user") contents.shift();
+  corpo.contents = contents;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`;
+  let d: any;
+  try {
+    d = await postar(url, corpo, { "x-goog-api-key": chave });
+  } catch (e) {
+    // "invalid argument": alguns modelos nao aceitam desligar o pensamento; tenta sem isso
+    if (!/HTTP 400/.test(String((e as Error)?.message))) throw e;
+    delete ger.thinkingConfig;
+    d = await postar(url, corpo, { "x-goog-api-key": chave });
+  }
   const partes = d?.candidates?.[0]?.content?.parts ?? [];
   return partes.filter((p: any) => !p.thought).map((p: any) => p.text ?? "").join("").trim();
 }
@@ -78,7 +100,7 @@ function provedores() {
     lista.push({
       nome: "openrouter",
       chamar: (m, t, j) => estiloOpenAI("https://openrouter.ai/api/v1/chat/completions", orr, modelo, m, t, j,
-        { "HTTP-Referer": "https://github.com/heitormota20-alt/Jarvis", "X-Title": "Jarvis" }),
+        { "HTTP-Referer": "https://github.com/heitormota20-alt/Jarvis", "X-Title": "Jarvis" }, 20000),
     });
   }
   return lista;

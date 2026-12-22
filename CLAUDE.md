@@ -390,3 +390,9 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   "depois"/"então"; "Spotify, toque..." vira "toque ... no Spotify") e o pedido ao cérebro leva "Este pedido tem N partes... LISTA,
   nesta ordem: 1) ... 2) ...". `MAX_ACOES_SEGUIDAS` 4 → 6. Em `_executar_varias`, "abrir Spotify" sai da lista quando há
   `tocar_spotify` (ele já abre e dá o play) e a espera entre abrir app/site/Spotify e o passo seguinte subiu para 2 s. Falta validar no PC.
+- [ ] **IA do Jarvis "fora do ar" num pedido grande** (branch `cerebro-servidor-firme`, 22/12): o log da função `cerebro` mostrou
+  as três falhando no mesmo pedido: Groq 400 "Failed to validate JSON" (o gpt-oss pensa antes e o pensamento come o limite:
+  JSON cortado), Gemini 400 "invalid argument" e OpenRouter estourou 12 s. Agora: Groq com `reasoning_effort: low`, folga de
+  +1024 tokens e, se o JSON falhar, tenta de novo sem exigir JSON; Gemini tira o `thinkingConfig` e tenta de novo no 400 e a
+  conversa sempre começa pelo usuário; OpenRouter espera até 20 s. **Já publicado no Supabase** (22/12, ~03:20). No app,
+  `ia_jarvis_cota` volta o cartão para "ok" quando o servidor responde (antes ficava "Fora do ar" até reiniciar). Falta validar no PC.

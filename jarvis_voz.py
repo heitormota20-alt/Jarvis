@@ -7080,7 +7080,7 @@ def ia_jarvis_cota(atualizar: bool = False) -> dict:
             with urllib.request.urlopen(req, timeout=15) as r:
                 d = json.loads(r.read().decode("utf-8", "replace") or "{}")
             IA_JARVIS.update(usados=d.get("usados"), limite=d.get("limite"), t=time.time())
-            if not IA_JARVIS.get("estado"):
+            if IA_JARVIS.get("estado") in (None, "", "fora"):    # o servidor respondeu: nao esta fora do ar
                 IA_JARVIS["estado"] = "ok"
         except Exception:  # noqa: BLE001
             pass
