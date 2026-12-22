@@ -1191,6 +1191,7 @@ class Ponte(QObject):
     chat = Signal()       # o historico do chat mudou
     abrir = Signal()      # abrir a janela do chat
     captura = Signal()    # Ctrl+Alt+S: selecionar trecho (copiar/transcrever/traduzir)
+    tradutor = Signal(str)  # Ctrl+Alt+T: caixa de traducao lado a lado ("" = so abrir/fechar)
 
 
 def _excluir_da_captura(win_id, excluir: bool = True) -> bool:
@@ -7246,6 +7247,7 @@ def _hotkey(ponte: Ponte) -> None:
         u.RegisterHotKey(None, 5, 0x0002 | 0x0001 | 0x4000, ord("M"))   # Ctrl+Alt+M: mutar / desmutar o Jarvis
         u.RegisterHotKey(None, 6, 0x0002 | 0x0001 | 0x4000, ord("S"))   # Ctrl+Alt+S: selecionar trecho da tela
         u.RegisterHotKey(None, 7, 0x0002 | 0x0001 | 0x4000, ord("R"))   # Ctrl+Alt+R: gravar/encerrar reuniao
+        u.RegisterHotKey(None, 8, 0x0002 | 0x0001 | 0x4000, ord("T"))   # Ctrl+Alt+T: traducao lado a lado
         msg = wintypes.MSG()
         while u.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
             if msg.message == 0x0312:
@@ -7259,6 +7261,8 @@ def _hotkey(ponte: Ponte) -> None:
                     ponte.captura.emit()
                 elif msg.wParam == 7:
                     threading.Thread(target=_jv().reuniao_alternar, daemon=True).start()
+                elif msg.wParam == 8:
+                    ponte.tradutor.emit("")
                 elif CC is not None:
                     ok = CC.responder("allow" if msg.wParam == 2 else "deny")
                     print("atalho de teclado:", "permitir" if msg.wParam == 2 else "negar", "->", ok, flush=True)
@@ -8167,6 +8171,9 @@ class CapturaTrecho(QWidget):
             if not texto:
                 _jv()._ui("resposta", "Trecho|||Nao achei texto nesse trecho.|||OCR")
                 return
+            if modo == "traduzir" and getattr(self, "ponte", None) is not None:
+                self.ponte.tradutor.emit(texto)     # abre a caixa lado a lado ja com o texto lido
+                return
             if modo == "traduzir":
                 try:
                     texto = _jv().traduzir_texto(texto) or texto
@@ -8375,6 +8382,14 @@ def iniciar(funcao_jarvis) -> None:
     captura_win = CapturaTrecho()
     ilha.captura_win = captura_win
     ponte.captura.connect(captura_win.mostrar)
+    captura_win.ponte = ponte
+    try:     # Ctrl+Alt+T: traducao lado a lado (rascunho aprovado em 22/12)
+        import jarvis_tradutor
+        tradutor_win = jarvis_tradutor.Tradutor()
+        ilha.tradutor_win = tradutor_win
+        ponte.tradutor.connect(lambda t: tradutor_win.mostrar(t) if t else tradutor_win.alternar())
+    except Exception as e:  # noqa: BLE001
+        print("tradutor indisponivel:", str(e)[:100])
     ilha.chat_win = chat_win            # mantem a janela viva
     jv.CHAT_CB[0] = ponte.chat.emit
     jv.ABRIR_CHAT[0] = ponte.abrir.emit

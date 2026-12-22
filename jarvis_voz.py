@@ -7194,6 +7194,35 @@ def traduzir_texto(texto: str, idioma: str = "portugues do Brasil") -> str:
     return _texto_de_json(perguntar_longo(msgs, tokens=min(3000, 200 + len(texto))))
 
 
+_IDIOMAS = {"pt": "portugues do Brasil", "en": "ingles", "es": "espanhol"}
+_IDIOMA_NOME = {"pt": "Português", "en": "Inglês", "es": "Espanhol"}
+
+
+def traduzir_detectar(texto: str, destino: str = "pt") -> dict:
+    """Caixa de traducao lado a lado: descobre o idioma do texto e traduz para o destino (pt, en ou es).
+    Se o texto ja estiver no idioma de destino, traduz para o ingles (ou para o portugues, se o destino for ingles).
+    Devolve {"origem": "Inglês", "destino": "pt", "traducao": "..."}."""
+    destino = destino if destino in _IDIOMAS else "pt"
+    reserva = "en" if destino != "en" else "pt"
+    msgs = [{"role": "system", "content":
+             f"Voce e um tradutor. Descubra o idioma do texto do usuario e traduza para {_IDIOMAS[destino]}. "
+             f"Se o texto ja estiver em {_IDIOMAS[destino]}, traduza para {_IDIOMAS[reserva]}. "
+             "Mantenha as quebras de linha e o tom. Responda so em JSON: "
+             '{"origem": "<nome do idioma do texto, em portugues>", "destino": "<pt, en ou es>", "traducao": "<texto traduzido>"}'},
+            {"role": "user", "content": texto}]
+    bruto = perguntar_longo(msgs, tokens=min(3000, 200 + len(texto)))
+    saida = {"origem": "", "destino": destino, "traducao": _texto_de_json(bruto)}
+    try:
+        d = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", (bruto or "").strip()))
+        if isinstance(d, dict):
+            saida["origem"] = str(d.get("origem", "")).strip().capitalize()[:20]
+            if str(d.get("destino", "")).lower() in _IDIOMAS:
+                saida["destino"] = str(d["destino"]).lower()
+    except Exception:  # noqa: BLE001 - JSON cortado: fica so com a traducao
+        pass
+    return saida
+
+
 def perguntar(mensagens) -> str:
     _ERROS_CEREBRO.clear()
     _prov = cerebro_atual()
