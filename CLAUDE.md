@@ -421,3 +421,21 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   "alarme/despertador" quando há prioridade (`HAB._RE_PRIORIDADE`: prioridade máxima, urgente, sem falta...) e manda para
   `lembrete_criar`/`lembrete_em` com a marca de prioridade; "urgente" ocupa a tela toda. Sem prioridade, "alarme de 5 minutos"
   continua timer. O prompt pede a fala inteira no `lembrete_criar`. Testado sem a ilha; falta validar no PC (apito, Ok, +5 min).
+- [ ] **Lembrete de água de verdade** (branch `agua-lembrete`, 22/12): lembrava só quando o dia estava "atrasado" na meta e um erro
+  no `_tick_todoist` calava a água (todos os ticks no mesmo try). Agora cada tick tem o próprio try (erro no log a cada 10 min no
+  máximo), lembra a cada `agua_lembrete_min` (padrão 60, 0 desliga) das 8h às 22h até bater a meta, com som de gota (`_gota`,
+  config `agua_som`). Central > Comportamento > "Ditado, alarmes e água" (Não / 30 min / 1 h / 2 h) e por voz ("me lembra de
+  beber água a cada 40 minutos", "para de me lembrar de beber água": `HAB.agua_intervalo`). Falta validar no PC.
+- [ ] **Soltar arquivo na conversa** (branch `conversa-arrastar`, 22/12): a `ChatJanela` não chamava `setAcceptDrops(True)`, então
+  soltar não fazia nada. Agora aceita (o campo não engole o arquivo), borda verde tracejada ao arrastar e etiqueta do arquivo com
+  "x" (`_tirar_arquivo`); texto/link arrastado vai para o campo. Falta validar no PC.
+- [ ] **Alarme de prioridade máxima no modelo do cartão da pesquisa** (branch `alarme-visual`, 22/12, pedido do dono com print):
+  fundo da ilha, faixa vermelha com a sirene, "PRIORIDADE MÁXIMA · hora", tarefa em destaque, rodapé "apitando até você
+  clicar" + "+5 min" e "Ok" (cor de destaque) (`AlarmeMax._pintar_cartao_ilha`). O alarme em si já foi testado pelo dono (apitou). Falta aprovar o visual no PC.
+- [ ] **Baixar vídeo por link** (branch `baixar-video`, 22/12, rascunho aprovado): `jarvis_video.py` (achar_link, informacoes,
+  baixar) usa o `yt-dlp.exe` oficial baixado sozinho para `<Jarvis>/ferramentas` na 1ª vez (sem ffmpeg: formato mp4 já junto, ou
+  m4a). Link colado na conversa → cartão `video` na ilha (`_aviso_video`: miniatura, título, plataforma · duração, Baixar vídeo /
+  Só o áudio, barra de progresso, Abrir / Mostrar na pasta, erro com Tentar de novo). "baixa esse vídeo <link>" ou "só o áudio
+  <link>" já baixa. Vai para Downloads. Não testado com download real (YouTube bloqueado no ambiente do Claude); falta no PC.
+- Bateria do fone Redragon H510 Pro e do teclado K616 Fizz Pro no 2.4 GHz: descartado em 22/12 (o receptor não manda a bateria);
+  pelo Bluetooth o Windows já informa e o Jarvis já mostra.
