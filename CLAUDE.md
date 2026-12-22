@@ -416,3 +416,8 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   "multiplicado"), ignora a última palavra ainda sendo dita e, com a calculadora aberta, palavras soltas ("hum", "para mim").
   Com a calculadora aberta o parcial não desiste depois de 2,5 s; o cartão vazio fica 20 s. Log `[calc] ao vivo: ...` a cada
   mudança. Validados no PC em 22/12: Cérebro simples e diagnóstico do PC. Falta validar a calculadora no PC.
+- [ ] **Alarme de prioridade máxima por voz** (branch `alarme-prioridade`, 22/12): qualquer frase com "alarme" ia para o timer comum
+  (3 apitos), então "coloca um alarme de prioridade máxima às 15h" nunca ligava o AlarmeMax. Agora `_lembrete_atalho` aceita
+  "alarme/despertador" quando há prioridade (`HAB._RE_PRIORIDADE`: prioridade máxima, urgente, sem falta...) e manda para
+  `lembrete_criar`/`lembrete_em` com a marca de prioridade; "urgente" ocupa a tela toda. Sem prioridade, "alarme de 5 minutos"
+  continua timer. O prompt pede a fala inteira no `lembrete_criar`. Testado sem a ilha; falta validar no PC (apito, Ok, +5 min).
