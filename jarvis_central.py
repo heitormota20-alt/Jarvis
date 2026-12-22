@@ -13,7 +13,8 @@ import sys
 import time
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QKeySequence, QPainter, QPainterPath, QPen, QShortcut
+from PySide6.QtGui import (QColor, QFont, QFontMetrics, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap,
+                           QShortcut)
 from PySide6.QtWidgets import QLineEdit, QWidget
 
 W, H = 1080, 700
@@ -189,6 +190,82 @@ def _sem_acento(t: str) -> str:
 
 _ICONES_PLATAFORMA = {'google': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#4285F4" d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z"/></svg>', 'spotify': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#1DB954" d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg>', 'todoist': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#E44332" d="M21 0H3C1.35 0 0 1.35 0 3v3.858s3.854 2.24 4.098 2.38c.31.18.694.177 1.004 0 .26-.147 8.02-4.608 8.136-4.675.279-.161.58-.107.748-.01.164.097.606.348.84.48.232.134.221.502.013.622l-9.712 5.59c-.346.2-.69.204-1.048.002C3.478 10.907.998 9.463 0 8.882v2.02l4.098 2.38c.31.18.694.177 1.004 0 .26-.147 8.02-4.609 8.136-4.676.279-.16.58-.106.748-.008.164.096.606.347.84.48.232.133.221.5.013.62-.208.121-9.288 5.346-9.712 5.59-.346.2-.69.205-1.048.002C3.478 14.951.998 13.506 0 12.926v2.02l4.098 2.38c.31.18.694.177 1.004 0 .26-.147 8.02-4.609 8.136-4.676.279-.16.58-.106.748-.009.164.097.606.348.84.48.232.133.221.502.013.622l-9.712 5.59c-.346.199-.69.204-1.048.001C3.478 18.994.998 17.55 0 16.97V21c0 1.65 1.35 3 3 3h18c1.65 0 3-1.35 3-3V3c0-1.65-1.35-3-3-3z"/></svg>', 'trello': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#0052CC" d="M21.147 0H2.853A2.86 2.86 0 000 2.853v18.294A2.86 2.86 0 002.853 24h18.294A2.86 2.86 0 0024 21.147V2.853A2.86 2.86 0 0021.147 0zM10.34 17.287a.953.953 0 01-.953.953h-4a.954.954 0 01-.954-.953V5.38a.953.953 0 01.954-.953h4a.954.954 0 01.953.953zm9.233-5.467a.944.944 0 01-.953.947h-4a.947.947 0 01-.953-.947V5.38a.953.953 0 01.953-.953h4a.954.954 0 01.953.953z"/></svg>', 'whatsapp': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#25D366" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>', 'obsidian': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#7C3AED" d="M19.355 18.538a68.967 68.959 0 0 0 1.858-2.954.81.81 0 0 0-.062-.9c-.516-.685-1.504-2.075-2.042-3.362-.553-1.321-.636-3.375-.64-4.377a1.707 1.707 0 0 0-.358-1.05l-3.198-4.064a3.744 3.744 0 0 1-.076.543c-.106.503-.307 1.004-.536 1.5-.134.29-.29.6-.446.914l-.31.626c-.516 1.068-.997 2.227-1.132 3.59-.124 1.26.046 2.73.815 4.481.128.011.257.025.386.044a6.363 6.363 0 0 1 3.326 1.505c.916.79 1.744 1.922 2.415 3.5zM8.199 22.569c.073.012.146.02.22.02.78.024 2.095.092 3.16.29.87.16 2.593.64 4.01 1.055 1.083.316 2.198-.548 2.355-1.664.114-.814.33-1.735.725-2.58l-.01.005c-.67-1.87-1.522-3.078-2.416-3.849a5.295 5.295 0 0 0-2.778-1.257c-1.54-.216-2.952.19-3.84.45.532 2.218.368 4.829-1.425 7.531zM5.533 9.938c-.023.1-.056.197-.098.29L2.82 16.059a1.602 1.602 0 0 0 .313 1.772l4.116 4.24c2.103-3.101 1.796-6.02.836-8.3-.728-1.73-1.832-3.081-2.55-3.831zM9.32 14.01c.615-.183 1.606-.465 2.745-.534-.683-1.725-.848-3.233-.716-4.577.154-1.552.7-2.847 1.235-3.95.113-.235.223-.454.328-.664.149-.297.288-.577.419-.86.217-.47.379-.885.46-1.27.08-.38.08-.72-.014-1.043-.095-.325-.297-.675-.68-1.06a1.6 1.6 0 0 0-1.475.36l-4.95 4.452a1.602 1.602 0 0 0-.513.952l-.427 2.83c.672.59 2.328 2.316 3.335 4.711.09.21.175.43.253.653z"/></svg>', 'monday': '<?xml version="1.0" encoding="UTF-8"?>\n<svg width="256px" height="156px" viewBox="0 0 256 156" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" preserveAspectRatio="xMidYMid">\n    <g>\n        <path d="M31.8458633,153.488694 C20.3244423,153.513586 9.68073708,147.337265 3.98575204,137.321731 C-1.62714067,127.367831 -1.29055839,115.129325 4.86093879,105.498969 L62.2342919,15.4033556 C68.2125882,5.54538256 79.032489,-0.333585033 90.5563073,0.0146553508 C102.071737,0.290611552 112.546041,6.74705604 117.96667,16.9106216 C123.315033,27.0238906 122.646488,39.1914174 116.240607,48.6847625 L58.9037201,138.780375 C52.9943022,147.988884 42.7873202,153.537154 31.8458633,153.488694 L31.8458633,153.488694 Z" fill="#F62B54"></path>\n        <path d="M130.25575,153.488484 C118.683837,153.488484 108.035731,147.301291 102.444261,137.358197 C96.8438154,127.431292 97.1804475,115.223704 103.319447,105.620522 L160.583402,15.7315506 C166.47539,5.73210989 177.327374,-0.284878136 188.929728,0.0146553508 C200.598885,0.269918151 211.174058,6.7973526 216.522421,17.0078646 C221.834319,27.2183766 221.056375,39.4588356 214.456008,48.9278699 L157.204209,138.816842 C151.313487,147.985468 141.153618,153.5168 130.25575,153.488484 Z" fill="#FFCC00"></path>\n        <ellipse fill="#00CA72" cx="226.465527" cy="125.324379" rx="29.5375538" ry="28.9176274"></ellipse>\n    </g>\n</svg>'}
 
+_GOOGLE_G = ('<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">'
+             '<path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>'
+             '<path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>'
+             '<path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>'
+             '<path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>')
+_CELULAR_SVG = ('<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><rect x="6" y="2" width="12" height="20" rx="3" '
+                'fill="none" stroke="#0D100A" stroke-width="2"/><circle cx="12" cy="18" r="1.2" fill="#0D100A"/></svg>')
+_SVG_CACHE: dict = {}
+
+
+def _svg(p, svg: str, rect: QRectF, manter=True) -> None:
+    """Desenha um SVG dentro de rect (mantendo a proporcao, centralizado)."""
+    try:
+        from PySide6.QtCore import QByteArray
+        from PySide6.QtSvg import QSvgRenderer
+        r = _SVG_CACHE.get(svg)
+        if r is None:
+            r = _SVG_CACHE[svg] = QSvgRenderer(QByteArray(svg.encode("utf-8")))
+        if manter:
+            vb = r.viewBoxF()
+            if vb.width() > 0 and vb.height() > 0:
+                esc = min(rect.width() / vb.width(), rect.height() / vb.height())
+                w, h = vb.width() * esc, vb.height() * esc
+                rect = QRectF(rect.center().x() - w / 2, rect.center().y() - h / 2, w, h)
+        r.render(p, rect)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _branco(svg: str) -> str:
+    return re.sub(r'fill="#[0-9A-Fa-f]{6}"', 'fill="#FFFFFF"', svg)
+
+
+def desenhar_tile_app(p, r: QRectF, tipo: str) -> None:
+    """Icone do app ocupando o quadrado todo (WhatsApp verde, Spotify redondo, Todoist vermelho...)."""
+    ic = _ICONES_PLATAFORMA.get(tipo, "")
+    p.save()
+    cam = QPainterPath()
+    if tipo == "spotify":
+        cam.addEllipse(r)
+    else:
+        cam.addRoundedRect(r, r.width() * 0.26, r.width() * 0.26)
+    p.setClipPath(cam)
+    p.setPen(Qt.NoPen)
+    meio = lambda f: QRectF(r.center().x() - r.width() * f / 2, r.center().y() - r.height() * f / 2, r.width() * f, r.height() * f)  # noqa: E731
+    if tipo == "whatsapp":
+        p.fillRect(r, QColor("#25D366"))
+        _svg(p, _branco(ic), meio(0.64))
+    elif tipo == "google":
+        p.fillRect(r, QColor("#FFFFFF"))
+        _svg(p, _GOOGLE_G, meio(0.68))
+    elif tipo == "spotify":
+        p.fillRect(r, QColor("#000000"))
+        _svg(p, ic.replace("#1DB954", "#1ED760"), r)
+    elif tipo in ("todoist", "trello"):
+        p.fillRect(r, QColor("#FFFFFF"))
+        _svg(p, ic, meio(1.14), manter=False)
+    elif tipo == "obsidian":
+        g = QLinearGradient(r.topLeft(), r.bottomRight())
+        g.setColorAt(0, QColor("#8B5CF6"))
+        g.setColorAt(1, QColor("#5B21B6"))
+        p.fillRect(r, g)
+        _svg(p, _branco(ic), meio(0.6))
+    elif tipo == "monday":
+        p.fillRect(r, QColor("#1F2346"))
+        _svg(p, ic, meio(0.7))
+    else:
+        p.fillRect(r, LIMA)
+        _svg(p, _CELULAR_SVG, meio(0.56))
+    p.restore()
+    if tipo == "google":
+        p.setPen(QPen(QColor("#E3E8DB"), 1))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), r.width() * 0.26, r.width() * 0.26)
+
+
 class Central(QWidget):
     def __init__(self, ilha):
         super().__init__()
@@ -268,7 +345,7 @@ class Central(QWidget):
         """No Inicio o robo mexe (60 ms, so a area dele); nas outras paginas, 1 vez por segundo. Escondida, nada."""
         if not self.isVisible():
             return
-        if self.pagina == "inicio" and not self.isMinimized():
+        if self.pagina in ("inicio", "sobre") and not self.isMinimized():
             if self._t.interval() != 60:
                 self._t.setInterval(60)
             if getattr(self, "_r_robo", None) is not None:
@@ -550,11 +627,26 @@ class Central(QWidget):
         p.end()
 
     def _lateral(self, p, ac) -> None:
-        # logo: ponto verde-limao + "Jarvis" (igual a tela Espaco de trabalho)
-        p.setPen(Qt.NoPen)
-        p.setBrush(LIMA)
-        p.drawEllipse(QRectF(20, 42.5, 9, 9))
-        self._texto(p, QRectF(38, 30, NAV_W - 50, 34), "Jarvis", 0, FUNDO, fonte=_fm(29, 700, "grotesk", -1))
+        # logo: icone do programa (robo no quadrado lima) + "Jarvis"
+        ico = getattr(self, "_pix_icone", None)
+        if ico is None:
+            import os
+            ico = self._pix_icone = QPixmap(os.path.join(os.path.dirname(os.path.abspath(__file__)), "jarvis_icone.png"))
+        if not ico.isNull():
+            p.setRenderHint(QPainter.SmoothPixmapTransform)
+            p.save()
+            cam = QPainterPath()
+            cam.addRoundedRect(QRectF(20, 30, 34, 34), 9, 9)
+            p.setClipPath(cam)
+            p.drawPixmap(QRectF(20, 30, 34, 34), ico, QRectF(ico.rect()))
+            p.restore()
+            x_nome = 64
+        else:
+            p.setPen(Qt.NoPen)
+            p.setBrush(LIMA)
+            p.drawEllipse(QRectF(20, 42.5, 9, 9))
+            x_nome = 38
+        self._texto(p, QRectF(x_nome, 30, NAV_W - x_nome - 12, 34), "Jarvis", 0, FUNDO, fonte=_fm(29, 700, "grotesk", -1))
         self._texto(p, QRectF(20, 89, NAV_W - 40, 16), "CONFIGURAÇÕES", 0, LAT_APOIO, fonte=_fm(10, 500, "mono", 0.9))
         y = 112.0
         fi = QFont()
@@ -1775,113 +1867,431 @@ class Central(QWidget):
             self.update()
         QTimer.singleShot(0, abrir)
 
-    def _pg_conexoes(self, p, area, ac) -> None:
-        self._texto(p, QRectF(area.left(), area.top(), area.width(), 30), "Conexões", 16, BRANCO, QFont.Bold)
-        self._texto(p, QRectF(area.left(), area.top() + 32, area.width(), 18),
-                    "Os apps que o Jarvis usa por você. As senhas e chaves ficam só neste PC.", 9, CINZA)
-        cfg = _cfg()
-        col_w = (area.width() - 16) / 2
-        y0 = area.top() + 66
-        for n, (tipo, nome, desc) in enumerate(self._CONEXOES):
-            col, lin = n % 2, n // 2
-            r = QRectF(area.left() + col * (col_w + 16), y0 + lin * 100, col_w, 88)
-            ok = self._conectado(tipo, cfg)
-            self._cartao(p, r, 14, forte=self._sob(r))
-            p.setPen(Qt.NoPen)
-            p.setBrush(VERDE if ok else QColor(20, 28, 19, 50))
-            p.drawEllipse(QPointF(r.left() + 20, r.top() + 24), 4.5, 4.5)
-            svg = _ICONES_PLATAFORMA.get(tipo)
-            if svg:
+    _DESC_CONEXAO = {"google": "Agenda e Gmail num clique, com a sua conta Google"}
+
+    def _desconectar(self, tipo, nome) -> None:
+        """Sempre pergunta antes (regra 2 do projeto). Tira o acesso deste PC; a conta no app continua igual."""
+        from PySide6.QtWidgets import QMessageBox
+        caixa = QMessageBox(self)
+        caixa.setWindowTitle("Desconectar")
+        caixa.setText(f"Desconectar o {nome} deste Jarvis?")
+        caixa.setInformativeText("O Jarvis para de usar esse app até você conectar de novo. Nada é apagado na sua conta.")
+        sim = caixa.addButton("Desconectar", QMessageBox.DestructiveRole)
+        caixa.addButton("Cancelar", QMessageBox.RejectRole)
+        caixa.exec()
+        if caixa.clickedButton() is not sim:
+            return
+
+        def tirar(*chaves):
+            cfg = _jv()._config()
+            for k in chaves:
+                cfg.pop(k, None)
+            _jv()._salvar_config(cfg)
+
+        try:
+            if tipo == "google":
                 try:
-                    from PySide6.QtSvg import QSvgRenderer
-                    from PySide6.QtCore import QByteArray
-                    QSvgRenderer(QByteArray(svg.encode())).render(p, QRectF(r.left() + 30, r.top() + 13, 22, 22))
+                    import jarvis_google
+                    jarvis_google.desconectar()
                 except Exception:  # noqa: BLE001
                     pass
-            self._texto(p, QRectF(r.left() + 60, r.top() + 12, r.width() - 150, 24), nome, 11, BRANCO, QFont.DemiBold)
-            estado = "Em breve" if tipo == "celular" else ("Conectado" if ok else "Não conectado")
-            if tipo == "obsidian" and ok:
-                estado = "Cofre: " + str(cfg.get("obsidian_vault"))
-            self._texto(p, QRectF(r.left() + 60, r.top() + 34, r.width() - 50, 16), estado, 8.3,
-                        VERDE if ok else CINZA2, QFont.DemiBold)
-            self._texto(p, QRectF(r.left() + 60, r.top() + 52, r.width() - 50, 30), desc, 8.3, CINZA, QFont.Normal,
-                        Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
-            if tipo != "celular":
-                rot = ("Trocar pasta" if tipo == "obsidian" else "Reconectar") if ok else "Conectar"
-                w = QFontMetrics(_f(9, QFont.DemiBold)).horizontalAdvance(rot) + 30
-                br = QRectF(r.right() - w - 14, r.top() + 12, w, 28)
-                p.setPen(QPen(LINHA, 1) if ok else Qt.NoPen)
-                p.setBrush(QColor("#FFFFFF") if ok else LIMA_FORTE)
-                p.drawRoundedRect(br, 14, 14)
-                self._texto(p, br, rot, 9, BRANCO, QFont.DemiBold, Qt.AlignCenter)
-                self.alvos.append((br, lambda t=tipo: self._conectar(t)))
+                tirar("agenda_ics", "gmail_user", "gmail_senha", "gmail_refresh", "gmail_via_google")
+            elif tipo == "spotify":
+                import os
+                tirar("spotify_client_id")
+                try:
+                    os.remove(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".spotify_cache"))
+                except OSError:
+                    pass
+            elif tipo == "todoist":
+                tirar("todoist_token", "todoist_ics", "todoist_oauth", "todoist_refresh", "todoist_expira")
+            elif tipo == "trello":
+                tirar("trello_key", "trello_token")
+            elif tipo == "monday":
+                tirar("monday_token", "monday_refresh")
+            elif tipo == "obsidian":
+                tirar("obsidian_vault")
+            elif tipo == "whatsapp":
+                def zap():
+                    try:
+                        import jarvis_waha
+                        jarvis_waha.desconectar()
+                    except Exception as e:  # noqa: BLE001
+                        print("whatsapp: desconectar falhou:", e)
+                    QTimer.singleShot(0, self.update)
+                threading.Thread(target=zap, daemon=True).start()
+            try:
+                _jl()._CFG["t"] = 0.0
+            except Exception:  # noqa: BLE001
+                pass
+        except Exception as e:  # noqa: BLE001
+            print("desconectar falhou:", e)
+        self.update()
+
+    def _selo(self, p, x, y, ok, txt) -> None:
+        f = _fm(11, 600)
+        w = QFontMetrics(f).horizontalAdvance(txt) + (26 if ok else 16)
+        r = QRectF(x, y, w, 20)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#E7F5C2") if ok else QColor("#EEF1EA"))
+        p.drawRoundedRect(r, 10, 10)
+        if ok:
+            p.setBrush(VERDE)
+            p.drawEllipse(QPointF(r.left() + 11, r.center().y()), 3.5, 3.5)
+        self._texto(p, r.adjusted(20 if ok else 8, 0, 0, 0), txt, 0, QColor("#3C5214") if ok else CINZA2, fonte=f, elide=False)
+
+    def _cartao_conexao(self, p, r, tipo, nome, desc, ok, cfg) -> None:
+        breve = tipo == "celular"
+        if breve:
+            pen = QPen(QColor("#C9D3BF"), 1, Qt.DashLine)
+            p.setPen(pen)
+            p.setBrush(FUNDO)
+            p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), 14, 14)
+        else:
+            self._cartao(p, r, 14, forte=self._sob(r))
+        pad = 15.0
+        tile = QRectF(r.left() + pad, r.top() + 14, 46, 46)
+        desenhar_tile_app(p, tile, tipo)
+        self._texto(p, QRectF(tile.right() + 12, tile.top() + 2, r.right() - tile.right() - 24, 22), nome, 0, BRANCO,
+                    fonte=_fm(15.5, 600))
+        estado = "Em breve" if breve else ("Conectado" if ok else "Não conectado")
+        self._selo(p, tile.right() + 12, tile.top() + 26, ok, estado)
+        if tipo == "obsidian" and ok:
+            desc = "Cofre: " + str(cfg.get("obsidian_vault"))
+        self._texto(p, QRectF(r.left() + pad, tile.bottom() + 9, r.width() - 2 * pad, 36), desc, 0, CINZA, fonte=_fm(12.5),
+                    alin=Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
+        yb = r.bottom() - 14 - 30
+        if breve:
+            self._texto(p, QRectF(r.left() + pad, yb, r.width() - 2 * pad, 30), "Chega numa próxima versão", 0, CINZA,
+                        fonte=_fm(12.5))
+        elif ok:
+            rot = "Trocar pasta" if tipo == "obsidian" else "Reconectar"
+            w = QFontMetrics(_fm(12.5, 600)).horizontalAdvance(rot) + 30
+            self._botao(p, QRectF(r.left() + pad, yb, w, 30), rot, lambda t=tipo: self._conectar(t), forte=False)
+            bd = QRectF(r.left() + pad + w + 6, yb, 100, 30)
+            self._texto(p, bd.adjusted(8, 0, 0, 0), "Desconectar", 0,
+                        QColor("#8F1C13") if self._sob(bd) else ERRO, fonte=_fm(12.5, 600))
+            self.alvos.append((bd, lambda t=tipo, n=nome: self._desconectar(t, n)))
+        else:
+            self._botao(p, QRectF(r.left() + pad, yb, r.width() - 2 * pad, 30), "Conectar", lambda t=tipo: self._conectar(t))
+
+    def _pg_conexoes(self, p, area, ac) -> None:
+        """Rascunho aprovado em 21/12: grupos Conectadas / Disponiveis / Em breve, cartoes em 3 colunas, icone do app
+        ocupando o quadrado, Reconectar + Desconectar (com confirmacao)."""
+        self._texto(p, QRectF(area.left(), area.top() - 4, area.width(), 36), "Conexões", 0, BRANCO,
+                    fonte=_fm(28, 700, "grotesk", -0.6))
+        self._texto(p, QRectF(area.left(), area.top() + 34, area.width(), 18),
+                    "Os apps que o Jarvis usa por você. As senhas e chaves ficam só neste PC.", 0, CINZA, fonte=_fm(13))
+        cfg = _cfg()
+        nomes = {"google": "Google"}
+        lig, disp, breve = [], [], []
+        for tipo, nome, desc in self._CONEXOES:
+            item = (tipo, nomes.get(tipo, nome), self._DESC_CONEXAO.get(tipo, desc))
+            if tipo == "celular":
+                breve.append(item)
+            elif self._conectado(tipo, cfg):
+                lig.append(item)
+            else:
+                disp.append(item)
+        gap, alt = 14.0, 150.0
+        col_w = (area.width() - 2 * gap) / 3
+        # rola quando nao cabe (roda do mouse); so o que esta visivel recebe clique
+        vis = QRectF(area.left() - 4, area.top() + 60, area.width() + 8, area.bottom() - area.top() - 60)
+        p.save()
+        p.setClipRect(vis)
+        n_alvos = len(self.alvos)
+        y = area.top() + 66 - self.rolagem
+
+        def rotulo(x, yy, txt, n=None):
+            self._texto(p, QRectF(x, yy, 200, 16), txt, 0, MUSGO, fonte=_fm(10.5, 500, "mono", 1.1))
+            if n is not None:
+                wt = QFontMetrics(_fm(10.5, 500, "mono", 1.1)).horizontalAdvance(txt)
+                rb = QRectF(x + wt + 8, yy - 1, 22, 17)
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor("#E7F5C2"))
+                p.drawRoundedRect(rb, 8, 8)
+                self._texto(p, rb, str(n), 0, QColor("#3C5214"), alin=Qt.AlignCenter, fonte=_fm(10.5, 500, "mono"))
+
+        def grade(itens, y0, col0=0):
+            for n, (tipo, nome, desc) in enumerate(itens):
+                col, lin = (col0 + n) % 3, (col0 + n) // 3
+                r = QRectF(area.left() + col * (col_w + gap), y0 + lin * (alt + gap), col_w, alt)
+                self._cartao_conexao(p, r, tipo, nome, desc, tipo != "celular" and self._conectado(tipo, cfg), cfg)
+            return y0 + ((col0 + len(itens) + 2) // 3) * (alt + gap)
+
+        if lig:
+            rotulo(area.left(), y, "CONECTADAS", len(lig))
+            y = grade(lig, y + 24) + 4
+        if disp or breve:
+            # disponiveis e "em breve" na mesma linha: o celular fica na ultima coluna, com o proprio rotulo
+            if disp:
+                rotulo(area.left(), y, "DISPONÍVEIS", len(disp))
+            if breve:
+                col_b = len(disp) % 3 if len(disp) % 3 else (0 if not disp else 3)
+                if col_b == 3:
+                    yb = grade(disp, y + 24)
+                    rotulo(area.left(), yb, "EM BREVE")
+                    grade(breve, yb + 24)
+                else:
+                    rotulo(area.left() + col_b * (col_w + gap), y, "EM BREVE")
+                    grade(disp, y + 24)
+                    grade(breve, y + 24 + (len(disp) // 3) * (alt + gap), col0=col_b)
+            else:
+                y = grade(disp, y + 24)
+        p.restore()
+        linhas_l = (len(lig) + 2) // 3
+        linhas_d = (len(disp) + len(breve) + 2) // 3
+        total = (24 + linhas_l * (alt + gap) + 4 if lig else 0) + (24 + linhas_d * (alt + gap) if (disp or breve) else 0)
+        if breve and disp and len(disp) % 3 == 0:
+            total += 24
+        self.rolagem = max(0.0, min(self.rolagem, max(0.0, total - vis.height() + 10)))
+        self.alvos[n_alvos:] = [a for a in self.alvos[n_alvos:] if vis.contains(a[0])]
 
     # --- Paginas da ilha: ordem e o que aparece
     def _pg_paginas(self, p, area, ac) -> None:
-        self._texto(p, QRectF(area.left(), area.top(), area.width(), 30), "Páginas da ilha", 16, BRANCO, QFont.Bold)
-        self._texto(p, QRectF(area.left(), area.top() + 32, area.width(), 18),
-                    "As setas mudam a ordem e o olho mostra ou esconde a página no painel. Vale na hora.", 9, CINZA)
+        """Rascunho aprovado em 21/12: previa da barra do painel, blocos em 3 colunas com chave liga/desliga,
+        arrastar para mudar a ordem (Inicio fica fixo em primeiro)."""
+        self._texto(p, QRectF(area.left(), area.top() - 4, area.width(), 36), "Páginas da ilha", 0, BRANCO,
+                    fonte=_fm(28, 700, "grotesk", -0.6))
+        self._texto(p, QRectF(area.left(), area.top() + 34, area.width(), 18),
+                    "Arraste para mudar a ordem e use a chave para mostrar ou esconder. Vale na hora.", 0, CINZA, fonte=_fm(13))
         il, jl = self.ilha, _jl()
+        self._tiles_pag = []
         try:
             itens = il._menu(todas=True)
             paginas = jl.PAGINAS
         except Exception:  # noqa: BLE001
             return
         ocultas = set(_cfg().get("menu_ocultas") or [])
-        metade = (len(itens) + 1) // 2
-        col_w = (area.width() - 16) / 2
-        y0 = area.top() + 64
-        alt = min(44.0, (area.height() - 110) / max(1, metade))
+        arr = getattr(self, "_arr_pag", None)
+        if arr and arr.get("ativo"):
+            itens = self._ordem_arrastando(itens, arr)
+        visiveis = [it for it in itens if it[0] == 0 or paginas[it[0]][0] not in ocultas]
+        rot_mono = _fm(10.5, 500, "mono", 1.1)
+        # previa da barra do painel
+        y = area.top() + 66
+        self._texto(p, QRectF(area.left(), y, 300, 16), "PRÉVIA DO PAINEL", 0, MUSGO, fonte=rot_mono)
+        passo = 34.0
+        barra = QRectF(area.left(), y + 24, 24 + passo * len(visiveis) - 4, 46)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#0B0D0A"))
+        p.drawRoundedRect(barra, 18, 18)
+        for n, (idx, _r) in enumerate(visiveis):
+            c = QPointF(barra.left() + 12 + n * passo + 15, barra.center().y())
+            if n == 0:
+                p.setBrush(QColor("#2A3322"))
+                p.drawRoundedRect(QRectF(c.x() - 15, c.y() - 15, 30, 30), 9, 9)
+            try:
+                jl.desenhar_icone(p, paginas[idx][0], c.x(), c.y(), 5.4, LIMA if n == 0 else QColor("#C9D1C2"))
+            except Exception:  # noqa: BLE001
+                pass
+            p.setPen(Qt.NoPen)
+        # titulo da grade
+        y = barra.bottom() + 24
+        self._texto(p, QRectF(area.left(), y, 300, 16), "PÁGINAS", 0, MUSGO, fonte=rot_mono)
+        wt = QFontMetrics(rot_mono).horizontalAdvance("PÁGINAS")
+        selo = f"{len(visiveis)} de {len(itens)} na ilha"
+        fs = _fm(10.5, 500, "mono")
+        rb = QRectF(area.left() + wt + 8, y - 1, QFontMetrics(fs).horizontalAdvance(selo) + 14, 17)
+        p.setBrush(QColor("#E7F5C2"))
+        p.drawRoundedRect(rb, 8, 8)
+        self._texto(p, rb, selo, 0, QColor("#3C5214"), alin=Qt.AlignCenter, elide=False, fonte=fs)
+        fr = _fm(12.5, 600)
+        wr = QFontMetrics(fr).horizontalAdvance("Restaurar padrão")
+        rr = QRectF(area.right() - wr, y - 3, wr, 22)
+        self._texto(p, rr, "Restaurar padrão", 0, QColor("#3C5214") if self._sob(rr) else VERDE, fonte=fr, elide=False)
+        self.alvos.append((rr, lambda: (il._menu_padrao(), self.update())))
+        # blocos
+        gap = 9.0
+        cw = (area.width() - 2 * gap) / 3
+        th = 46.0
+        y0 = y + 26
+        movel = arr.get("idx") if arr and arr.get("ativo") else None
         for n, (idx, rotulo) in enumerate(itens):
-            col, lin = divmod(n, metade)
-            r = QRectF(area.left() + col * (col_w + 16), y0 + lin * alt, col_w, alt - 6)
-            visivel = idx == 0 or paginas[idx][0] not in ocultas
-            self._cartao(p, r, 10, forte=self._sob(r))
-            self._texto(p, QRectF(r.left() + 8, r.top(), 22, r.height()), str(n + 1), 8.5, CINZA2, QFont.DemiBold, Qt.AlignCenter)
-            self._texto(p, QRectF(r.left() + 36, r.top(), r.width() - 140, r.height()), rotulo, 9.5,
-                        TINTA2 if visivel else CINZA2, QFont.DemiBold if visivel else QFont.Normal)
-            bts = [("↑", lambda i=idx: (il._menu_mover(i, -1), self.update())),
-                   ("↓", lambda i=idx: (il._menu_mover(i, 1), self.update()))]
-            if idx != 0:
-                bts.append(("Ocultar" if visivel else "Mostrar", lambda i=idx: (il._menu_alternar(i), self.update())))
-            x = r.right() - 8
-            for rot, fn in reversed(bts):
-                w = 56 if len(rot) > 1 else 26
-                br = QRectF(x - w, r.center().y() - 12, w, 24)
-                p.setPen(QPen(LINHA, 1))
-                p.setBrush(QColor("#FFFFFF") if self._sob(br) else Qt.NoBrush)
-                p.drawRoundedRect(br, 12, 12)
-                self._texto(p, br, rot, 8.5, VERDE if rot == "Mostrar" else TINTA2, QFont.DemiBold, Qt.AlignCenter)
-                self.alvos.append((br, fn))
-                x -= w + 6
-        self._botao(p, QRectF(area.left(), y0 + metade * alt + 8, 160, 32), "Restaurar padrão",
-                    lambda: (il._menu_padrao(), self.update()), forte=False)
+            r = QRectF(area.left() + (n % 3) * (cw + gap), y0 + (n // 3) * (th + gap), cw, th)
+            vis = idx == 0 or paginas[idx][0] not in ocultas
+            self._tiles_pag.append((r, idx))
+            if idx == movel:
+                p.setPen(QPen(QColor("#B9C7AC"), 1, Qt.DashLine))
+                p.setBrush(QColor("#EEF3E6"))
+                p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), 12, 12)
+                continue
+            self._bloco_pagina(p, r, idx, rotulo, vis, jl, paginas, il)
+        if movel is not None:
+            r = QRectF(arr["pos"].x() - arr["dx"], arr["pos"].y() - arr["dy"], cw, th)
+            rot = dict(itens).get(movel, "")
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(20, 28, 19, 30))
+            p.drawRoundedRect(r.translated(0, 4), 12, 12)
+            self._bloco_pagina(p, r, movel, rot, movel == 0 or paginas[movel][0] not in ocultas, jl, paginas, None)
+
+    def _bloco_pagina(self, p, r, idx, rotulo, vis, jl, paginas, il) -> None:
+        p.save()
+        if not vis:
+            p.setOpacity(0.65)
+        p.setPen(QPen(LINHA, 1, Qt.SolidLine if vis else Qt.DashLine))
+        p.setBrush(CARTAO if vis else FUNDO)
+        if vis and self._sob(r):
+            p.setBrush(QColor("#EEF3E6"))
+        p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), 12, 12)
+        # alca de arrastar (6 pontinhos)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#A7B39E"))
+        for a in range(3):
+            for b in range(2):
+                p.drawEllipse(QPointF(r.left() + 13 + b * 4.5, r.center().y() - 5 + a * 5), 1.3, 1.3)
+        ic = QRectF(r.left() + 28, r.center().y() - 13, 26, 26)
+        p.setPen(QPen(QColor("#E3E8DB"), 1))
+        p.setBrush(QColor("#FFFFFF"))
+        p.drawRoundedRect(ic, 8, 8)
+        try:
+            jl.desenhar_icone(p, paginas[idx][0], ic.center().x(), ic.center().y(), 4.6, TINTA2)
+        except Exception:  # noqa: BLE001
+            pass
+        self._texto(p, QRectF(ic.right() + 10, r.top(), r.width() - 110, r.height()), rotulo, 0, BRANCO, fonte=_fm(13, 600))
+        if idx == 0:
+            self._texto(p, QRectF(r.right() - 50, r.top(), 38, r.height()), "fixa", 0, CINZA2, fonte=_fm(10.5),
+                        alin=Qt.AlignRight | Qt.AlignVCenter)
+        else:
+            sw = QRectF(r.right() - 46, r.center().y() - 10, 34, 20)
+            p.setPen(Qt.NoPen)
+            p.setBrush(VERDE if vis else LINHA)
+            p.drawRoundedRect(sw, 10, 10)
+            p.setBrush(QColor("#FFFFFF"))
+            p.drawEllipse(QPointF(sw.right() - 10 if vis else sw.left() + 10, sw.center().y()), 8, 8)
+            if il is not None:
+                self.alvos.append((sw.adjusted(-6, -8, 6, 8), lambda i=idx: (il._menu_alternar(i), self.update())))
+        p.restore()
+
+    def _ordem_arrastando(self, itens, arr):
+        """Ordem mostrada enquanto arrasta: o bloco ja aparece onde vai cair (Inicio sempre em primeiro)."""
+        movel = next((it for it in itens if it[0] == arr["idx"]), None)
+        tiles = getattr(self, "_tiles_base", None) or []
+        if movel is None or not tiles:
+            return itens
+        resto = [it for it in itens if it[0] != arr["idx"]]
+        pos = arr["pos"]
+        melhor, dist = 1, 1e18
+        for k, (r, _i) in enumerate(tiles):
+            d = (r.center().x() - pos.x()) ** 2 + (r.center().y() - pos.y()) ** 2
+            if d < dist:
+                melhor, dist = k, d
+        melhor = max(1, min(len(resto), melhor))
+        arr["alvo"] = melhor
+        return resto[:melhor] + [movel] + resto[melhor:]
+
+    def _pag_press(self, pos) -> bool:
+        if self.pagina != "paginas":
+            return False
+        for r, idx in getattr(self, "_tiles_pag", []):
+            if r.contains(pos) and idx != 0:
+                self._tiles_base = list(self._tiles_pag)
+                self._arr_pag = {"idx": idx, "ini": QPointF(pos), "pos": QPointF(pos), "ativo": False,
+                                 "dx": pos.x() - r.left(), "dy": pos.y() - r.top()}
+                return True
+        return False
+
+    def _pag_move(self, pos) -> bool:
+        arr = getattr(self, "_arr_pag", None)
+        if not arr:
+            return False
+        arr["pos"] = QPointF(pos)
+        if not arr["ativo"] and (abs(pos.x() - arr["ini"].x()) + abs(pos.y() - arr["ini"].y())) > 6:
+            arr["ativo"] = True
+        if arr["ativo"]:
+            self.update()
+        return True
+
+    def _pag_soltar(self) -> bool:
+        arr = getattr(self, "_arr_pag", None)
+        if not arr:
+            return False
+        self._arr_pag = None
+        if arr.get("ativo") and "alvo" in arr:
+            try:
+                jl = _jl()
+                seq = [i for i, _ in self.ilha._menu(todas=True)]
+                seq.remove(arr["idx"])
+                seq.insert(arr["alvo"], arr["idx"])
+                jl._salvar_config("menu_ordem", [jl.PAGINAS[i][0] for i in seq])
+                jl._CFG["t"] = 0.0
+                self.ilha.update()
+            except Exception as e:  # noqa: BLE001
+                print("ordem das paginas falhou:", e)
+        self.update()
+        return True
 
     # --- Sobre
     def _pg_sobre(self, p, area, ac) -> None:
+        """Rascunho aprovado em 21/12: cartao verde-limao com o robo grande (como o Inicio) + 4 cartoes de detalhes."""
+        import math
+        import webbrowser
         jl = _jl()
         try:
             versao = jl._versao()
-            cod = jl._texto_codigo(jl._info_codigo())
+            info = jl._info_codigo()
         except Exception:  # noqa: BLE001
-            versao, cod = "", ""
-        self._texto(p, QRectF(area.left(), area.top(), area.width(), 30), "Sobre", 16, BRANCO, QFont.Bold)
-        r = QRectF(area.left(), area.top() + 52, area.width(), 150)
-        self._cartao(p, r, 14)
-        self._texto(p, QRectF(r.left() + 20, r.top() + 16, r.width() - 40, 30), f"Jarvis {versao}", 15, BRANCO, QFont.Bold)
-        self._texto(p, QRectF(r.left() + 20, r.top() + 50, r.width() - 40, 40),
-                    "Assistente de voz para Windows. Ele se atualiza sozinho pelo GitHub quando você abre.", 9, CINZA,
-                    QFont.Normal, Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
-        if cod:
-            self._texto(p, QRectF(r.left() + 20, r.top() + 84, r.width() - 40, 34), cod, 8.5, CINZA2,
-                        QFont.Normal, Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
+            versao, info = "", {}
+        hero = QRectF(area.left(), area.top(), area.width(), 236)
+        p.setPen(QPen(QColor("#A9DA1C"), 1))
+        p.setBrush(LIMA)
+        p.drawRoundedRect(hero.adjusted(0.5, 0.5, -0.5, -0.5), 16, 16)
+        tx = hero.left() + 28
+        larg = hero.width() - 28 - 250
+        self._texto(p, QRectF(tx, hero.top() + 36, larg, 17), "SOBRE O JARVIS", 0, QColor("#35451E"),
+                    fonte=_fm(11, 500, "mono", 1.0))
+        self._texto(p, QRectF(tx, hero.top() + 60, larg, 52), f"Jarvis {versao}".strip(), 0, QColor("#141C13"),
+                    fonte=_fm(42, 700, "grotesk", -1.5))
+        for i, ln in enumerate(("Seu assistente pessoal para Windows.", "Ele se atualiza sozinho pelo GitHub quando você abre.")):
+            self._texto(p, QRectF(tx, hero.top() + 116 + i * 22, larg, 22), ln, 0, QColor("#263819"), fonte=_fm(15))
         procurando = bool(getattr(self.ilha, "_procurando_att", False)) if getattr(self, "ilha", None) else False
-        self._botao(p, QRectF(area.left(), r.bottom() + 16, 220, 34),
-                    "Procurando atualização…" if procurando else "Procurar atualização",
-                    lambda: (getattr(jl, "procurar_atualizacao", lambda: None)(),
-                             QTimer.singleShot(300, self.update),
-                             QTimer.singleShot(4000, self.update),
-                             QTimer.singleShot(12000, self.update)))
+        fb = _fm(13, 600)
+        rot = "Procurando atualização…" if procurando else "Procurar atualização"
+        b1 = QRectF(tx, hero.top() + 172, QFontMetrics(fb).horizontalAdvance(rot) + 36, 38)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#2A3327") if self._sob(b1) else QColor("#141C13"))
+        p.drawRoundedRect(b1, 19, 19)
+        self._texto(p, b1, rot, 0, QColor("#F2F5EC"), alin=Qt.AlignCenter, elide=False, fonte=fb)
+        self.alvos.append((b1, lambda: (getattr(jl, "procurar_atualizacao", lambda: None)(),
+                                        QTimer.singleShot(300, self.update),
+                                        QTimer.singleShot(4000, self.update),
+                                        QTimer.singleShot(12000, self.update))))
+        b2 = QRectF(b1.right() + 10, b1.top(), QFontMetrics(fb).horizontalAdvance("O que mudou") + 36, 38)
+        p.setBrush(QColor(255, 255, 255, 200 if self._sob(b2) else 140))
+        p.drawRoundedRect(b2, 19, 19)
+        self._texto(p, b2, "O que mudou", 0, QColor("#141C13"), alin=Qt.AlignCenter, elide=False, fonte=fb)
+        self.alvos.append((b2, lambda: webbrowser.open("https://github.com/heitormota20-alt/Jarvis/commits/main")))
+        t = time.time() - self._t0
+        self._r_robo = QRectF(hero.right() - 266, hero.top() + 6, 258, hero.height() - 8)
+        p.save()
+        p.setClipRect(hero)
+        p.translate(hero.right() - 262, hero.top() + 14 + math.sin(t * 1.3) * 2.5)
+        p.scale(0.9, 0.9)
+        _robo(p, t)
+        p.restore()
+        # detalhes
+        y = hero.bottom() + 26
+        self._texto(p, QRectF(area.left(), y, 300, 16), "DETALHES", 0, MUSGO, fonte=_fm(10.5, 500, "mono", 1.1))
+        sha = (info.get("sha") or "")[:7]
+        cards = [("VERSÃO", versao or "?", "Número do instalador", None),
+                 ("CÓDIGO", sha or "—", (f"Atualizado em {info['data']}" if info.get("data") else "Sem registro do código"), None),
+                 ("ATUALIZAÇÃO", "Automática", "Ao abrir o Jarvis", None),
+                 ("FEITO POR", "Heitor Mota", "Código no GitHub ↗", "https://github.com/heitormota20-alt/Jarvis")]
+        gap = 14.0
+        cw = (area.width() - 3 * gap) / 4
+        for n, (k, v, d, url) in enumerate(cards):
+            r = QRectF(area.left() + n * (cw + gap), y + 26, cw, 100)
+            self._cartao(p, r, 12, forte=url is not None and self._sob(r))
+            self._texto(p, QRectF(r.left() + 16, r.top() + 16, r.width() - 32, 16), k, 0, MUSGO,
+                        fonte=_fm(10, 500, "mono", 0.9))
+            self._texto(p, QRectF(r.left() + 16, r.top() + 38, r.width() - 32, 24), v, 0, BRANCO, fonte=_fm(17, 600))
+            self._texto(p, QRectF(r.left() + 16, r.top() + 66, r.width() - 32, 20), d, 0, VERDE if url else CINZA,
+                        fonte=_fm(12, 600 if url else 400))
+            if url:
+                self.alvos.append((r, lambda u=url: webbrowser.open(u)))
+        if info.get("msg"):
+            self._texto(p, QRectF(area.left(), y + 140, area.width(), 20), "Última mudança: " + info["msg"], 0, CINZA2,
+                        fonte=_fm(12))
 
     def _restaurar(self) -> None:
         il = self.ilha
@@ -2017,10 +2427,14 @@ class Central(QWidget):
         if a:
             a[1]()
             return
+        if self._pag_press(pos):
+            return
         if pos.y() < 52:
             self.arr_janela = e.globalPosition().toPoint() - self.frameGeometry().topLeft()
 
     def mouseMoveEvent(self, e) -> None:
+        if self._pag_move(e.position()):
+            return
         if self.arr_slider is not None:
             self._mover_slider(e.position().x(), False)
             return
@@ -2034,6 +2448,7 @@ class Central(QWidget):
             self.update()
 
     def mouseReleaseEvent(self, e) -> None:
+        self._pag_soltar()
         if self.arr_slider is not None:
             self._mover_slider(e.position().x(), True)
         self.arr_janela = None
@@ -2043,6 +2458,6 @@ class Central(QWidget):
         self.update()
 
     def wheelEvent(self, e) -> None:
-        if self.pagina in ("atalhos", "rotinas"):
+        if self.pagina in ("atalhos", "rotinas", "conexoes"):
             self.rolagem -= e.angleDelta().y() / 120.0 * 60.0
             self.update()
