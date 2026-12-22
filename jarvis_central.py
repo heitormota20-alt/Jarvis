@@ -762,7 +762,7 @@ class Central(QWidget):
         cfg = _cfg()
         try:
             cer = jv.cerebro_atual()
-            cerebro = "Gemma local (Ollama)" if cer == "local" else jv._PROVS[cer]["nome"]
+            cerebro = "Gemma local (Ollama)" if cer == "local" else jv._nome_prov(cer)
         except Exception:  # noqa: BLE001
             cerebro = "Gemma local"
         try:

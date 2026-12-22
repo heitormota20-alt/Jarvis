@@ -8403,7 +8403,7 @@ def main() -> None:
         print("Depois de uma resposta, voce pode continuar falando por alguns segundos sem repetir o nome.")
 
     if cerebro_atual() != "local":
-        print(f"Cerebro: {_PROVS[cerebro_atual()]['nome']} - Gemma local como reserva")
+        print(f"Cerebro: {_nome_prov(cerebro_atual())} - Gemma local como reserva")
     else:
         print("Cerebro: Gemma local. Aquecendo (so na inicializacao)...")
         def _aquecer():
