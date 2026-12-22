@@ -261,4 +261,11 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
 - [ ] **Cartão da música ao passar o mouse** (branch `cartao-musica`, `jarvis_ilha._aviso_musica_controles`):
   tempos na barra, anterior / tocar-pausar / próxima funcionando (`_musica_acao`), chip Letra (abre a página da
   letra) e volume clicável. O cartão rápido depois de um comando de voz continua o antigo (`_aviso_musica`).
+- [ ] **Central, segunda leva** (branch `central-telas-2`, `jarvis_central.py`): Atalhos (6 blocos grandes, arrastar
+  reordena, sites com ícone, "+ Adicionar"/"Na ilha"), Comportamento (4 grupos com explicação e controles
+  segmentados), Cérebro (um cartão por IA com uso de hoje, Usar este / Colocar chave / Trocar chave; voz em
+  segmentos; nome), Voz (4 estilos grandes, lista das outras vozes, ajuste fino com barrinhas `_voz_definir`),
+  Rotinas (cartões em 2 colunas, passos em etiquetas, ícone do WhatsApp, menu ⋯ com Apagar que confirma, modelos
+  prontos) e Sobre com o robô procurando atualização (`_robo_busca`; ✓ em dia, raio quando baixou;
+  `ilha._att_resultado`).
 

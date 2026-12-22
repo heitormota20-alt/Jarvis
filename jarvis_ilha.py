@@ -8453,6 +8453,7 @@ def iniciar(funcao_jarvis) -> None:
                 r = "erro"
             finally:
                 ilha._procurando_att = False
+            ilha._att_resultado = (r, time.time())         # a Central mostra no robo do Sobre (✓ ou raio)
             cod = _texto_codigo(_info_codigo(buscar=True))
             msg = {"atualizado": "Atualização baixada|||" + (cod + ". " if cod else "") + "Reinicio sozinho em instantes para usar a versão nova.",
                    "em_dia": f"Você já está na versão mais nova|||Jarvis {_versao()}." + (f" {cod}." if cod else ""),
