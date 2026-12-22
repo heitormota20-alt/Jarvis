@@ -8772,12 +8772,12 @@ def iniciar(funcao_jarvis) -> None:
             return
         ilha._procurando_att = True
         ponte.estado.emit("att_info", "Procurando atualização...|||Olhando o GitHub.")
-        try:
-            jv.falar("Procurando atualização.")
-        except Exception:  # noqa: BLE001
-            pass
 
         def run():
+            try:               # a fala vai aqui, fora da tela: falar() gera e toca a voz e travava a ilha e a Central
+                jv.falar("Procurando atualização.")
+            except Exception:  # noqa: BLE001
+                pass
             try:
                 import importlib
                 import jarvis_atualizar
