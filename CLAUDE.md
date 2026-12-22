@@ -318,3 +318,9 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   mouse ficar 6 s longe. Agora `_clique_fora` (chamado no `_sanear`, a cada quadro com a ilha aberta) lê o botão do
   mouse no Windows (`GetAsyncKeyState`) e recolhe na hora se o clique foi fora. Não recolhe com menu aberto, arrastando
   arquivo/volume ou com texto digitado numa caixa da ilha. Falta validar no PC.
+- [ ] **Gmail só de pessoas** (branch `gmail-so-pessoas`, 22/12): "tenho e-mail novo?", "lê o último e-mail", o aviso de
+  e-mail na ilha e o resumo da rotina liam todos os não lidos (Promoções, Social, avisos de sistema). Agora
+  `_gmail_nao_lidos` usa a busca do Gmail por IMAP (`X-GM-RAW "is:unread category:primary -from:noreply ..."`, lista em
+  `_GMAIL_AUTOMATICOS`); se o servidor recusar, volta ao `UNSEEN`. Config `gmail_so_pessoas` (padrão ligado); por voz,
+  "todos os e-mails, inclusive promoções" manda `"todos": true`. Buscar por remetente ("e-mail da Fulana") continua em
+  tudo. Sem chave na Central: a página Comportamento não tem espaço livre. Falta validar no PC.
