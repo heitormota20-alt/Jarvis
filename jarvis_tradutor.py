@@ -328,10 +328,17 @@ class Tradutor(QWidget):
         else:
             self._traduzir()
 
+    def hideEvent(self, e):          # fechou a caixa: para de ler a traducao
+        try:
+            _jv().parar_leitura()
+        except Exception:  # noqa: BLE001
+            pass
+        super().hideEvent(e)
+
     # ---------------------------------------------------------------- botoes
     def _ouvir(self) -> None:
-        if self.traducao:
-            threading.Thread(target=_jv().falar, args=(self.traducao,), daemon=True).start()
+        if self.traducao:      # voz nativa do idioma da traducao, sem segurar o Jarvis (antes travava a escuta)
+            threading.Thread(target=_jv().ler_em_idioma, args=(self.traducao, self.destino), daemon=True).start()
 
     def _copiar(self) -> None:
         if self.traducao:

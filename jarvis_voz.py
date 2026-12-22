@@ -8262,7 +8262,69 @@ def _tocar_gerada(gerada, texto: str) -> None:
         _falar_windows(texto)
 
 
+# ------------------------------------------------ leitura da traducao (voz nativa de cada idioma, sem segurar o Jarvis)
+_VOZ_IDIOMA = {"pt": "pt-BR-FranciscaNeural", "en": "en-US-AriaNeural", "es": "es-ES-ElviraNeural",
+               "ja": "ja-JP-NanamiNeural", "ko": "ko-KR-SunHiNeural", "zh": "zh-CN-XiaoxiaoNeural",
+               "fr": "fr-FR-DeniseNeural", "de": "de-DE-KatjaNeural", "it": "it-IT-ElsaNeural"}
+_LEITURA_CORTE = threading.Event()
+_LEITURA_ID = [0]
+
+
+def parar_leitura() -> None:
+    _LEITURA_CORTE.set()
+
+
+def ler_em_idioma(texto: str, idioma: str = "pt") -> None:
+    """'Ouvir' da caixa de traducao: le com a voz nativa do idioma (ingles com voz americana, japones com voz
+    japonesa...). Corre a parte: nao segura a voz do Jarvis, nao muda o estado da ilha; chamar o Jarvis (ou ele
+    falar qualquer coisa) corta a leitura na hora."""
+    texto = (texto or "").strip()
+    if not texto:
+        return
+    _LEITURA_CORTE.set()                 # uma leitura nova corta a anterior
+    _LEITURA_ID[0] += 1
+    meu = _LEITURA_ID[0]
+    time.sleep(0.05)
+    _LEITURA_CORTE.clear()
+    voz = _VOZ_IDIOMA.get((idioma or "pt")[:2].lower(), _VOZ_IDIOMA["pt"])
+
+    def gerar(trecho):
+        import asyncio
+        import io
+
+        import edge_tts
+        import soundfile as sf
+
+        async def junta():
+            buf = bytearray()
+            async for c in edge_tts.Communicate(trecho, voz).stream():
+                if c.get("type") == "audio":
+                    buf += c["data"]
+            return bytes(buf)
+        dados = asyncio.run(junta())
+        return sf.read(io.BytesIO(dados), dtype="float32")
+
+    partes = [p for p in re.split(r"(?<=[.!?。！？\n])\s*", texto) if p.strip()] or [texto]
+    try:
+        for p in partes:
+            if _LEITURA_CORTE.is_set() or _LEITURA_ID[0] != meu or MUDO[0]:
+                break
+            audio, taxa = gerar(p)
+            if _LEITURA_CORTE.is_set() or _LEITURA_ID[0] != meu:
+                break
+            sd.play(audio, taxa)
+            fim = time.time() + len(audio) / float(taxa) + 0.1
+            while time.time() < fim:                 # espera em pedacinhos: o corte para na hora
+                if _LEITURA_CORTE.is_set() or _LEITURA_ID[0] != meu:
+                    sd.stop()
+                    return
+                time.sleep(0.05)
+    except Exception as e:  # noqa: BLE001
+        print("[tradutor] nao consegui ler:", str(e)[:120])
+
+
 def _falar_sem_trava(texto: str) -> None:
+    _LEITURA_CORTE.set()                 # o Jarvis vai falar: corta a leitura da traducao, se houver
     _CORTE_FALA.clear()
     t_fala = time.time()
     _ui("pensando", texto)  # enquanto a voz e gerada
