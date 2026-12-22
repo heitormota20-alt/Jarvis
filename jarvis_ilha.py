@@ -1528,7 +1528,8 @@ class Ilha(QWidget):
                 self.calc = json.loads(texto)
             except Exception:  # noqa: BLE001
                 return
-            dur = 10.0 if self.calc.get("final") else 6.0
+            # vazio ("Jarvis, calcule") espera voce comecar a falar; durante a fala cada pedaco renova
+            dur = 10.0 if self.calc.get("final") else (20.0 if not self.calc.get("expr") else 8.0)
             if self.aviso and self.aviso.get("tipo") == "calc":
                 self.aviso["t_ini"], self.aviso["dur"] = time.time(), dur
             else:                                   # aparece na hora, na frente de qualquer outro cartao

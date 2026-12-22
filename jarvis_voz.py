@@ -6211,12 +6211,16 @@ class Ouvinte:
                     if len(fala) >= 14:          # 1,4 s sem o nome: nao e com o Jarvis, para de reler
                         est["parar"] = True
                     return
-                r = CALC.conta_ao_vivo(resto if ouviu else texto, modo_calc=time.time() < CALC_MODO[0])
-                if r:
+                modo = time.time() < CALC_MODO[0]
+                r = CALC.conta_ao_vivo(resto if ouviu else texto, modo_calc=modo)
+                if r and r.get("expr"):
                     est["conta"] = True
-                    _ui("calc_vivo", json.dumps({**r, "final": False}, ensure_ascii=False))
-                elif est.get("conta") is None and len(fala) >= 25:
-                    est["parar"] = True          # 2,5 s e nada de conta: e outro pedido
+                    if r["expr"] != est.get("ultima"):
+                        est["ultima"] = r["expr"]
+                        print(f"   [calc] ao vivo: {r['expr']}" + (f" = {r['valor']}" if r.get("valor") else ""))
+                        _ui("calc_vivo", json.dumps({**r, "final": False}, ensure_ascii=False))
+                elif est.get("conta") is None and len(fala) >= 25 and not modo:
+                    est["parar"] = True          # 2,5 s e nada de conta: e outro pedido (com a calculadora aberta, segue tentando)
             except Exception:  # noqa: BLE001
                 est["parar"] = True
             finally:

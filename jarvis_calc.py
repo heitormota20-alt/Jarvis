@@ -146,6 +146,11 @@ _OPS = [(r"\bmais\b|\+", "+"), (r"\bmenos\b|(?<=\d)\s*-\s*(?=\d)", "-"), (r"\bve
         (r"\bdividido (?:por|pra)\b|/|÷", "/"), (r"\belevado (?:a|ao)\b|\^", "**")]
 
 
+# so na calculadora ao vivo: operador falado pela metade ("667 dividido", "3 multiplicado por")
+_OPS_FALA = [(r"\bdivid(?:ido|e|ir|a)\b", "/"), (r"\bmultiplicad[oa](?: (?:por|pra))?\b", "*"), (r"\belevado\b", "**"),
+             (r"\b(?:\+|-|\*|/|\*\*)\s+(?:por|pra|a|ao)\b", lambda m: m.group(0).split()[0])]
+
+
 def _conta(t: str) -> str | None:
     t = re.sub(r"^(?:jarvis,? )?(?:quanto (?:e|da|fica|sao)|calcula|calcule|faz a conta|qual (?:e )?o resultado de)\s*", "", t).strip(" ?=")
     # porcentagem: "15 por cento de 200" / "15% de 200"
@@ -192,6 +197,48 @@ _PALAVRA_NUM = {"zero": 0, "um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "
                 "catorze": 14, "quinze": 15, "dezesseis": 16, "dezessete": 17, "dezoito": 18, "dezenove": 19,
                 "vinte": 20, "trinta": 30, "quarenta": 40, "cinquenta": 50, "cem": 100}
 _SIMBOLO = {"+": "+", "-": "−", "*": "×", "/": "÷", "**": "^", "(": "(", ")": ")"}
+_UNID = {"zero": 0, "um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4, "cinco": 5, "seis": 6, "sete": 7,
+         "oito": 8, "nove": 9, "dez": 10, "onze": 11, "doze": 12, "treze": 13, "quatorze": 14, "catorze": 14,
+         "quinze": 15, "dezesseis": 16, "dezessete": 17, "dezoito": 18, "dezenove": 19, "vinte": 20, "trinta": 30,
+         "quarenta": 40, "cinquenta": 50, "sessenta": 60, "setenta": 70, "oitenta": 80, "noventa": 90, "cem": 100,
+         "cento": 100, "duzentos": 200, "duzentas": 200, "trezentos": 300, "trezentas": 300, "quatrocentos": 400,
+         "quatrocentas": 400, "quinhentos": 500, "quinhentas": 500, "seiscentos": 600, "seiscentas": 600,
+         "setecentos": 700, "setecentas": 700, "oitocentos": 800, "oitocentas": 800, "novecentos": 900,
+         "novecentas": 900}
+_GRANDE = {"mil": 1000, "milhao": 10 ** 6, "milhoes": 10 ** 6, "bilhao": 10 ** 9, "bilhoes": 10 ** 9}
+
+
+def extenso_para_digitos(t: str) -> str:
+    """'seiscentos e sessenta e sete mil trezentos e cinquenta e quatro mais dois' -> '667354 mais 2'.
+    O 'e' so vira parte do numero quando fica entre duas palavras de numero."""
+    pal = t.split()
+    out, i = [], 0
+    while i < len(pal):
+        w = pal[i]
+        if w in _UNID or (w in _GRANDE and w == "mil"):
+            total, atual, j = 0, 0, i
+            while j < len(pal):
+                x = pal[j]
+                if x in _UNID:
+                    atual += _UNID[x]
+                elif x in _GRANDE:
+                    total += max(atual, 1) * _GRANDE[x]
+                    atual = 0
+                elif x == "e" and j + 1 < len(pal) and (pal[j + 1] in _UNID or pal[j + 1] in _GRANDE) and j > i:
+                    pass
+                else:
+                    break
+                j += 1
+            out.append(str(total + atual))
+            i = j
+        else:
+            out.append(w)
+            i += 1
+    return " ".join(out)
+
+
+_ENCHIMENTO = {"e", "para", "pra", "mim", "por", "favor", "igual", "a", "o", "da", "de", "do", "ai", "entao", "quanto",
+               "fica", "isso", "tudo", "resultado", "conta", "jarvis", "ne", "eh", "hum", "ahn", "tipo"}
 _RE_INICIO_CONTA = re.compile(r"^(?:jarvis,? )?(?:quanto (?:e|da|fica|sao)|calcula|calcule|faz a conta|"
                               r"qual (?:e )?o resultado de|soma|some|multiplica|multiplique)\b")
 
@@ -211,19 +258,26 @@ def conta_ao_vivo(fala: str, modo_calc: bool = False) -> dict | None:
     t = re.sub(r"\b(\d[\d.,]*)\s+(?:com|e)\s+(?=\d)", r"\1 mais ", t)
     t = re.sub(r"\be (?:divide|divida|dividir)(?: (?:por|pra|tudo por))?\b", " ) dividido por", t)
     t = re.sub(r"\be (?:multiplica|multiplique)(?: (?:por|tudo por))?\b|\be vezes\b", " ) vezes", t)
-    t = re.sub(r"\b(" + "|".join(_PALAVRA_NUM) + r")\b", lambda m: str(_PALAVRA_NUM[m.group(1)]), t)
+    t = extenso_para_digitos(t)
     expr = t
-    for pad, op in _OPS:
+    for pad, op in _OPS + _OPS_FALA:
         expr = re.sub(pad, f" {op} ", expr)
     toks = [x for x in expr.replace("(", " ( ").replace(")", " ) ").split() if x]
     saida, vis = [], []
-    for x in toks:
+    for k, x in enumerate(toks):
         if x in _SIMBOLO:
+            if saida and saida[-1] in ("+", "-", "*", "/", "**") and x in ("+", "-", "*", "/", "**"):
+                saida[-1], vis[-1] = x, _SIMBOLO[x]      # "dividido... vezes": vale o ultimo operador
+                continue
             saida.append(x)
             vis.append(_SIMBOLO[x])
             continue
         n = _num(x)
         if n is None:
+            if modo_calc and (x in _ENCHIMENTO or not re.search(r"\d", x)):
+                continue                 # calculadora aberta: palavra solta ("para mim", "hum") nao atrapalha
+            if k == len(toks) - 1 and saida:
+                continue                 # fala ainda pela metade: a ultima palavra pode estar sendo dita
             return None                  # palavra no meio: nao e conta
         saida.append(repr(n))
         vis.append(_fmt(n, 4))
