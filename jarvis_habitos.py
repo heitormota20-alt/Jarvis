@@ -608,14 +608,14 @@ def _sino_suave() -> None:
         if _SINO[0] is None:
             def nota(freq, dur, amp):
                 t = np.arange(int(taxa * dur)) / taxa
-                env = np.minimum(1.0, t / 0.02) * np.exp(-t * 3.2)          # entra devagar e some aos poucos
+                env = np.minimum(1.0, t / 0.02) * np.exp(-t * 7.5)          # entra macio e some rapido
                 onda = np.sin(2 * np.pi * freq * t) + 0.18 * np.sin(2 * np.pi * 2 * freq * t) \
                     + 0.06 * np.sin(2 * np.pi * 3.01 * freq * t)
                 return amp * env * onda
-            total = int(taxa * 2.2)
+            total = int(taxa * 0.95)
             som = np.zeros(total)
-            for atraso, freq in ((0.0, 523.25), (0.22, 659.25), (0.44, 783.99)):   # do, mi, sol (acorde maior)
-                n = nota(freq, 1.6, 0.09)
+            for atraso, freq in ((0.0, 523.25), (0.11, 659.25), (0.22, 783.99)):   # do, mi, sol (acorde maior)
+                n = nota(freq, 0.7, 0.09)
                 i = int(taxa * atraso)
                 som[i:i + len(n)] += n[: total - i]
             som *= 0.9 / max(1e-6, np.abs(som).max()) * 0.25                     # volume baixo

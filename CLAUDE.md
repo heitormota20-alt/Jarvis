@@ -349,5 +349,5 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   conta sem "quanto é" ("2535 mais 365 dividido por 3"). Falta validar no PC.
 - [ ] **Som suave no fim do foco** (branch `foco-som-suave`, 22/12): o fim do bloco de foco e da pausa tocava 3 apitos de 1100 Hz
   (`winsound.Beep`), estridentes. Agora `jarvis_habitos._sino_suave`: acorde de sino (dó-mi-sol, 523/659/784 Hz) com entrada
-  macia e decaimento de ~1,6 s, volume baixo, pelo sounddevice. Config `som_foco`: "suave" (padrão), "apito" (o antigo) ou
+  macia, menos de 1 s, volume baixo, pelo sounddevice. Config `som_foco`: "suave" (padrão), "apito" (o antigo) ou
   "nenhum". Lembretes e alarmes continuam com o apito de antes de propósito. Falta validar no PC.
