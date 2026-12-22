@@ -343,3 +343,7 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   `jarvis_calc.conta_ao_vivo` entende "soma X com Y e divide por Z" = (X+Y)/Z e números por extenso até 100. A resposta
   falada usa o mesmo valor do cartão. Trava `_TRAVA_DECODE` no `jarvis_stt` (um Parakeet por vez). Config `calc_ao_vivo`.
   Renderizado fora da tela; falta validar no PC.
+- [ ] **"Jarvis, calcule"** (branch `calcule-abre`, 22/12, ideia do dono): "calcule", "calcula aí", "abre a calculadora" ou "faz
+  uma conta" sozinhos (`_RE_SO_CALCULE`) abrem o cartão da calculadora vazio ("Fale a conta"), falam "Pode falar a conta" e
+  deixam o microfone aberto 15 s sem precisar do nome. `CALC_MODO` (20 s) faz o `conta_ao_vivo(..., modo_calc=True)` aceitar a
+  conta sem "quanto é" ("2535 mais 365 dividido por 3"). Falta validar no PC.

@@ -196,14 +196,14 @@ _RE_INICIO_CONTA = re.compile(r"^(?:jarvis,? )?(?:quanto (?:e|da|fica|sao)|calcu
                               r"qual (?:e )?o resultado de|soma|some|multiplica|multiplique)\b")
 
 
-def conta_ao_vivo(fala: str) -> dict | None:
+def conta_ao_vivo(fala: str, modo_calc: bool = False) -> dict | None:
     """Para a calculadora que aparece enquanto a pessoa fala (texto ainda incompleto).
     {"expr": "2.535 + 365 ÷ 3", "valor": "2.656,67" ou "", "pronta": bool}; None se nao parece conta."""
     t = _norm(fala).rstrip(".!?=")
     t = re.sub(r"^jarvis[, ]+", "", t)
     if _cambio_parece(t):
         return None
-    comeco = bool(_RE_INICIO_CONTA.match(t))
+    comeco = modo_calc or bool(_RE_INICIO_CONTA.match(t))   # modo_calc: abriu a calculadora antes
     t = re.sub(r"^(?:quanto (?:e|da|fica|sao)|calcula|calcule|faz a conta|qual (?:e )?o resultado de)\s*", "", t)
     # "soma 2535 com 365 e divide por 3" = (2535 + 365) / 3: a ordem falada vale
     agrupa = bool(re.search(r"\be (?:divide|divida|dividir|multiplica|multiplique|vezes)\b", t))

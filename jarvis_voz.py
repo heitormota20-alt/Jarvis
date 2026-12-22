@@ -4913,6 +4913,7 @@ def atalho_direto(fala: str):
         except Exception:  # noqa: BLE001
             viva = None
         if viva and viva.get("pronta"):
+            CALC_MODO[0] = 0.0
             _ui("calc_vivo", json.dumps({**viva, "final": True}, ensure_ascii=False))
             v = viva["valor"]
             r_calc = "Essa conta não dá: divisão por zero." if v == "divisão por zero" else f"Dá {v}."
@@ -6035,6 +6036,11 @@ def microfones():
         return []
 
 
+CALC_MODO = [0.0]     # ate quando qualquer fala vale como conta ("Jarvis, calcule" abre a calculadora)
+_RE_SO_CALCULE = re.compile(r"(?:(?:abre|abrir|abra|mostra|liga)\s+(?:a\s+)?)?(?:calcule|calcula|calcular|calculadora|faz uma conta|"
+                            r"faca uma conta|conta)(?:\s+(?:ai|ae|pra mim|para mim|por favor))*")
+
+
 class Ouvinte:
     """Microfone sempre aberto: nada do que voce fala se perde entre uma resposta e outra."""
 
@@ -6147,7 +6153,7 @@ class Ouvinte:
                     if len(fala) >= 14:          # 1,4 s sem o nome: nao e com o Jarvis, para de reler
                         est["parar"] = True
                     return
-                r = CALC.conta_ao_vivo(resto if ouviu else texto)
+                r = CALC.conta_ao_vivo(resto if ouviu else texto, modo_calc=time.time() < CALC_MODO[0])
                 if r:
                     est["conta"] = True
                     _ui("calc_vivo", json.dumps({**r, "final": False}, ensure_ascii=False))
@@ -8308,6 +8314,16 @@ def main() -> None:
                 esperando_ate = 0.0
                 fala = resto if ouviu else fala
             fala = _refinar_pedido(audio, fala)
+
+            # "Jarvis, calcule" / "abre a calculadora": abre o cartao vazio e o microfone para voce ditar a conta
+            if CALC is not None and _RE_SO_CALCULE.fullmatch(_sem_acento(fala.lower()).strip(" .!?,")):
+                print(f"Voce: {fala}")
+                CALC_MODO[0] = time.time() + 20
+                _ui("calc_vivo", json.dumps({"expr": "", "valor": "", "pronta": False, "final": False}))
+                falar(random.choice(["Pode falar a conta.", "Manda a conta.", "Fala os números."]))
+                esperando_ate = time.time() + 15
+                _ui("ouvindo")
+                continue
 
             print(f"Voce: {fala}")
             registrar_chat("voce", fala, "voz")

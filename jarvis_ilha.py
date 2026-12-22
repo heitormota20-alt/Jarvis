@@ -3394,6 +3394,11 @@ class Ilha(QWidget):
         fm = QFontMetrics(p.font())
         cursor = "|" if int(time.time() * 2) % 2 == 0 else " "
         caixa = QRectF(x, r.top() + 34, larg, 36)
+        if not expr:                                  # "Jarvis, calcule": cartao vazio esperando a conta
+            p.setPen(QColor(110, 110, 110))
+            expr_vazia = "Fale a conta"
+            p.drawText(caixa.adjusted(0, 0, -fm.horizontalAdvance("|") - 4, 0), Qt.AlignRight | Qt.AlignVCenter, expr_vazia)
+            p.setPen(QColor(242, 242, 242))
         texto_vis = fm.elidedText(expr, Qt.ElideLeft, int(larg - fm.horizontalAdvance("|") - 2))
         p.drawText(caixa.adjusted(0, 0, -fm.horizontalAdvance("|") - 2, 0), Qt.AlignRight | Qt.AlignVCenter, texto_vis)
         p.setPen(QColor("#C6FA33"))
