@@ -1701,7 +1701,8 @@ def _resposta_em_portugues(consulta: str, rapida: dict) -> str:
     """Uma IA so, uma tentativa: o Groq (o mais rapido; o Gemini se nao houver chave do Groq) le os resultados e
     responde em portugues. Sem troca de IA e sem Gemma: se nao responder em 4 s, vale o melhor trecho em portugues."""
     trechos = "\n".join(f"- {t}" for t in (rapida.get("trechos") or [])[:4])
-    prov = next((p for p in ("groq", "gemini") if _chave_prov(p) and _DESCANSO.get(p, 0) < time.time()), "")
+    prov = next((p for p in ("groq", "gemini") if _chave_prov(p) and not _chave_recusada(p)
+                 and _DESCANSO.get(p, 0) < time.time()), "")
     saida = [""]
     if prov and trechos:
         pedido = ("Responda a pergunta em portugues do Brasil, em 1 ou 2 frases curtas e naturais, usando SOMENTE os "
@@ -6037,8 +6038,11 @@ def microfones():
 
 
 CALC_MODO = [0.0]     # ate quando qualquer fala vale como conta ("Jarvis, calcule" abre a calculadora)
-_RE_SO_CALCULE = re.compile(r"(?:(?:abre|abrir|abra|mostra|liga)\s+(?:a\s+)?)?(?:calcule|calcula|calcular|calculadora|faz uma conta|"
-                            r"faca uma conta|conta)(?:\s+(?:ai|ae|pra mim|para mim|por favor))*")
+_RE_SO_CALCULE = re.compile(
+    r"(?:(?:me\s+)?(?:ajuda|ajude)\s+(?:a|com)\s+)?(?:(?:abre|abrir|abra|mostra|liga|usa|quero|preciso)\s+(?:de\s+)?(?:a\s+|uma\s+)?)?"
+    r"(?:(?:um|uma)\s+)?(?:calcule|calcula|calcular|calculadora|calculo|conta|continha|"
+    r"(?:faz|faca|fazer|faça|resolve|resolva)\s+(?:um|uma|uns|umas|essa|esse|a|o)?\s*(?:calculo|calculos|conta|contas|continha|continhas))"
+    r"(?:\s+(?:ai|ae|pra mim|para mim|por favor|rapidinho|rapido|ai pra mim))*")
 
 
 class Ouvinte:
@@ -6725,7 +6729,7 @@ def _modelo_nuvem(prov: str) -> str:
     return m
 
 
-_GEMINI_ESPERA = 15                       # s; o Gemini normal responde em 1-3 s
+_GEMINI_ESPERA = 7                        # s; o Gemini normal responde em 1-3 s (15 s deixava a resposta em ~17 s)
 _GEMINI_LEVE = "gemini-flash-lite-latest"  # reserva quando o modelo principal esta lotado
 _GEMINI_LOTADO_ATE = [0.0]                 # ate quando pular o principal (lotou ha menos de 10 min)
 
@@ -6810,10 +6814,34 @@ _AVISO_TROCA = [0.0]
 _DESCANSO: dict = {}   # prov -> ate quando pular (chave recusada: 30 min; lotada/limite: 2 min)
 
 
+def _fim_chave(prov: str) -> str:
+    return (_chave_prov(prov) or "")[-6:]
+
+
+def _chave_recusada(prov: str) -> bool:
+    """A chave salva dessa IA ja foi recusada (401/403)? Fica de fora ate a pessoa trocar a chave."""
+    fim = _fim_chave(prov)
+    return bool(fim) and (_config().get("ia_chave_recusada") or {}).get(prov) == fim
+
+
 def _por_de_descanso(prov: str, e: BaseException) -> None:
     t = str(e).lower()
     cod = getattr(e, "code", None)
-    if cod in (401, 403) or " 401" in t or " 403" in t:
+    if (cod in (401, 403) or " 401" in t or " 403" in t) and ("invalid" in t or "key" in t or cod == 401 or " 401" in t):
+        _DESCANSO[prov] = time.time() + 1800
+        try:     # lembra entre aberturas: nao tenta de novo a cada pedido (cada tentativa atrasava a resposta)
+            c = _config()
+            rec = dict(c.get("ia_chave_recusada") or {})
+            if rec.get(prov) != _fim_chave(prov):
+                rec[prov] = _fim_chave(prov)
+                c["ia_chave_recusada"] = rec
+                _salvar_config(c)
+                nome = _PROVS.get(prov, {}).get("nome", prov)
+                _ui("resposta", f"Chave do {nome} recusada|||O {nome} não aceitou a chave salva. Gere uma nova e troque em "
+                                f"Central > Cérebro. Enquanto isso, uso as outras IAs.|||Cérebro")
+        except Exception:  # noqa: BLE001
+            pass
+    elif cod in (401, 403) or " 401" in t or " 403" in t:
         _DESCANSO[prov] = time.time() + 1800
     elif cod in (429, 503) or " 429" in t or " 503" in t or "high demand" in t:
         _DESCANSO[prov] = time.time() + 120
@@ -6825,6 +6853,7 @@ def _nuvens_em_ordem(principal: str) -> list:
     ordem = [principal] if principal in _PROVS else []
     if _config().get("trocar_ia_sozinho", True) is not False:
         ordem += [p for p in ("gemini", "groq", "openai", "claude") if p not in ordem and _chave_prov(p)]
+    ordem = [p for p in ordem if not _chave_recusada(p)] or ordem
     agora = time.time()
     livres = [p for p in ordem if _DESCANSO.get(p, 0) < agora]
     return livres or ordem
@@ -6843,7 +6872,6 @@ def _nuvem_com_reserva(mensagens, tokens, json_modo, principal: str) -> str:
                     _AVISO_TROCA[0] = time.time()
                     nome = _PROVS.get(principal, {}).get("nome", "Gemma local") if principal else "Gemma local"
                     print(f"({nome} falhou: respondi com o {_PROVS[p]['nome']})")
-                    _ui("resposta", f"Troquei de IA|||{nome} não respondeu; usei o {_PROVS[p]['nome']}.|||Cérebro")
                 return r
         except Exception as e:  # noqa: BLE001
             print(f"({_PROVS[p]['nome']} indisponivel: {str(e)[:80]})")

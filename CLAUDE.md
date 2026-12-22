@@ -347,3 +347,9 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   uma conta" sozinhos (`_RE_SO_CALCULE`) abrem o cartão da calculadora vazio ("Fale a conta"), falam "Pode falar a conta" e
   deixam o microfone aberto 15 s sem precisar do nome. `CALC_MODO` (20 s) faz o `conta_ao_vivo(..., modo_calc=True)` aceitar a
   conta sem "quanto é" ("2535 mais 365 dividido por 3"). Falta validar no PC.
+- [ ] **Calculadora pela fala comum e cérebro sem tropeço** (branch `calcule-frases`, 22/12): no PC, "faz um cálculo para mim"
+  foi para o cérebro e levou 17 s (Groq 401 + Gemini lento) e mostrou "Troquei de IA". Agora `_RE_SO_CALCULE` aceita "faz um
+  cálculo", "resolve essa conta", "preciso fazer uma conta", "me ajuda com uma conta", "quero uma calculadora". Chave recusada
+  (401) fica guardada em `ia_chave_recusada` (fim da chave) e essa IA é pulada até a chave mudar (`_chave_recusada`), com um
+  aviso único "Chave do X recusada · troque em Central > Cérebro". O cartão "Troquei de IA" saiu (só no log).
+  `_GEMINI_ESPERA` 15 → 7 s. Falta validar no PC.
