@@ -220,6 +220,9 @@ def iniciar(avisar=None) -> None:
         preparar_parakeet(avisar if m == "parakeet" and not parakeet_instalado() else None)
 
 
+_TRAVA_DECODE = threading.Lock()
+
+
 def usar_parakeet() -> bool:
     return motor() in ("parakeet", "auto") and _MODELO[0] is not None
 
@@ -230,10 +233,11 @@ def transcrever_parakeet(audio) -> str | None:
     if m is None:
         return None
     try:
-        s = m.create_stream()
-        s.accept_waveform(TAXA, audio)
-        m.decode_stream(s)
-        return str(s.result.text or "").strip()
+        with _TRAVA_DECODE:        # a calculadora ao vivo rele pedacos em outra thread: um por vez
+            s = m.create_stream()
+            s.accept_waveform(TAXA, audio)
+            m.decode_stream(s)
+            return str(s.result.text or "").strip()
     except Exception as e:  # noqa: BLE001
         print("   Parakeet falhou:", str(e)[:120])
         return None

@@ -336,3 +336,10 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   og:image do primeiro site; o log mostra "[busca] foto: ok/sem foto". Central > Cérebro: `_registrar_limite` guarda o
   código da última resposta (`status`, `status_t`) e o cartão mostra "Chave recusada às HH:MM" (401/403), "Lotada" (429/503)
   ou "✓ ok às HH:MM". No log do PC (22/12, 01:5x) o Groq respondia **401 Invalid API Key**: a chave salva é inválida.
+- [ ] **Calculadora ao vivo** (branch `calculadora-ao-vivo`, 22/12, rascunho aprovado): enquanto você fala uma conta, a ilha
+  mostra o cartão `calc` (`_aviso_calc`, aparece até no estado "ouvindo") com a conta sendo escrita e o resultado parcial;
+  no fim, o resultado grande em verde e clique copia. `Ouvinte._parcial` relê o áudio a cada ~0,6 s com o Parakeet (só ele;
+  com Whisper/Groq não há parcial), só depois do nome ou com o Jarvis acordado, e para se em 2,5 s não for conta.
+  `jarvis_calc.conta_ao_vivo` entende "soma X com Y e divide por Z" = (X+Y)/Z e números por extenso até 100. A resposta
+  falada usa o mesmo valor do cartão. Trava `_TRAVA_DECODE` no `jarvis_stt` (um Parakeet por vez). Config `calc_ao_vivo`.
+  Renderizado fora da tela; falta validar no PC.

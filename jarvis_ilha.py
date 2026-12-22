@@ -1523,6 +1523,22 @@ class Ilha(QWidget):
                                  "texto": linha + (f"\nMais usam: {d['quem']}" if d.get("quem") else ""), "tipo": "saude",
                                  "dur": 14.0, "botoes": [("Ver sistema", False, ver), ("Otimizar", True, otimizar)]})
             return
+        if estado == "calc_vivo":                   # calculadora ao vivo: a conta vai aparecendo enquanto voce fala
+            try:
+                self.calc = json.loads(texto)
+            except Exception:  # noqa: BLE001
+                return
+            dur = 10.0 if self.calc.get("final") else 6.0
+            if self.aviso and self.aviso.get("tipo") == "calc":
+                self.aviso["t_ini"], self.aviso["dur"] = time.time(), dur
+            else:                                   # aparece na hora, na frente de qualquer outro cartao
+                self.avisos = [a for a in self.avisos if a.get("tipo") != "calc"]
+                if self.aviso:
+                    self.avisos.insert(0, self.aviso)
+                self.aviso = {"app": "Calculadora", "titulo": "", "texto": "", "tipo": "calc", "w": 360.0, "h": 104.0,
+                              "dur": dur, "t_ini": time.time()}
+            self.update()
+            return
         if estado == "hora_card":                   # "que horas sao?": cartao do relogio (modelo do Kobi)
             self._cartao_unico({"app": "Relógio", "titulo": "", "texto": "", "tipo": "hora", "w": 330.0, "h": 96.0, "dur": 6.0})
             return
@@ -1820,6 +1836,8 @@ class Ilha(QWidget):
         av = self.aviso
         if not av and self._previa_ok():
             return self._previa()
+        if av and av.get("tipo") == "calc":
+            return av                               # a calculadora aparece tambem enquanto ele ouve
         if not av or self.estado == "ouvindo" or (self.estado == "pensando" and av["tipo"] not in ("noticias", "zap", "zapmsg", "musica", "hora")):
             return None
         if self.estado == "falando" and av["tipo"] not in ("resposta", "clima", "noticias", "zap", "zapmsg", "musica", "hora"):
@@ -3341,6 +3359,49 @@ class Ilha(QWidget):
     _MESES_LONGOS = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro",
                      "outubro", "novembro", "dezembro")
 
+    def _aviso_calc(self, p, r):
+        """Calculadora ao vivo (rascunho aprovado em 22/12): a conta enquanto voce fala; no fim, o resultado em verde."""
+        d = getattr(self, "calc", None) or {}
+        final = bool(d.get("final"))
+        x, larg = r.left() + 18, r.width() - 36
+        p.setPen(Qt.NoPen)
+        if not final:                                 # ponto verde de "ouvindo" piscando de leve
+            a = 140 + int(115 * (0.5 + 0.5 * math.sin(time.time() * 6)))
+            p.setBrush(QColor(198, 250, 51, a))
+            p.drawEllipse(QPointF(x + 4, r.top() + 19), 4, 4)
+        p.setPen(QColor(138, 138, 138))
+        p.setFont(fonte(7.5))
+        rot = "Calculadora · clique para copiar" if final else "Ouvindo · calculadora"
+        p.drawText(QRectF(x + (0 if final else 14), r.top() + 11, larg, 16), Qt.AlignLeft | Qt.AlignVCenter, rot)
+        expr = str(d.get("expr", ""))
+        valor = str(d.get("valor", ""))
+        if final and valor:
+            p.setPen(QColor(154, 154, 154))
+            p.setFont(fonte(10))
+            p.drawText(QRectF(x, r.top() + 32, larg, 20), Qt.AlignRight | Qt.AlignVCenter,
+                       QFontMetrics(p.font()).elidedText(expr, Qt.ElideLeft, int(larg)))
+            p.setPen(QColor("#C6FA33"))
+            p.setFont(fonte(20, QFont.Bold))
+            p.drawText(QRectF(x, r.top() + 52, larg, 40), Qt.AlignRight | Qt.AlignVCenter, valor)
+
+            def copiar(v=valor):
+                QGuiApplication.clipboard().setText(v.replace(".", ""))
+                self.empurrar_aviso({"app": "Calculadora", "titulo": "Copiado", "texto": v, "tipo": "notif", "dur": 2.5})
+            self.alvos_aviso.append((QRectF(r), copiar))
+            return
+        p.setPen(QColor(242, 242, 242))
+        p.setFont(fonte(16, QFont.DemiBold))
+        fm = QFontMetrics(p.font())
+        cursor = "|" if int(time.time() * 2) % 2 == 0 else " "
+        caixa = QRectF(x, r.top() + 34, larg, 36)
+        texto_vis = fm.elidedText(expr, Qt.ElideLeft, int(larg - fm.horizontalAdvance("|") - 2))
+        p.drawText(caixa.adjusted(0, 0, -fm.horizontalAdvance("|") - 2, 0), Qt.AlignRight | Qt.AlignVCenter, texto_vis)
+        p.setPen(QColor("#C6FA33"))
+        p.drawText(caixa, Qt.AlignRight | Qt.AlignVCenter, cursor)
+        p.setPen(QColor(138, 138, 138))
+        p.setFont(fonte(9))
+        p.drawText(QRectF(x, r.top() + 72, larg, 18), Qt.AlignRight | Qt.AlignVCenter, f"= {valor}" if valor else "…")
+
     def _aviso_hora(self, p, r):
         """Cartao do relogio (modelo do Kobi): mostrador, dia da semana, hora grande e data por extenso."""
         agora = time.localtime()
@@ -3750,6 +3811,9 @@ class Ilha(QWidget):
                 self._aviso_musica(p, r, t)
             if av.get("_previa"):
                 self.alvos_aviso.append((QRectF(r), lambda: self._abrir_painel(1)))       # clique: painel na pagina da musica
+            return None
+        if av["tipo"] == "calc":
+            self._aviso_calc(p, r)
             return None
         if av["tipo"] == "hora":
             self._aviso_hora(p, r)

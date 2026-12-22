@@ -187,6 +187,77 @@ def _conta(t: str) -> str | None:
     return f"Dá {_fmt(v, 4)}."
 
 
+_PALAVRA_NUM = {"zero": 0, "um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4, "cinco": 5, "seis": 6,
+                "sete": 7, "oito": 8, "nove": 9, "dez": 10, "onze": 11, "doze": 12, "treze": 13, "quatorze": 14,
+                "catorze": 14, "quinze": 15, "dezesseis": 16, "dezessete": 17, "dezoito": 18, "dezenove": 19,
+                "vinte": 20, "trinta": 30, "quarenta": 40, "cinquenta": 50, "cem": 100}
+_SIMBOLO = {"+": "+", "-": "−", "*": "×", "/": "÷", "**": "^", "(": "(", ")": ")"}
+_RE_INICIO_CONTA = re.compile(r"^(?:jarvis,? )?(?:quanto (?:e|da|fica|sao)|calcula|calcule|faz a conta|"
+                              r"qual (?:e )?o resultado de|soma|some|multiplica|multiplique)\b")
+
+
+def conta_ao_vivo(fala: str) -> dict | None:
+    """Para a calculadora que aparece enquanto a pessoa fala (texto ainda incompleto).
+    {"expr": "2.535 + 365 ÷ 3", "valor": "2.656,67" ou "", "pronta": bool}; None se nao parece conta."""
+    t = _norm(fala).rstrip(".!?=")
+    t = re.sub(r"^jarvis[, ]+", "", t)
+    if _cambio_parece(t):
+        return None
+    comeco = bool(_RE_INICIO_CONTA.match(t))
+    t = re.sub(r"^(?:quanto (?:e|da|fica|sao)|calcula|calcule|faz a conta|qual (?:e )?o resultado de)\s*", "", t)
+    # "soma 2535 com 365 e divide por 3" = (2535 + 365) / 3: a ordem falada vale
+    agrupa = bool(re.search(r"\be (?:divide|divida|dividir|multiplica|multiplique|vezes)\b", t))
+    t = re.sub(r"^(?:soma|some)\s+", "", t)
+    t = re.sub(r"\b(\d[\d.,]*)\s+(?:com|e)\s+(?=\d)", r"\1 mais ", t)
+    t = re.sub(r"\be (?:divide|divida|dividir)(?: (?:por|pra|tudo por))?\b", " ) dividido por", t)
+    t = re.sub(r"\be (?:multiplica|multiplique)(?: (?:por|tudo por))?\b|\be vezes\b", " ) vezes", t)
+    t = re.sub(r"\b(" + "|".join(_PALAVRA_NUM) + r")\b", lambda m: str(_PALAVRA_NUM[m.group(1)]), t)
+    expr = t
+    for pad, op in _OPS:
+        expr = re.sub(pad, f" {op} ", expr)
+    toks = [x for x in expr.replace("(", " ( ").replace(")", " ) ").split() if x]
+    saida, vis = [], []
+    for x in toks:
+        if x in _SIMBOLO:
+            saida.append(x)
+            vis.append(_SIMBOLO[x])
+            continue
+        n = _num(x)
+        if n is None:
+            return None                  # palavra no meio: nao e conta
+        saida.append(repr(n))
+        vis.append(_fmt(n, 4))
+    nums = [x for x in saida if x not in _SIMBOLO]
+    ops = [x for x in saida if x in ("+", "-", "*", "/", "**")]
+    if not nums or (not ops and not comeco):
+        return None
+    if agrupa:
+        fecha = saida.count(")")
+        saida = ["("] * fecha + saida
+        vis = ["("] * fecha + vis
+    texto = " ".join(vis).replace("( ", "(").replace(" )", ")")
+    # so calcula o que ja esta completo (sem operador sobrando no fim)
+    calc = list(saida)
+    while calc and calc[-1] in ("+", "-", "*", "/", "**", "("):
+        calc.pop()
+    calc += [")"] * max(0, calc.count("(") - calc.count(")"))
+    valor = ""
+    if any(x in ("+", "-", "*", "/", "**") for x in calc) and calc[-1] not in ("+", "-", "*", "/", "**", "("):
+        try:
+            v = eval(" ".join(calc), {"__builtins__": {}}, {})   # noqa: S307 (so numeros e + - * / **)
+            valor = _fmt(v, 2)
+        except ZeroDivisionError:
+            valor = "divisão por zero"
+        except Exception:  # noqa: BLE001
+            valor = ""
+    pronta = bool(valor) and saida[-1] not in ("+", "-", "*", "/", "**", "(")
+    return {"expr": texto, "valor": valor if ops else "", "pronta": pronta and bool(ops)}
+
+
+def _cambio_parece(t: str) -> bool:
+    return any(re.search(rf"\b(?:{MOEDAS[c][0]})(?=\W|$)", t) for c in MOEDAS) or "cotacao" in t
+
+
 def responder(fala: str) -> str | None:
     t = _norm(fala).rstrip(".!")
     t = re.sub(r"^jarvis[, ]+", "", t)

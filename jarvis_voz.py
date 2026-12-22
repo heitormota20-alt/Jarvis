@@ -4908,6 +4908,14 @@ def atalho_direto(fala: str):
             r_calc = CALC.responder(t)
         except Exception:  # noqa: BLE001
             r_calc = None
+        try:     # cartao da calculadora com o resultado (o mesmo que foi aparecendo enquanto voce falava)
+            viva = CALC.conta_ao_vivo(t) if hasattr(CALC, "conta_ao_vivo") else None
+        except Exception:  # noqa: BLE001
+            viva = None
+        if viva and viva.get("pronta"):
+            _ui("calc_vivo", json.dumps({**viva, "final": True}, ensure_ascii=False))
+            v = viva["valor"]
+            r_calc = "Essa conta não dá: divisão por zero." if v == "divisão por zero" else f"Dá {v}."
         if r_calc:
             _ui("ok", "Calculado")
             return r_calc, {"tipo": "nada"}
@@ -6117,8 +6125,44 @@ class Ouvinte:
         except queue.Empty:
             pass
 
+    def _parcial(self, fala: list, est: dict) -> None:
+        """Calculadora ao vivo: enquanto voce fala, rele o audio a cada ~0,6 s com o Parakeet (no PC) e, se for
+        uma conta, manda para a ilha. So com o Parakeet (o Groq gastaria um pedido por pedaco) e so quando
+        voce chamou o Jarvis: conversa em volta nao gasta CPU."""
+        if est["parar"] or est["ocupado"] or CALC is None or STT is None or not STT.usar_parakeet():
+            return
+        if len(fala) < 8 or len(fala) > 150 or time.time() - est["t"] < 0.6:     # de 0,8 s a 15 s de fala
+            return
+        if _config().get("calc_ao_vivo", True) is False:
+            est["parar"] = True
+            return
+        est["ocupado"], est["t"] = True, time.time()
+        audio = np.concatenate(fala).copy()
+
+        def run():
+            try:
+                texto = STT.transcrever_parakeet(audio) or ""
+                ouviu, resto = tirar_chamado(texto)
+                if not est["acordado"] and not ouviu:
+                    if len(fala) >= 14:          # 1,4 s sem o nome: nao e com o Jarvis, para de reler
+                        est["parar"] = True
+                    return
+                r = CALC.conta_ao_vivo(resto if ouviu else texto)
+                if r:
+                    est["conta"] = True
+                    _ui("calc_vivo", json.dumps({**r, "final": False}, ensure_ascii=False))
+                elif est.get("conta") is None and len(fala) >= 25:
+                    est["parar"] = True          # 2,5 s e nada de conta: e outro pedido
+            except Exception:  # noqa: BLE001
+                est["parar"] = True
+            finally:
+                est["ocupado"] = False
+
+        threading.Thread(target=run, daemon=True).start()
+
     def frase(self) -> np.ndarray:
         """Espera voce falar e devolve a fala inteira quando voce faz uma pausa longa."""
+        parcial = {"t": 0.0, "ocupado": False, "parar": True, "acordado": False}
         antes = []
         fala = []
         silencio = 0
@@ -6182,9 +6226,11 @@ class Ouvinte:
                         _ui("ouvindo")
                     fala = list(antes)
                     silencio = 0
+                    parcial = {"t": 0.0, "ocupado": False, "parar": False, "acordado": bool(ativo_ui)}
             else:
                 fala.append(b)
                 silencio = silencio + 1 if volume < limite * 0.6 else 0
+                self._parcial(fala, parcial)
                 # fala curta (ex.: so "Jarvis"): termina mais rapido, assim ele responde sem demora
                 fim = 6 if (len(fala) <= 22 and not ativo_ui) else int(SILENCIO_FIM * 10)
                 if silencio >= fim or len(fala) >= FALA_MAXIMA * 10:
