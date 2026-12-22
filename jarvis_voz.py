@@ -1683,7 +1683,12 @@ def _titulo_bonito(consulta: str) -> str:
 
 
 def _trecho_portugues(rapida: dict) -> str:
-    """Melhor trecho em portugues (sites de texto vem primeiro), cortado em 2 frases inteiras."""
+    """Melhor trecho em portugues (sites de texto vem primeiro), cortado em 2 frases inteiras.
+    Do Google Noticias vem so a manchete ("ge (data): titulo"): ela mesma e a resposta."""
+    if rapida.get("nomes"):
+        t = (rapida.get("trechos") or [""])[0]
+        nome, _, titulo = t.partition(": ")
+        return f"{titulo.strip()} ({nome.split(' (')[0]})." if titulo else ""
     for t in rapida.get("trechos") or []:
         corpo = t.split(": ", 1)[-1].strip()
         if re.search(r"\b(de|do|da|que|nao|não|com|para|uma|foi|ontem|é)\b", corpo.lower()) and len(corpo) > 40:
@@ -1700,7 +1705,8 @@ def _resposta_em_portugues(consulta: str, rapida: dict) -> str:
     saida = [""]
     if prov and trechos:
         pedido = ("Responda a pergunta em portugues do Brasil, em 1 ou 2 frases curtas e naturais, usando SOMENTE os "
-                  "trechos abaixo. Numeros, nomes e datas exatamente como estao. Se eles nao responderem, diga que nao "
+                  "trechos abaixo. Numeros, nomes e datas exatamente como estao. Se forem manchetes com data, responda pela "
+                  "mais recente e diga de que site veio. Se eles nao responderem, diga que nao "
                   'encontrou. Responda em JSON: {"fala":"..."}\n'
                   f"Pergunta: {consulta}\nTrechos:\n{trechos}")
         msgs = [{"role": "system", "content": 'Voce resume resultados de busca. Responda so em JSON {"fala":"..."}.'},
@@ -1727,7 +1733,17 @@ def responder_pergunta(consulta: str):
     _ASSUNTO.update(titulo="", img="", url="")
     pergunta = consulta.strip(" ?!.")[:70]          # o cartao mostra a pergunta (caixa alta), como no layout aprovado
     if BUSCA is not None:
-        rapida = BUSCA.resposta_rapida(consulta)
+        # coisa atual (jogo, placar, noticia...): Google Noticias primeiro (portugues, sites do Brasil, gratis);
+        # pergunta geral: Tavily (web toda). Se o primeiro nao achar nada, tenta o outro.
+        atual = bool(_RE_ATUAL.search(_sem_acento(consulta.lower())))
+        buscas = [BUSCA.resposta_rapida]
+        if hasattr(BUSCA, "noticias_google"):
+            buscas = [BUSCA.noticias_google, BUSCA.resposta_rapida] if atual else [BUSCA.resposta_rapida, BUSCA.noticias_google]
+        rapida = {}
+        for b in buscas:
+            rapida = b(consulta)
+            if rapida.get("trechos") or rapida.get("resposta"):
+                break
         if rapida.get("trechos") or rapida.get("resposta"):
             img = (rapida.get("imagens") or [""])[0]
             url = (rapida.get("fontes") or [""])[0]
@@ -1736,7 +1752,7 @@ def responder_pergunta(consulta: str):
                     img = _wiki_assunto(consulta).get("img", "")
                 except Exception:  # noqa: BLE001
                     pass
-            dominio = urllib.parse.urlparse(url).hostname or "a web"
+            dominio = (rapida.get("nomes") or [""])[0] or urllib.parse.urlparse(url).hostname or "a web"
             texto_pt = _resposta_em_portugues(consulta, rapida)
             if not texto_pt:
                 texto_pt = "Achei resultados, mas nada que responda direto. Abre a fonte para ver."

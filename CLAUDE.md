@@ -305,4 +305,9 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   "próxima", "passa" sozinhos pulam a notícia (sem responder "tá na mão"); "próxima música" continua indo para a música.
   Na rotina, o passo de notícias espera a leitura acabar antes do próximo (antes um passo falava por cima). O feed do G1
   vinha cheio de "Previsão do tempo hoje para <cidade>": `_noticia_lixo` tira essas, loterias, horóscopo e títulos repetidos.
+- [ ] **Busca no Google Notícias** (branch `busca-google-noticias`, 22/12, pedido do dono: "puxar do Google"): a busca
+  do Google não tem API grátis (fecha em 01/2027) e raspar a página é bloqueado, mas o Google Notícias tem RSS de busca
+  (`jarvis_busca.noticias_google`, `news.google.com/rss/search?...hl=pt-BR&gl=BR`). Perguntas de coisa atual
+  (`_RE_ATUAL`) vão primeiro nele; gerais vão primeiro no Tavily; se um não achar, tenta o outro. Sem o Groq, a resposta é
+  a manchete mais recente com o site. Falta validar no PC.
 

@@ -81,6 +81,50 @@ def resposta_rapida(consulta: str) -> dict:
             "imagens": [i for i in imgs if i]}
 
 
+GNEWS_URL = "https://news.google.com/rss/search?q={q}&hl=pt-BR&gl=BR&ceid=BR:pt-419"
+_BAIXAR_RSS = [None]  # o autoteste troca por um XML falso
+
+
+def noticias_google(consulta: str, quantas: int = 5) -> dict:
+    """Busca no Google Noticias (feed RSS publico, gratis, sem chave): manchetes recentes de sites brasileiros.
+    Mesmo formato de resposta_rapida: {"trechos": ["Fonte: manchete"], "fontes": [link], "nomes": [site]}."""
+    import html
+    import xml.etree.ElementTree as ET
+    consulta = (consulta or "").strip()
+    if not consulta:
+        return {"resposta": "", "fontes": []}
+    url = GNEWS_URL.format(q=urllib.parse.quote_plus(consulta))
+    try:
+        if _BAIXAR_RSS[0] is not None:
+            bruto = _BAIXAR_RSS[0](url)
+        else:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 Jarvis-desktop/1.0",
+                                                       "Accept-Language": "pt-BR"})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                bruto = r.read()
+        raiz = ET.fromstring(bruto)
+    except Exception:  # noqa: BLE001 - busca nunca derruba o Jarvis
+        return {"resposta": "", "fontes": []}
+    trechos, fontes, nomes = [], [], []
+    for it in raiz.iter("item"):
+        titulo = html.unescape((it.findtext("title") or "").strip())
+        link = (it.findtext("link") or "").strip()
+        fonte = it.find("source")
+        nome = (fonte.text or "").strip() if fonte is not None else ""
+        site = (fonte.get("url", "") if fonte is not None else "") or link
+        if nome and titulo.endswith(" - " + nome):
+            titulo = titulo[: -len(nome) - 3].strip()
+        data = (it.findtext("pubDate") or "").strip()[:16]          # "Mon, 22 Dec 2026"
+        if not titulo:
+            continue
+        trechos.append(f"{nome or 'Noticia'} ({data}): {titulo}")
+        fontes.append(link)
+        nomes.append(urllib.parse.urlparse(site).hostname or nome)
+        if len(trechos) >= quantas:
+            break
+    return {"resposta": "", "fontes": fontes, "trechos": trechos, "nomes": nomes, "imagens": []}
+
+
 _VIDEO = ("youtube.com", "youtu.be", "tiktok.com", "instagram.com", "facebook.com", "kwai", "x.com", "twitter.com")
 
 
@@ -148,6 +192,14 @@ def _autoteste() -> int:
     r = resposta_rapida("gta 6 lancou pra pc?")
     assert r == {"resposta": "Nao lancou.", "fontes": ["https://exemplo.com"], "trechos": [], "imagens": []}, r
     _BAIXAR[0] = None
+    _BAIXAR_RSS[0] = lambda url: (
+        "<rss><channel><item><title>Corinthians empata com o Vasco na final - ge</title>"
+        "<link>https://news.google.com/x</link><pubDate>Mon, 22 Dec 2026 01:00:00 GMT</pubDate>"
+        "<source url=\"https://ge.globo.com\">ge</source></item></channel></rss>").encode()
+    g = noticias_google("ultimo jogo do corinthians")
+    assert g["trechos"] == ["ge (Mon, 22 Dec 2026): Corinthians empata com o Vasco na final"], g
+    assert g["nomes"] == ["ge.globo.com"] and g["fontes"] == ["https://news.google.com/x"], g
+    _BAIXAR_RSS[0] = None
     os.environ.pop("TAVILY_API_KEY", None)
     print("jarvis_busca: autoteste OK")
     return 0
