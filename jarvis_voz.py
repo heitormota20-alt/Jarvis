@@ -1841,7 +1841,7 @@ def responder_pergunta(consulta: str):
 
 # ------------------------------------------------ conversar sobre um arquivo solto na ilha
 ARQUIVO_ATUAL = [""]          # caminho do arquivo em foco (a ilha preenche quando voce solta um arquivo)
-_ARQ_CONVERSA = {"caminho": "", "texto": "", "imagem": "", "hist": [], "quando": 0.0}
+_ARQ_CONVERSA = {"caminho": "", "texto": "", "imagem": "", "imagens": [], "hist": [], "quando": 0.0}
 _EXT_TEXTO = {".txt", ".md", ".csv", ".json", ".py", ".js", ".ts", ".html", ".htm", ".css", ".log", ".xml", ".yml", ".yaml",
               ".ini", ".cfg", ".srt", ".vtt", ".tsv", ".bat", ".ps1", ".sql", ".tex", ".rtf"}
 _EXT_IMG = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
@@ -1861,6 +1861,44 @@ def _instalar_pacote(nome: str) -> None:
                 return
         except Exception:  # noqa: BLE001
             continue
+
+
+def _mime_b64(b64: str) -> str:
+    """Tipo da imagem pelo comeco do base64 (PNG, JPEG, WEBP, GIF)."""
+    return ("image/png" if b64.startswith("iVBOR") else "image/webp" if b64.startswith("UklGR")
+            else "image/gif" if b64.startswith("R0lGOD") else "image/jpeg")
+
+
+def _tem_imagens(mensagens) -> bool:
+    return any(m.get("images") for m in mensagens if isinstance(m, dict))
+
+
+def paginas_pdf_imagens(caminho: str, maximo: int = 12, lado: int = 1100) -> list:
+    """Paginas do PDF como JPEG em base64, para a IA "ver" o PDF. Serve para PDF sem texto de verdade:
+    letras convertidas em contorno (manual de marca, arte final) ou escaneado."""
+    import base64, io
+    try:
+        import pypdfium2 as pdfium
+    except ImportError:
+        _instalar_pacote("pypdfium2")
+        import pypdfium2 as pdfium
+    from PIL import Image
+    doc = pdfium.PdfDocument(caminho)
+    saida = []
+    try:
+        for i in range(min(len(doc), maximo)):
+            pg = doc[i]
+            w, h = pg.get_size()
+            escala = max(0.3, min(3.0, lado / max(w, h, 1)))
+            img = pg.render(scale=escala).to_pil().convert("RGB")
+            if max(img.size) > lado:
+                img.thumbnail((lado, lado), Image.LANCZOS)
+            buf = io.BytesIO()
+            img.save(buf, "JPEG", quality=78)
+            saida.append(base64.b64encode(buf.getvalue()).decode("ascii"))
+    finally:
+        doc.close()
+    return saida
 
 
 def _ler_arquivo(caminho: str):
@@ -1953,17 +1991,34 @@ def arquivo_acao(acao):
     try:
         if _ARQ_CONVERSA["caminho"] != caminho:
             texto, img = _ler_arquivo(caminho)
-            if not texto.strip() and not img:
-                return False, f"Nao achei texto para ler em {nome}. Se for um PDF escaneado, nao consigo ler ainda."
-            _ARQ_CONVERSA.update(caminho=caminho, texto=texto[:14000], imagem=img, hist=[])
+            imgs = [img] if img else []
+            if caminho.lower().endswith(".pdf") and len(re.sub(r"\s+", "", texto)) < 200:
+                # PDF sem texto de verdade (letras em contorno ou escaneado): a IA olha as paginas
+                _ui("pensando", "Olhando as páginas do PDF...")
+                try:
+                    imgs = paginas_pdf_imagens(caminho)
+                except Exception as e:  # noqa: BLE001
+                    print("[arquivo] nao consegui abrir as paginas do PDF:", str(e)[:120], flush=True)
+                print(f"[arquivo] PDF sem texto: {len(imgs)} pagina(s) como imagem", flush=True)
+            if not texto.strip() and not imgs:
+                return False, (f"{nome} nao tem texto que eu consiga ler e nao consegui abrir as paginas como imagem."
+                               if nome.lower().endswith(".pdf") else f"Nao achei texto para ler em {nome}.")
+            _ARQ_CONVERSA.update(caminho=caminho, texto=texto[:14000], imagem=img, imagens=imgs, hist=[])
         _ARQ_CONVERSA["quando"] = time.time()
         sistema = (f"Voce e o Jarvis, assistente do {NOME}. Responda em portugues do Brasil, de forma direta"
                    + (" e papo de amigo, sem formalidade," if _tom() == "amigo" else ",") + " em ate 4 frases curtas, "
                    "usando SOMENTE o conteudo do arquivo. Se o arquivo nao tiver a resposta, diga isso. Sem markdown, sem listas, sem asteriscos.")
         pedido = pergunta or "Resuma o arquivo: do que se trata e quais os pontos principais."
-        if _ARQ_CONVERSA["imagem"]:
+        imgs = _ARQ_CONVERSA.get("imagens") or ([_ARQ_CONVERSA["imagem"]] if _ARQ_CONVERSA["imagem"] else [])
+        if imgs:
+            if nome.lower().endswith(".pdf"):
+                sistema += (f" O arquivo e o PDF {nome}; as imagens sao as paginas dele, em ordem. Leia o texto que aparece"
+                            " nelas e repare nas cores, no logo e no layout.")
+                pedido_img = pedido
+            else:
+                pedido_img = pedido if pergunta else "Descreva essa imagem."
             msgs = [{"role": "system", "content": sistema}] + _ARQ_CONVERSA["hist"] + [
-                {"role": "user", "content": pedido if pergunta else "Descreva essa imagem.", "images": [_ARQ_CONVERSA["imagem"]]}]
+                {"role": "user", "content": pedido_img, "images": imgs}]
         else:
             msgs = [{"role": "system", "content": sistema + f"\n\nARQUIVO ({nome}):\n{_ARQ_CONVERSA['texto']}"}] + \
                    _ARQ_CONVERSA["hist"] + [{"role": "user", "content": pedido}]
@@ -6913,7 +6968,9 @@ _GEMINI_LOTADO_ATE = [0.0]                 # ate quando pular o principal (lotou
 
 def _chamar_gemini(mensagens, tokens=400, json_modo=True) -> str:
     sistema = "\n".join(m["content"] for m in mensagens if m["role"] == "system")
-    conteudo = [{"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]}
+    conteudo = [{"role": "model" if m["role"] == "assistant" else "user",
+                 "parts": [{"text": m["content"]}] + [{"inline_data": {"mime_type": _mime_b64(b), "data": b}}
+                                                     for b in (m.get("images") or [])]}
                 for m in mensagens if m["role"] != "system"]
     ger = {"maxOutputTokens": tokens + 1024, "temperature": 0.3}
     if json_modo:
@@ -6922,17 +6979,18 @@ def _chamar_gemini(mensagens, tokens=400, json_modo=True) -> str:
     if sistema:
         corpo["system_instruction"] = {"parts": [{"text": sistema}]}
     cab = {"x-goog-api-key": _chave_prov("gemini")}
+    espera = 60 if _tem_imagens(mensagens) else _GEMINI_ESPERA     # paginas de PDF demoram mais que um "oi"
 
     def pedir(modelo):
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
         ger["thinkingConfig"] = {"thinkingBudget": 0}
         try:   # tenta sem "pensar" (rapido); se o modelo nao aceitar, repete normal
-            return _http_json(url, corpo, cab, timeout=_GEMINI_ESPERA)
+            return _http_json(url, corpo, cab, timeout=espera)
         except RuntimeError as e:
             if "HTTP 400" not in str(e):
                 raise
             ger.pop("thinkingConfig", None)
-            return _http_json(url, corpo, cab, timeout=_GEMINI_ESPERA)
+            return _http_json(url, corpo, cab, timeout=espera)
 
     principal = _modelo_nuvem("gemini")
     if time.time() < _GEMINI_LOTADO_ATE[0] and principal != _GEMINI_LEVE:
@@ -6960,6 +7018,9 @@ def _chamar_gemini(mensagens, tokens=400, json_modo=True) -> str:
 
 def _chamar_openai(mensagens, tokens=400, json_modo=True) -> str:
     modelo = _modelo_nuvem("openai")
+    mensagens = [{"role": m["role"], "content": [{"type": "text", "text": m["content"]}] + [
+                     {"type": "image_url", "image_url": {"url": f"data:{_mime_b64(b)};base64,{b}"}} for b in m["images"]]}
+                 if m.get("images") else m for m in mensagens]
     corpo = {"model": modelo, "messages": mensagens, "max_completion_tokens": tokens + 600}
     if json_modo:
         corpo["response_format"] = {"type": "json_object"}
@@ -7042,7 +7103,14 @@ def _nuvens_em_ordem(principal: str) -> list:
 
 def _nuvem_com_reserva(mensagens, tokens, json_modo, principal: str) -> str:
     """Tenta as nuvens em ordem; devolve "" se nenhuma respondeu (quem chama cai no Gemma local)."""
-    for p in _nuvens_em_ordem(principal):
+    ordem = _nuvens_em_ordem(principal)
+    if _tem_imagens(mensagens):          # com imagem, so as que enxergam (o Groq e o Claude daqui nao recebem imagem)
+        ordem = [p for p in ordem if p in ("jarvis", "gemini", "openai")]
+        if principal in ("jarvis", "gemini", "openai") and principal not in ordem:
+            ordem.insert(0, principal)
+        if not ordem and ia_jarvis_disponivel():
+            ordem = ["jarvis"]
+    for p in ordem:
         try:
             if p == "claude":
                 r = _chamar_claude(mensagens, tokens, None if json_modo else "\n\nResponda em portugues do Brasil, direto ao ponto.")
@@ -7150,13 +7218,14 @@ def _chamar_jarvis(mensagens, tokens=400, json_modo=True) -> str:
     req = urllib.request.Request(
         c.URL + "/functions/v1/cerebro",
         data=json.dumps({"mensagens": mensagens, "tokens": int(tokens), "json": bool(json_modo),
-                         "tipo": "longo" if int(tokens) >= 1500 else (getattr(_TIPO_PEDIDO, "v", "") or "rapido")}
+                         "tipo": "imagem" if _tem_imagens(mensagens) else
+                                 "longo" if int(tokens) >= 1500 else (getattr(_TIPO_PEDIDO, "v", "") or "rapido")}
                         ).encode("utf-8"),
         headers={"Content-Type": "application/json", "apikey": c.CHAVE_PUBLICA, "Authorization": "Bearer " + tok,
                  "User-Agent": "Jarvis-desktop/1.0"},
         method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=40) as r:
+        with urllib.request.urlopen(req, timeout=90 if _tem_imagens(mensagens) else 40) as r:
             d = json.loads(r.read().decode("utf-8", "replace") or "{}")
     except urllib.error.HTTPError as e:
         try:
