@@ -7139,6 +7139,40 @@ def perguntar_longo(mensagens, tokens: int = 2500) -> str:
         raise
 
 
+def _texto_de_json(resp: str, chaves=("traducao", "translation", "texto", "text", "resposta")) -> str:
+    """O cerebro responde em JSON (modo dos comandos). Tira o texto de dentro: {"traducao": "..."} -> "..."."""
+    r = (resp or "").strip()
+    r = re.sub(r"^```(?:json)?\s*|\s*```$", "", r).strip()
+    try:
+        d = json.loads(r)
+    except Exception:  # noqa: BLE001
+        m = re.search(r'"(?:%s)"\s*:\s*"((?:[^"\\]|\\.)*)' % "|".join(chaves), r, re.S)
+        if not m:
+            return r
+        try:
+            return json.loads('"' + m.group(1) + '"').strip()
+        except Exception:  # noqa: BLE001
+            return m.group(1).replace("\\n", "\n").replace('\\"', '"').strip()
+    if isinstance(d, str):
+        return d.strip()
+    if isinstance(d, dict):
+        for k in chaves:
+            if isinstance(d.get(k), str):
+                return d[k].strip()
+        for v in d.values():
+            if isinstance(v, str) and v.strip():
+                return v.strip()
+    return r
+
+
+def traduzir_texto(texto: str, idioma: str = "portugues do Brasil") -> str:
+    """Traducao limpa (sem o JSON do cerebro) e sem cortar texto longo."""
+    msgs = [{"role": "system", "content": f"Traduza o texto do usuario para {idioma}. Mantenha as quebras de linha. "
+                                          'Responda so em JSON: {"traducao": "<o texto traduzido>"}'},
+            {"role": "user", "content": texto}]
+    return _texto_de_json(perguntar_longo(msgs, tokens=min(3000, 200 + len(texto))))
+
+
 def perguntar(mensagens) -> str:
     _ERROS_CEREBRO.clear()
     _prov = cerebro_atual()

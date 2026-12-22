@@ -310,4 +310,7 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   (`jarvis_busca.noticias_google`, `news.google.com/rss/search?...hl=pt-BR&gl=BR`). Perguntas de coisa atual
   (`_RE_ATUAL`) vão primeiro nele; gerais vão primeiro no Tavily; se um não achar, tenta o outro. Sem o Groq, a resposta é
   a manchete mais recente com o site. Falta validar no PC.  Miniatura: o RSS do Google Notícias não traz foto, então o Tavily roda em paralelo só para a imagem (espera até 3 s).
-
+- [ ] **Tradução sem JSON** (branch `traducao-limpa`, 22/12): o Traduzir do Ctrl+Alt+S mostrava o JSON cru do cérebro
+  (`{"translation": "...\n..."}`), porque o `perguntar` sempre pede JSON. Agora `jarvis_voz.traduzir_texto` pede
+  `{"traducao": ...}` pelo `perguntar_longo` (não corta texto longo) e `_texto_de_json` tira o texto de dentro, mesmo
+  com crases ou JSON cortado. Falta validar no PC.

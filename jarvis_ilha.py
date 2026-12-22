@@ -8147,8 +8147,7 @@ class CapturaTrecho(QWidget):
                 return
             if modo == "traduzir":
                 try:
-                    texto = _jv().perguntar([{"role": "system", "content": "Traduza para portugues do Brasil. Responda so a traducao."},
-                                             {"role": "user", "content": texto}])
+                    texto = _jv().traduzir_texto(texto) or texto
                 except Exception:  # noqa: BLE001
                     pass
             jv = _jv()
