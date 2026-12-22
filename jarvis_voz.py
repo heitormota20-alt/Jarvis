@@ -1739,11 +1739,23 @@ def responder_pergunta(consulta: str):
         buscas = [BUSCA.resposta_rapida]
         if hasattr(BUSCA, "noticias_google"):
             buscas = [BUSCA.noticias_google, BUSCA.resposta_rapida] if atual else [BUSCA.resposta_rapida, BUSCA.noticias_google]
+        # o Google Noticias nao manda foto: o Tavily roda junto (ao mesmo tempo) so para trazer a miniatura
+        foto = {}
+        th_foto = None
+        if atual and len(buscas) > 1:
+            th_foto = threading.Thread(target=lambda: foto.update(BUSCA.resposta_rapida(consulta)), daemon=True)
+            th_foto.start()
         rapida = {}
         for b in buscas:
-            rapida = b(consulta)
+            rapida = foto if (b is BUSCA.resposta_rapida and th_foto is not None) else b(consulta)
+            if b is BUSCA.resposta_rapida and th_foto is not None:
+                th_foto.join(8.0)
+                rapida = foto
             if rapida.get("trechos") or rapida.get("resposta"):
                 break
+        if th_foto is not None and not rapida.get("imagens"):
+            th_foto.join(3.0)                       # espera um pouco a foto; sem ela, o cartao usa o robo
+            rapida = {**rapida, "imagens": foto.get("imagens") or []}
         if rapida.get("trechos") or rapida.get("resposta"):
             img = (rapida.get("imagens") or [""])[0]
             url = (rapida.get("fontes") or [""])[0]

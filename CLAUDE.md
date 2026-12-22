@@ -309,5 +309,5 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   do Google não tem API grátis (fecha em 01/2027) e raspar a página é bloqueado, mas o Google Notícias tem RSS de busca
   (`jarvis_busca.noticias_google`, `news.google.com/rss/search?...hl=pt-BR&gl=BR`). Perguntas de coisa atual
   (`_RE_ATUAL`) vão primeiro nele; gerais vão primeiro no Tavily; se um não achar, tenta o outro. Sem o Groq, a resposta é
-  a manchete mais recente com o site. Falta validar no PC.
+  a manchete mais recente com o site. Falta validar no PC.  Miniatura: o RSS do Google Notícias não traz foto, então o Tavily roda em paralelo só para a imagem (espera até 3 s).
 
