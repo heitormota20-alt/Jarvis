@@ -7779,6 +7779,10 @@ class ChatJanela(QWidget):
         self.campo.setPalette(pal)
         self.campo.returnPressed.connect(self._enviar)
         self.campo.textChanged.connect(lambda _t: self.update())
+        # soltar arquivo: a JANELA recebe (antes faltava isto e nada acontecia); o campo nao engole o arquivo como texto
+        self.setAcceptDrops(True)
+        self.campo.setAcceptDrops(False)
+        self.arrastando = False
         self.estado = "ocioso"
         self.rolagem = 0.0          # quantos px a conversa foi rolada para cima (roda do mouse)
         self.alvos = []             # (retangulo, funcao) dos botoes desenhados
@@ -7898,18 +7902,46 @@ class ChatJanela(QWidget):
         self.campo.clear()
         threading.Thread(target=_jv().processar_texto, args=(txt,), daemon=True).start()
 
+    def _arquivo_do_arrasto(self, md) -> str:
+        for u in (md.urls() if md.hasUrls() else []):
+            c = u.toLocalFile()
+            if c and os.path.isfile(c):
+                return c
+        return ""
+
     def dragEnterEvent(self, e):
-        if e.mimeData().hasUrls():
+        md = e.mimeData()
+        if self._arquivo_do_arrasto(md) or md.hasText():
+            self.arrastando = bool(self._arquivo_do_arrasto(md))
             e.acceptProposedAction()
+            self.update()
+
+    def dragMoveEvent(self, e):
+        e.acceptProposedAction()
+
+    def dragLeaveEvent(self, e):
+        self.arrastando = False
+        self.update()
 
     def dropEvent(self, e):
-        urls = e.mimeData().urls()
-        if urls:
-            caminho = urls[0].toLocalFile()
+        md = e.mimeData()
+        self.arrastando = False
+        caminho = self._arquivo_do_arrasto(md)
+        if caminho:
             _jv().ARQUIVO_ATUAL[0] = caminho
-            self.campo.setPlaceholderText(f"Arquivo: {os.path.basename(caminho)} — pergunta sobre ele")
-            self.campo.setFocus()
-            e.acceptProposedAction()
+            self.campo.setPlaceholderText(f"Pergunte sobre {os.path.basename(caminho)}")
+            print(f"[conversa] arquivo solto: {os.path.basename(caminho)}")
+        elif md.hasText():                 # link ou texto arrastado do navegador: vai para o campo
+            self.campo.insert(md.text().strip())
+        e.acceptProposedAction()
+        self.activateWindow()
+        self.campo.setFocus()
+        self.update()
+
+    def _tirar_arquivo(self):
+        _jv().ARQUIVO_ATUAL[0] = ""
+        self.campo.setPlaceholderText("Mensagem")
+        self.update()
 
     def _anexar(self):
         from PySide6.QtWidgets import QFileDialog
@@ -8021,11 +8053,27 @@ class ChatJanela(QWidget):
         p.drawLine(QPointF(mais.center().x(), cy - 6.5), QPointF(mais.center().x(), cy + 6.5))
         self.alvos.append((mais, self._anexar))
         arq = str(getattr(_jv(), "ARQUIVO_ATUAL", [""])[0] or "")
-        if arq:
-            p.setPen(self.APOIO)
-            p.setFont(fonte(8.5))
-            p.drawText(QRectF(mais.right() + 6, cy - 10, 260, 20), Qt.AlignVCenter | Qt.AlignLeft,
-                       QFontMetrics(fonte(8.5)).elidedText("📎 " + os.path.basename(arq), Qt.ElideMiddle, 260))
+        if arq:          # etiqueta do arquivo: icone de pagina, nome e um x para tirar
+            fe = fonte(8.5)
+            nome = QFontMetrics(fe).elidedText(os.path.basename(arq), Qt.ElideMiddle, 230)
+            wn = QFontMetrics(fe).horizontalAdvance(nome)
+            et = QRectF(mais.right() + 8, cy - 13, wn + 62, 26)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255, 24))
+            p.drawRoundedRect(et, 8, 8)
+            pg = QRectF(et.left() + 9, cy - 7, 11, 14)            # folhinha com a ponta dobrada
+            p.setPen(QPen(self.TEXTO, 1.3))
+            p.setBrush(Qt.NoBrush)
+            p.drawPolyline(QPolygonF([QPointF(pg.right() - 4, pg.top()), QPointF(pg.left(), pg.top()), QPointF(pg.left(), pg.bottom()),
+                                      QPointF(pg.right(), pg.bottom()), QPointF(pg.right(), pg.top() + 4), QPointF(pg.right() - 4, pg.top())]))
+            p.setPen(self.TEXTO)
+            p.setFont(fe)
+            p.drawText(QRectF(pg.right() + 7, et.top(), wn + 4, et.height()), Qt.AlignVCenter | Qt.AlignLeft, nome)
+            xr = QRectF(et.right() - 24, cy - 8, 16, 16)
+            p.setPen(QPen(self.TEXTO if self._hover(xr) else self.APOIO, 1.6, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(QPointF(xr.left() + 4, xr.top() + 4), QPointF(xr.right() - 4, xr.bottom() - 4))
+            p.drawLine(QPointF(xr.right() - 4, xr.top() + 4), QPointF(xr.left() + 4, xr.bottom() - 4))
+            self.alvos.append((xr.adjusted(-4, -4, 4, 4), self._tirar_arquivo))
         env = QRectF(c.right() - 59, cy - 19, 38, 38)
         mic = QRectF(env.left() - 46, cy - 17, 34, 34)
         ouvindo = self.estado == "ouvindo"
@@ -8039,6 +8087,13 @@ class ChatJanela(QWidget):
         p.drawLine(QPointF(ex, ey + 7), QPointF(ex, ey - 7))
         p.drawPolyline(QPolygonF([QPointF(ex - 6, ey - 1), QPointF(ex, ey - 7), QPointF(ex + 6, ey - 1)]))
         self.alvos.append((env, self._enviar))
+        if self.arrastando:          # arrastando um arquivo por cima: borda tracejada verde e o convite
+            p.setPen(QPen(self.LIMA, 1.6, Qt.DashLine))
+            p.setBrush(QColor(198, 236, 36, 18))
+            p.drawRoundedRect(c.adjusted(3, 3, -3, -3), 18, 18)
+            p.setPen(self.LIMA)
+            p.setFont(fonte(9.5, QFont.DemiBold))
+            p.drawText(QRectF(c.left(), c.top() + 30, c.width(), 22), Qt.AlignCenter, "Solte aqui para conversar sobre o arquivo")
         # avatar no meio da borda de cima da caixa
         self._avatar(p, QPointF(self.width() / 2, topo_avatar), t)
         if time.time() - self.copiado_t < 1.4:
