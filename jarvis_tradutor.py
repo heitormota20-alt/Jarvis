@@ -337,8 +337,30 @@ class Tradutor(QWidget):
 
     # ---------------------------------------------------------------- botoes
     def _ouvir(self) -> None:
-        if self.traducao:      # voz nativa do idioma da traducao, sem segurar o Jarvis (antes travava a escuta)
-            threading.Thread(target=_jv().ler_em_idioma, args=(self.traducao, self.destino), daemon=True).start()
+        """Ouvir / Parar: o mesmo botao. Lendo, ele vira "■ Parar" e corta a leitura na hora."""
+        if getattr(self, "_lendo", False):
+            _jv().parar_leitura()
+            return
+        if not self.traducao:
+            return
+        self._lendo = True
+        self.b_ouvir.setText("■ Parar")
+
+        def ler():           # voz nativa do idioma da traducao, sem segurar o Jarvis (antes travava a escuta)
+            try:
+                _jv().ler_em_idioma(self.traducao, self.destino)
+            finally:
+                self._lendo = False
+        threading.Thread(target=ler, daemon=True).start()
+        if not hasattr(self, "_relogio_ouvir"):
+            self._relogio_ouvir = QTimer(self)
+            self._relogio_ouvir.timeout.connect(self._olhar_leitura)
+        self._relogio_ouvir.start(150)
+
+    def _olhar_leitura(self) -> None:
+        if not getattr(self, "_lendo", False):          # acabou (ou foi cortada): o botao volta a "Ouvir"
+            self.b_ouvir.setText("Ouvir")
+            self._relogio_ouvir.stop()
 
     def _copiar(self) -> None:
         if self.traducao:
