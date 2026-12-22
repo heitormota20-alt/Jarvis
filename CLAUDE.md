@@ -347,3 +347,7 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   uma conta" sozinhos (`_RE_SO_CALCULE`) abrem o cartão da calculadora vazio ("Fale a conta"), falam "Pode falar a conta" e
   deixam o microfone aberto 15 s sem precisar do nome. `CALC_MODO` (20 s) faz o `conta_ao_vivo(..., modo_calc=True)` aceitar a
   conta sem "quanto é" ("2535 mais 365 dividido por 3"). Falta validar no PC.
+- [ ] **Som suave no fim do foco** (branch `foco-som-suave`, 22/12): o fim do bloco de foco e da pausa tocava 3 apitos de 1100 Hz
+  (`winsound.Beep`), estridentes. Agora `jarvis_habitos._sino_suave`: acorde de sino (dó-mi-sol, 523/659/784 Hz) com entrada
+  macia e decaimento de ~1,6 s, volume baixo, pelo sounddevice. Config `som_foco`: "suave" (padrão), "apito" (o antigo) ou
+  "nenhum". Lembretes e alarmes continuam com o apito de antes de propósito. Falta validar no PC.
