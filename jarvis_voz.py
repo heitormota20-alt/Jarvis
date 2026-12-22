@@ -102,6 +102,11 @@ except Exception as _e:  # noqa: BLE001
     CALC = None
     print("(calculadora indisponivel:", _e, ")")
 try:
+    import jarvis_video as VIDEO
+except Exception as _e:  # noqa: BLE001
+    VIDEO = None
+    print("(baixar video indisponivel:", _e, ")")
+try:
     import jarvis_busca as BUSCA    # busca web em dois modos: rapido (API) e avancado (navegador/pop-up)
 except Exception as _e:  # noqa: BLE001
     BUSCA = None
@@ -4183,7 +4188,7 @@ def todoist_acao(acao: dict):
 
 _PALAVRA_OK = {"timer": "Timer ligado", "timer_cancelar": "Cancelado", "nota": "Anotado", "trocar_voz": "Voz trocada",
                "audio_trocar": "Áudio trocado", "letra_notch": "Pronto", "tocar_spotify": "Tocando", "tocar_youtube": "Tocando",
-               "abrir_app": "Abrindo", "memoria": "Guardado", "rotina": {"executar": "Rotina ligada", "criar": "Rotina salva", "apagar": "Apagada"}, "habito": {"agua_add": "Anotado", "agua_meta": "Meta salva", "agua_intervalo": "Lembrete de água", "foco_iniciar": "Foco ligado", "foco_parar": "Foco encerrado", "lembrete_criar": "Lembrete salvo", "lembrete_em": "Lembrete salvo", "lembrete_apagar": "Apagado", "tomei": "Confirmado"}, "abrir_site": "Abrindo", "gmail": {"enviar": "Enviado", "rascunho": "Rascunho pronto", "ajustar": "Rascunho ajustado", "descartar": "Descartado"}, "midia": "Feito", "claude_perm": "Feito",
+               "abrir_app": "Abrindo", "memoria": "Guardado", "video": "Vídeo", "rotina": {"executar": "Rotina ligada", "criar": "Rotina salva", "apagar": "Apagada"}, "habito": {"agua_add": "Anotado", "agua_meta": "Meta salva", "agua_intervalo": "Lembrete de água", "foco_iniciar": "Foco ligado", "foco_parar": "Foco encerrado", "lembrete_criar": "Lembrete salvo", "lembrete_em": "Lembrete salvo", "lembrete_apagar": "Apagado", "tomei": "Confirmado"}, "abrir_site": "Abrindo", "gmail": {"enviar": "Enviado", "rascunho": "Rascunho pronto", "ajustar": "Rascunho ajustado", "descartar": "Descartado"}, "midia": "Feito", "claude_perm": "Feito",
                "trello": {"arquivo": "Enviado", "criar": "Anotado", "mover": "Movido", "concluir": "Concluída"}}
 
 
@@ -4932,6 +4937,65 @@ def _partes_pedido(fala: str) -> list:
     return limpas if len(limpas) >= 2 else [fala]
 
 
+# ------------------------------------------------------------------ baixar video por link
+VIDEO_ESTADO: dict = {}
+
+
+def _video_ui() -> None:
+    _ui("video", json.dumps(VIDEO_ESTADO, ensure_ascii=False))
+
+
+def video_link(url: str, modo: str = "perguntar"):
+    """Link de video colado: mostra o cartao com titulo e miniatura; 'video'/'audio' ja comeca a baixar."""
+    if VIDEO is None or not url:
+        return False, "Nao consigo baixar videos agora."
+    VIDEO_ESTADO.clear()
+    VIDEO_ESTADO.update(url=url, titulo="Carregando…", plataforma=VIDEO.plataforma(url), duracao="", img="",
+                        fase="escolher", pct=0.0, arquivo="", erro="", audio=False)
+    _video_ui()
+
+    def info():
+        try:
+            d = VIDEO.informacoes(url)
+            if VIDEO_ESTADO.get("url") == url:
+                VIDEO_ESTADO.update(d)
+        except Exception as e:  # noqa: BLE001
+            if VIDEO_ESTADO.get("url") == url and VIDEO_ESTADO.get("fase") == "escolher":
+                VIDEO_ESTADO.update(titulo="Vídeo do " + (VIDEO_ESTADO.get("plataforma") or "link"))
+            print("[video] sem informacoes:", str(e)[:120])
+        _video_ui()
+    threading.Thread(target=info, daemon=True).start()
+    if modo in ("video", "audio"):
+        video_baixar(modo == "audio")
+        return True, "Baixando " + ("o audio." if modo == "audio" else "o video.")
+    return True, "Quer o video ou so o audio?"
+
+
+def video_baixar(so_audio: bool = False) -> None:
+    """Chamado pelos botoes do cartao. Baixa em segundo plano e atualiza a barra de progresso."""
+    url = VIDEO_ESTADO.get("url")
+    if VIDEO is None or not url or VIDEO_ESTADO.get("fase") == "baixando":
+        return
+    VIDEO_ESTADO.update(fase="baixando", pct=0.0, audio=bool(so_audio), erro="")
+    _video_ui()
+
+    def prog(pct):
+        if pct - VIDEO_ESTADO.get("pct", 0) >= 1 or pct >= 100:
+            VIDEO_ESTADO["pct"] = pct
+            _video_ui()
+
+    def rodar():
+        try:
+            caminho = VIDEO.baixar(url, so_audio, prog)
+            VIDEO_ESTADO.update(fase="pronto", pct=100.0, arquivo=caminho)
+            print("[video] salvo em", caminho)
+        except Exception as e:  # noqa: BLE001
+            VIDEO_ESTADO.update(fase="erro", erro=str(e)[:140])
+            print("[video] erro:", str(e)[:160])
+        _video_ui()
+    threading.Thread(target=rodar, daemon=True).start()
+
+
 def atalho_direto(fala: str):
     """Pedidos comuns resolvidos sem o modelo (rapido e sem erro). Devolve (fala, acao) ou None."""
     t = _sem_acento(fala).strip(" .!?,;")
@@ -4942,6 +5006,14 @@ def atalho_direto(fala: str):
         for r in _rot_carregar():
             if ROT.frase_bate(r, t):
                 return f"{ok}", {"tipo": "rotina", "op": "executar", "nome": r["nome"]}
+
+    # link de video colado (YouTube, Instagram, TikTok, X...): cartao "Baixar video / So o audio"
+    if VIDEO is not None:
+        link = VIDEO.achar_link(fala)
+        if link:
+            modo = "audio" if re.search(r"\b(audio|mp3|musica|som)\b", t) else (
+                "video" if re.search(r"\b(baix\w*|download|salv\w*)\b", t) else "perguntar")
+            return f"{ok}", {"tipo": "video", "url": link, "modo": modo}
 
     # varios pedidos na mesma frase ("abre o Claude e toca Iron Man no Spotify"): os atalhos so entendem um,
     # entao o cerebro monta a lista de acoes
@@ -5867,6 +5939,8 @@ def executar_acao(acao):
             if r and r[0]:
                 _cartao_musica_depois()
             return r
+        if tipo == "video":
+            return video_link(str(acao.get("url", "")), str(acao.get("modo", "perguntar")))
         if tipo == "tocar_youtube":
             return tocar_youtube(acao)
         if tipo == "timer":
