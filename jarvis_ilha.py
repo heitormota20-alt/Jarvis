@@ -1765,7 +1765,7 @@ class Ilha(QWidget):
     def _previa(self) -> dict:
         mus = self.dados.get("musica")
         if mus and mus.get("titulo"):
-            return {"app": "Música", "titulo": "", "texto": "", "tipo": "musica", "w": 372.0, "h": 88.0, "dur": 1e9,
+            return {"app": "Música", "titulo": "", "texto": "", "tipo": "musica", "w": 400.0, "h": 152.0, "dur": 1e9,
                     "t_ini": time.time(), "_previa": True}
         return {"app": "Relógio", "titulo": "", "texto": "", "tipo": "hora", "w": 330.0, "h": 96.0, "dur": 1e9,
                 "t_ini": time.time(), "_previa": True}
@@ -3210,6 +3210,110 @@ class Ilha(QWidget):
             hh = 3 + 12 * a
             p.drawRoundedRect(QRectF(r.right() - 36 + i * 5, r.top() + 34 - hh, 3, hh), 1.5, 1.5)
 
+    @staticmethod
+    def _mmss(ms: float) -> str:
+        s_ = max(0, int(ms / 1000))
+        return f"{s_ // 60}:{s_ % 60:02d}"
+
+    def _aviso_musica_controles(self, p, r, t):
+        """Cartao de musica ao passar o mouse (rascunho aprovado em 21/12): capa, titulo e artista, barra com os
+        tempos, Letra a esquerda, anterior / tocar-pausar (circulo verde-limao) / proxima no meio e volume a direita."""
+        m = self.dados.get("musica") or {}
+        lado = 58.0
+        capa = QRectF(r.left() + 18, r.top() + 16, lado, lado)
+        if self.capa is not None and not self.capa.isNull():
+            caminho = QPainterPath()
+            caminho.addRoundedRect(capa, 12, 12)
+            p.save()
+            p.setClipPath(caminho)
+            p.drawPixmap(capa, self._capa_mini(int(lado)), QRectF())
+            p.restore()
+        else:
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(43, 45, 48))
+            p.drawRoundedRect(capa, 12, 12)
+            desenhar_icone(p, "letra", capa.center().x(), capa.center().y(), 7.5, QColor(136, 136, 136))
+        x = capa.right() + 14
+        larg = r.right() - 50 - x
+        p.setPen(QColor(255, 255, 255))
+        p.setFont(fonte(11, QFont.DemiBold))
+        p.drawText(QRectF(x, capa.top() + 8, larg, 22), Qt.AlignLeft | Qt.AlignVCenter,
+                   QFontMetrics(p.font()).elidedText(str(m.get("titulo", "")), Qt.ElideRight, int(larg)))
+        p.setPen(QColor(154, 160, 166))
+        p.setFont(fonte(9))
+        p.drawText(QRectF(x, capa.top() + 31, larg, 18), Qt.AlignLeft | Qt.AlignVCenter,
+                   QFontMetrics(p.font()).elidedText(str(m.get("artista", "") or ""), Qt.ElideRight, int(larg)))
+        tocando = bool(m.get("tocando", True))
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(74, 222, 128))
+        for i, base in enumerate((0.55, 1.0, 0.7)):
+            a = base * ((0.55 + 0.45 * abs(math.sin(t * 5.5 + i * 1.6))) if tocando else 0.35)
+            hh = 3 + 11 * a
+            p.drawRoundedRect(QRectF(r.right() - 34 + i * 5, capa.center().y() + 7 - hh, 3, hh), 1.5, 1.5)
+        # barra de progresso com os tempos
+        dur = float(m.get("duracao") or 0)
+        pos = self._pos_ms() if dur > 0 else 0.0
+        frac = max(0.0, min(1.0, pos / dur)) if dur > 0 else float(m.get("progresso", 0) or 0)
+        yb = capa.bottom() + 20
+        p.setFont(fonte(7.5))
+        fm = QFontMetrics(p.font())
+        t_ini, t_fim = (self._mmss(pos), self._mmss(dur)) if dur > 0 else ("", "")
+        w_t = max(fm.horizontalAdvance("00:00"), fm.horizontalAdvance(t_fim)) + 2
+        p.setPen(QColor(154, 160, 166))
+        p.drawText(QRectF(r.left() + 18, yb - 8, w_t, 16), Qt.AlignLeft | Qt.AlignVCenter, t_ini)
+        p.drawText(QRectF(r.right() - 18 - w_t, yb - 8, w_t, 16), Qt.AlignRight | Qt.AlignVCenter, t_fim)
+        barra = QRectF(r.left() + 18 + w_t + 6, yb - 2, r.width() - 2 * (18 + w_t + 6), 4)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(42, 44, 46))
+        p.drawRoundedRect(barra, 2, 2)
+        p.setBrush(QColor(198, 250, 51))
+        p.drawRoundedRect(QRectF(barra.left(), barra.top(), max(4.0, barra.width() * frac), 4), 2, 2)
+        # controles
+        yc = r.bottom() - 32
+        cx = r.center().x()
+        branco = QColor(232, 234, 230)
+        for nome, dx, acao in (("prev", -48, "prev"), ("next", 48, "next")):
+            desenhar_icone(p, nome, cx + dx, yc, 5.4, branco)
+            self.alvos_aviso.append((QRectF(cx + dx - 16, yc - 16, 32, 32), lambda a=acao: self._musica_acao(a)))
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(198, 250, 51))
+        p.drawEllipse(QPointF(cx, yc), 20, 20)
+        desenhar_icone(p, "pause" if tocando else "play", cx, yc, 6.0, QColor(13, 16, 10))
+        self.alvos_aviso.append((QRectF(cx - 22, yc - 22, 44, 44), lambda: self._musica_acao("toggle")))
+        # Letra
+        p.setFont(fonte(8.5))
+        wl = QFontMetrics(p.font()).horizontalAdvance("Letra") + 36
+        chip = QRectF(r.left() + 18, yc - 13, wl, 26)
+        p.setPen(QPen(QColor(46, 50, 44), 1))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(chip, 13, 13)
+        desenhar_icone(p, "letra", chip.left() + 14, chip.center().y(), 3.6, QColor(207, 211, 204))
+        p.setPen(QColor(207, 211, 204))
+        p.drawText(chip.adjusted(24, 0, 0, 0), Qt.AlignLeft | Qt.AlignVCenter, "Letra")
+        idx_letra = next((i for i, (k, _n) in enumerate(PAGINAS) if k == "letra"), 1)
+        self.alvos_aviso.append((chip, lambda: self._abrir_painel(idx_letra)))
+        # volume: icone + barrinha (clique define o volume)
+        vr = QRectF(r.right() - 18 - 56, yc - 2, 56, 4)
+        desenhar_icone(p, "audio", vr.left() - 14, yc, 4.4, QColor(154, 160, 166))
+        vol = self.vol_local if (self.vol_local is not None and time.time() - self.vol_t < 3.0) else m.get("volume")
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(42, 44, 46))
+        p.drawRoundedRect(vr, 2, 2)
+        if vol is not None:
+            f = max(0.0, min(1.0, float(vol) / 100.0))
+            p.setBrush(QColor(232, 234, 230))
+            p.drawRoundedRect(QRectF(vr.left(), vr.top(), max(3.0, vr.width() * f), 4), 2, 2)
+            p.drawEllipse(QPointF(vr.left() + vr.width() * f, vr.center().y()), 4.0, 4.0)
+
+        def volume_clique(vr=vr):
+            from PySide6.QtGui import QCursor
+            px = self.mapFromGlobal(QCursor.pos()).x()
+            ant, self.vol_rect = self.vol_rect, vr
+            self._volume_x(px, final=True)
+            self.vol_rect = ant
+            self.update()
+        self.alvos_aviso.append((vr.adjusted(-6, -12, 6, 12), volume_clique))
+
     _DIAS_LONGOS = ("SEGUNDA-FEIRA", "TERÇA-FEIRA", "QUARTA-FEIRA", "QUINTA-FEIRA", "SEXTA-FEIRA", "SÁBADO", "DOMINGO")
     _MESES_LONGOS = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro",
                      "outubro", "novembro", "dezembro")
@@ -3614,7 +3718,10 @@ class Ilha(QWidget):
         if av["tipo"] == "clima":
             return self._aviso_clima(p, r, av)
         if av["tipo"] == "musica":
-            self._aviso_musica(p, r, t)
+            if av.get("_previa"):
+                self._aviso_musica_controles(p, r, t)
+            else:
+                self._aviso_musica(p, r, t)
             if av.get("_previa"):
                 self.alvos_aviso.append((QRectF(r), lambda: self._abrir_painel(1)))       # clique: painel na pagina da musica
             return None
