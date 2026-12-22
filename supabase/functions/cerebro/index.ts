@@ -1,0 +1,136 @@
+// IA do Jarvis (22/12/2026): a pessoa usa a IA sem chave nenhuma.
+// O app manda o pedido com o login da pessoa; aqui conferimos quem e, contamos a cota do dia e
+// repassamos para a primeira IA que responder: Groq -> Gemini -> OpenRouter (modelos gratis).
+// As chaves ficam nos segredos do Supabase (Edge Functions > Secrets), nunca no app:
+//   GROQ_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY  (as que faltarem sao puladas)
+//   IA_COTA_PADRAO (opcional, padrao 30), GROQ_MODELO, GEMINI_MODELO, OPENROUTER_MODELO (opcionais)
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+const COTA_PADRAO = Number(Deno.env.get("IA_COTA_PADRAO") ?? "30");
+const ESPERA_MS = 12000;
+
+type Msg = { role: string; content: string };
+
+function resposta(corpo: unknown, status = 200): Response {
+  return new Response(JSON.stringify(corpo), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+  });
+}
+
+async function postar(url: string, corpo: unknown, cab: Record<string, string>): Promise<any> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ESPERA_MS);
+  try {
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...cab },
+      body: JSON.stringify(corpo),
+      signal: ctl.signal,
+    });
+    const txt = await r.text();
+    if (!r.ok) throw new Error(`HTTP ${r.status} ${txt.slice(0, 160)}`);
+    return JSON.parse(txt);
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function estiloOpenAI(url: string, chave: string, modelo: string, msgs: Msg[], tokens: number, json: boolean,
+                            extra: Record<string, string> = {}): Promise<string> {
+  const corpo: Record<string, unknown> = { model: modelo, messages: msgs, max_tokens: tokens + 200, temperature: 0.3 };
+  if (json) corpo.response_format = { type: "json_object" };
+  const d = await postar(url, corpo, { Authorization: `Bearer ${chave}`, ...extra });
+  return String(d?.choices?.[0]?.message?.content ?? "").trim();
+}
+
+async function gemini(chave: string, modelo: string, msgs: Msg[], tokens: number, json: boolean): Promise<string> {
+  const sistema = msgs.filter((m) => m.role === "system").map((m) => m.content).join("\n");
+  const contents = msgs.filter((m) => m.role !== "system").map((m) => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: [{ text: m.content }],
+  }));
+  const ger: Record<string, unknown> = { maxOutputTokens: tokens + 1024, temperature: 0.3, thinkingConfig: { thinkingBudget: 0 } };
+  if (json) ger.responseMimeType = "application/json";
+  const corpo: Record<string, unknown> = { contents, generationConfig: ger };
+  if (sistema) corpo.system_instruction = { parts: [{ text: sistema }] };
+  const d = await postar(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, corpo,
+    { "x-goog-api-key": chave });
+  const partes = d?.candidates?.[0]?.content?.parts ?? [];
+  return partes.filter((p: any) => !p.thought).map((p: any) => p.text ?? "").join("").trim();
+}
+
+function provedores() {
+  const lista: { nome: string; chamar: (m: Msg[], t: number, j: boolean) => Promise<string> }[] = [];
+  const groq = Deno.env.get("GROQ_API_KEY");
+  if (groq) {
+    const modelo = Deno.env.get("GROQ_MODELO") ?? "openai/gpt-oss-120b";
+    lista.push({ nome: "groq", chamar: (m, t, j) => estiloOpenAI("https://api.groq.com/openai/v1/chat/completions", groq, modelo, m, t, j) });
+  }
+  const gem = Deno.env.get("GEMINI_API_KEY");
+  if (gem) {
+    const modelo = Deno.env.get("GEMINI_MODELO") ?? "gemini-flash-lite-latest";
+    lista.push({ nome: "gemini", chamar: (m, t, j) => gemini(gem, modelo, m, t, j) });
+  }
+  const orr = Deno.env.get("OPENROUTER_API_KEY");
+  if (orr) {
+    const modelo = Deno.env.get("OPENROUTER_MODELO") ?? "openrouter/free";
+    lista.push({
+      nome: "openrouter",
+      chamar: (m, t, j) => estiloOpenAI("https://openrouter.ai/api/v1/chat/completions", orr, modelo, m, t, j,
+        { "HTTP-Referer": "https://github.com/heitormota20-alt/Jarvis", "X-Title": "Jarvis" }),
+    });
+  }
+  return lista;
+}
+
+function limpar(msgs: unknown): Msg[] {
+  if (!Array.isArray(msgs)) return [];
+  return msgs.slice(-30).filter((m: any) => m && typeof m.content === "string" && ["system", "user", "assistant"].includes(m.role))
+    .map((m: any) => ({ role: m.role, content: m.content.slice(0, 60000) }));
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return resposta({ erro: "metodo" }, 405);
+  const adm = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const { data: quem, error: erroLogin } = await adm.auth.getUser(jwt);
+  if (erroLogin || !quem?.user) return resposta({ erro: "login" }, 401);
+
+  let corpo: any = {};
+  try {
+    corpo = await req.json();
+  } catch {
+    return resposta({ erro: "pedido" }, 400);
+  }
+
+  // so consultar a cota (Central > Cerebro), sem gastar
+  if (corpo.so_cota) {
+    const { data } = await adm.rpc("ia_gastar", { p_user: quem.user.id, p_padrao: COTA_PADRAO, p_gastar: false });
+    return resposta({ usados: data?.[0]?.usados ?? 0, limite: data?.[0]?.limite ?? COTA_PADRAO });
+  }
+
+  const msgs = limpar(corpo.mensagens);
+  if (!msgs.length) return resposta({ erro: "pedido" }, 400);
+  const tokens = Math.max(1, Math.min(3000, Number(corpo.tokens) || 400));
+  const json = corpo.json !== false;
+
+  const { data: cota, error: erroCota } = await adm.rpc("ia_gastar", { p_user: quem.user.id, p_padrao: COTA_PADRAO });
+  if (erroCota) return resposta({ erro: "servidor", detalhe: erroCota.message }, 500);
+  const usados = cota?.[0]?.usados ?? 0;
+  const limite = cota?.[0]?.limite ?? COTA_PADRAO;
+  if (usados > limite) return resposta({ erro: "cota", usados: limite, limite }, 429);
+
+  const falhas: string[] = [];
+  for (const p of provedores()) {
+    try {
+      const texto = await p.chamar(msgs, tokens, json);
+      if (texto) return resposta({ texto, provedor: p.nome, usados, limite });
+      falhas.push(`${p.nome}: vazio`);
+    } catch (e) {
+      falhas.push(`${p.nome}: ${String((e as Error)?.message ?? e).slice(0, 120)}`);
+    }
+  }
+  console.log("cerebro sem resposta:", falhas.join(" | "));
+  return resposta({ erro: "indisponivel", usados, limite }, 503);
+});

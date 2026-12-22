@@ -2066,18 +2066,22 @@ def executar() -> bool:
             cabe_local = self.ram == 0 or self.ram >= RAM_MINIMA_LOCAL
             local_primeiro = False      # como no Kobi: o cerebro no PC e o ultimo e "Nao recomendado" (pesado e lento)
             v = self._pagina(topo=121)
-            self._intro(v, "Escolha meu cérebro.",
+            ia_jarvis = self._ia_jarvis_ok()
+            self.cer_tit, self.cer_sub = self._intro(v, "Escolha meu cérebro.",
                         "Sem um cérebro conectado eu não consigo responder. Conecte a chave de uma IA ou o cérebro local."
                         if self.so_cerebro else
                         "Selecione o modelo de IA que o Jarvis vai usar para responder e ajudar nas suas tarefas.")
             g = 16 if cabe_local else 21        # com o quarto cartao (Local) os respiros encolhem para caber
             v.addSpacing(s(g))
-            itens = [("auto", "Automático grátis", "Groq e Gemini de graça; troca sozinho no limite."),
+            n_lista = v.count()                 # daqui para baixo: a lista completa ("avancado" quando ha IA do Jarvis)
+            primeiro = (("jarvis", "IA do Jarvis", "Já vem pronta: sem chave e sem conta extra.") if ia_jarvis else
+                        ("auto", "Automático grátis", "Groq e Gemini de graça; troca sozinho no limite."))
+            itens = [primeiro,
                      ("openai", "GPT", "Assistência geral e tarefas do dia a dia."),
                      ("claude", "Claude", "Leitura, escrita e organização de textos.")]
             if cabe_local:
                 itens.append(("local", "Local (Gemma)", "Roda no seu PC: precisa de PC forte, é mais lento e baixa ~10 GB."))
-            recomendado = "auto"
+            recomendado = "jarvis" if ia_jarvis else "auto"
             self.g_cer = QButtonGroup(self)
             self.g_cer.setExclusive(True)
             for k, (chave, tit, desc) in enumerate(itens):
@@ -2095,6 +2099,8 @@ def executar() -> bool:
             atual = _ler().get("cerebro") or recomendado
             if atual in ("groq", "gemini"):
                 atual = "auto"
+            if ia_jarvis and atual in ("auto", "jarvis") and not _ler().get("ia_jarvis_escolha"):
+                atual = "jarvis"
             for b in self.g_cer.buttons():
                 b.setChecked(b.chave == atual)
             if self.g_cer.checkedButton() is None:
@@ -2130,6 +2136,49 @@ def executar() -> bool:
             v.addWidget(volta)
             v.addStretch(1)
             self.g_cer.buttonToggled.connect(lambda _b, _ck: self._cerebro_mudou())
+            self.cer_simples = []
+            if ia_jarvis:
+                self._cerebro_simples(v, n_lista, volta)
+
+        def _ia_jarvis_ok(self) -> bool:
+            """A IA do Jarvis (sem chave) vale para quem ja entrou na conta do Jarvis."""
+            try:
+                return _ler().get("ia_jarvis", True) is not False and jarvis_conta.logado()
+            except Exception:  # noqa: BLE001
+                return False
+
+        def _cerebro_simples(self, v, n_lista, volta):
+            """Rascunho aprovado em 22/12: "Sua IA já está pronta" + Continuar; a lista de IAs fica em "avançado"."""
+            lista = [v.itemAt(i).widget() for i in range(n_lista, v.count()) if v.itemAt(i) and v.itemAt(i).widget()]
+            lista = [w for w in lista if w is not volta]
+            self.cer_textos = (self.cer_tit.text(), self.cer_sub.text())
+            self.cer_tit.setText("Sua IA já está pronta.")
+            self.cer_sub.setText("O Jarvis já vem com inteligência. Não precisa criar conta nem colar chave nenhuma.")
+            ok = Texto("✓  Conectado à IA do Jarvis", 14, 600, cor=MUSGO, linha=20)
+            b = Botao("Conectar e continuar" if self.so_cerebro else "Concluir configuração")
+            avancado = Link("Tenho minha própria chave (avançado)")
+            caixas = [self._caixa(ok, 21), self._caixa(b, 21), self._caixa(avancado, 14)]
+            for k, c in enumerate(caixas):
+                v.insertWidget(n_lista + k, c)
+            for w in lista:
+                w.hide()
+
+            def continuar():
+                for bt in self.g_cer.buttons():
+                    bt.setChecked(bt.chave == "jarvis")
+                self._concluir()
+
+            def mostrar_lista():
+                for c in caixas:
+                    c.hide()
+                for w in lista:
+                    w.show()
+                self.cer_tit.setText(self.cer_textos[0])
+                self.cer_sub.setText(self.cer_textos[1])
+                self._cerebro_mudou()
+            b.clicked.connect(continuar)
+            avancado.clicked.connect(mostrar_lista)
+            self.cer_simples = caixas
 
         _NOMES_CHAVE = {"auto": "Cole a chave grátis do Groq (ou do Gemini)",
                         "gemini": "Cole a chave do Gemini",
@@ -2148,12 +2197,12 @@ def executar() -> bool:
             c = self._escolha(self.g_cer) or "local"
             for b in self.g_cer.buttons():
                 b.mudar(sigla="●" if b.isChecked() else "○", acao="Selecionado" if b.isChecked() else "Selecionar")
-            self.box_chave.setVisible(c != "local")
+            self.box_chave.setVisible(c not in ("local", "jarvis"))
             self.link_chave.setText(self._LINK_CHAVE.get(c, ""))
             self.c_chave.erro("")
             self.chave.setPlaceholderText(self._NOMES_CHAVE.get(c, ""))
             cabe = self.ram == 0 or self.ram >= RAM_MINIMA_LOCAL
-            self.reserva_disp = c != "local" and cabe
+            self.reserva_disp = c not in ("local", "jarvis") and cabe
             self.box_reserva.setVisible(self.reserva_disp)
             self.box_nota.setVisible(not self.reserva_disp)
 
@@ -2829,8 +2878,8 @@ def executar() -> bool:
             instala o Ollama + Gemma; ela so termina quando o cerebro local estiver pronto.
             """
             cer = self._escolha(self.g_cer) or "local"
-            if cer == "local":
-                self._salvar_escolhas("local", {})
+            if cer in ("local", "jarvis"):
+                self._salvar_escolhas(cer, {})
                 return
             chave = self.chave.text().strip().strip("\"'")
             if not chave:
@@ -2875,13 +2924,16 @@ def executar() -> bool:
                     cfg["voz_edge"], cfg["velocidade_edge"], cfg["tom_edge"] = "pt-BR-ThalitaMultilingualNeural", "+0%", "+0Hz"
             cfg.update(dados)                  # chave testada + modelo descoberto
             cfg["cerebro"] = cer
+            cfg["ia_jarvis_escolha"] = cer != "jarvis"
             cfg["cerebro_reserva_local"] = bool(cer != "local" and self.reserva_disp and self.op_reserva.isChecked())
             cfg["setup_ok"] = True
             _gravar(cfg)
             if not self.so_cerebro:
                 threading.Thread(target=lambda: self._objetivos_na_conta(objetivos), daemon=True).start()
             info = jarvis_conexoes.CEREBROS.get(cer)
-            if cer == "auto":
+            if cer == "jarvis":
+                feito = "Cérebro: IA do Jarvis, pronta (sem chave)."
+            elif cer == "auto":
                 feito = "Cérebro: Automático grátis, conectado."
             else:
                 feito = f"Cérebro: {info['nome']}, conectado." if info else "Cérebro: local (Gemma), no seu PC."

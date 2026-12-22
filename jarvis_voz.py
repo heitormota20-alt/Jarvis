@@ -1701,8 +1701,9 @@ def _resposta_em_portugues(consulta: str, rapida: dict) -> str:
     """Uma IA so, uma tentativa: o Groq (o mais rapido; o Gemini se nao houver chave do Groq) le os resultados e
     responde em portugues. Sem troca de IA e sem Gemma: se nao responder em 4 s, vale o melhor trecho em portugues."""
     trechos = "\n".join(f"- {t}" for t in (rapida.get("trechos") or [])[:4])
-    prov = next((p for p in ("groq", "gemini") if _chave_prov(p) and not _chave_recusada(p)
-                 and _DESCANSO.get(p, 0) < time.time()), "")
+    prov = "jarvis" if (ia_jarvis_disponivel() and _DESCANSO.get("jarvis", 0) < time.time()) else ""
+    prov = prov or next((p for p in ("groq", "gemini") if _chave_prov(p) and not _chave_recusada(p)
+                         and _DESCANSO.get(p, 0) < time.time()), "")
     saida = [""]
     if prov and trechos:
         pedido = ("Responda a pergunta em portugues do Brasil, em 1 ou 2 frases curtas e naturais, usando SOMENTE os "
@@ -6548,9 +6549,20 @@ GRATIS = ("groq", "gemini")       # "Automatico gratis": as IAs com plano gratis
 
 def cerebro_modo() -> str:
     """O que a pessoa escolheu: 'auto' (Automatico gratis) ou o mesmo que cerebro_atual()."""
+    atual = cerebro_atual()
+    if atual == "jarvis":
+        return "jarvis"
     if "--local" not in sys.argv and _config().get("cerebro") == "auto":
         return "auto"
-    return cerebro_atual()
+    return atual
+
+
+def cerebro_escolher(prov: str) -> None:
+    """Central/primeiro uso: a pessoa escolheu este cerebro. 'jarvis' = IA do Jarvis (sem chave)."""
+    c = _config()
+    c["cerebro"] = prov
+    c["ia_jarvis_escolha"] = prov != "jarvis"
+    _salvar_config(c)
 
 
 def cerebro_atual() -> str:
@@ -6559,6 +6571,10 @@ def cerebro_atual() -> str:
     if "--local" in sys.argv:
         return "local"
     c = _config().get("cerebro")
+    if c == "jarvis" or (c in (None, "", "auto", "groq", "gemini") and not _config().get("ia_jarvis_escolha")):
+        # IA do Jarvis (sem chave) e o padrao; quem escolher outra IA na Central marca "ia_jarvis_escolha"
+        if ia_jarvis_disponivel():
+            return "jarvis"
     if c == "local":
         return "local"
     if c == "auto":
@@ -6825,6 +6841,8 @@ def _chave_recusada(prov: str) -> bool:
 
 
 def _por_de_descanso(prov: str, e: BaseException) -> None:
+    if prov == "jarvis":           # a IA do Jarvis cuida da propria fila (cota/login em _chamar_jarvis)
+        return
     t = str(e).lower()
     cod = getattr(e, "code", None)
     if (cod in (401, 403) or " 401" in t or " 403" in t) and ("invalid" in t or "key" in t or cod == 401 or " 401" in t):
@@ -6850,7 +6868,9 @@ def _por_de_descanso(prov: str, e: BaseException) -> None:
 def _nuvens_em_ordem(principal: str) -> list:
     """O cerebro escolhido primeiro; se ele falhar, as outras IAs com chave salva (troca automatica).
     Quem acabou de recusar a chave ou estava lotado fica de fora por um tempo, para nao atrasar cada pedido."""
-    ordem = [principal] if principal in _PROVS else []
+    ordem = [principal] if (principal in _PROVS or principal == "jarvis") else []
+    if principal != "jarvis" and ia_jarvis_disponivel() and _config().get("trocar_ia_sozinho", True) is not False:
+        ordem.append("jarvis")          # quem usa a propria chave tem a IA do Jarvis de reserva
     if _config().get("trocar_ia_sozinho", True) is not False:
         ordem += [p for p in ("gemini", "groq", "openai", "claude") if p not in ordem and _chave_prov(p)]
     ordem = [p for p in ordem if not _chave_recusada(p)] or ordem
@@ -6870,13 +6890,15 @@ def _nuvem_com_reserva(mensagens, tokens, json_modo, principal: str) -> str:
             if r:
                 if p != principal and time.time() - _AVISO_TROCA[0] > 600:
                     _AVISO_TROCA[0] = time.time()
-                    nome = _PROVS.get(principal, {}).get("nome", "Gemma local") if principal else "Gemma local"
-                    print(f"({nome} falhou: respondi com o {_PROVS[p]['nome']})")
+                    print(f"({_nome_prov(principal)} falhou: respondi com o {_nome_prov(p)})")
                 return r
         except Exception as e:  # noqa: BLE001
-            print(f"({_PROVS[p]['nome']} indisponivel: {str(e)[:80]})")
-            _ERROS_CEREBRO.append(f"{_PROVS[p]['nome']}: {_motivo_curto(e)}")
-            _por_de_descanso(p, e)
+            print(f"({_nome_prov(p)} indisponivel: {str(e)[:80]})")
+            _ERROS_CEREBRO.append(f"{_nome_prov(p)}: {_motivo_curto(e)}")
+            if p != "jarvis":
+                _por_de_descanso(p, e)
+            elif "cota" not in str(e):
+                _DESCANSO["jarvis"] = time.time() + 60     # servidor fora: tenta de novo em 1 min
     return ""
 
 
@@ -6907,7 +6929,116 @@ def aviso_cerebro_falhou() -> str:
     return base + ". Tente de novo daqui a pouco ou confira a chave na Central, em Cerebro."
 
 
+# ------------------------------------------------ IA do Jarvis (22/12/2026): sem chave, pelo servidor do Jarvis
+IA_JARVIS = {"usados": None, "limite": None, "t": 0.0, "estado": "", "provedor": ""}
+_AVISOS_IA = {}            # aviso -> dia ja mostrado (cota acabou / sem login): uma vez por dia
+
+
+def _conta_mod():
+    try:
+        import jarvis_conta
+        return jarvis_conta
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def ia_jarvis_disponivel() -> bool:
+    """A IA do Jarvis vale para quem entrou na conta do Jarvis (e nao desligou "ia_jarvis" no config)."""
+    if _config().get("ia_jarvis", True) is False:
+        return False
+    c = _conta_mod()
+    try:
+        return bool(c and c.logado())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _aviso_ia_uma_vez(chave: str, titulo: str, texto: str) -> None:
+    hoje = dt.date.today().isoformat()
+    if _AVISOS_IA.get(chave) == hoje:
+        return
+    _AVISOS_IA[chave] = hoje
+    _ui("resposta", f"{titulo}|||{texto}|||Cérebro")
+
+
+def _amanha_meia_noite() -> float:
+    a = dt.datetime.combine(dt.date.today() + dt.timedelta(days=1), dt.time(0, 1))
+    return a.timestamp()
+
+
+def _chamar_jarvis(mensagens, tokens=400, json_modo=True) -> str:
+    """Pede ao servidor do Jarvis (Supabase, funcao "cerebro"). Ele confere o login e a cota do dia e usa as IAs
+    gratis do dono (Groq, Gemini, OpenRouter), trocando sozinho se uma estiver lotada."""
+    c = _conta_mod()
+    if c is None:
+        raise RuntimeError("conta indisponivel")
+    try:
+        tok = c.token()
+    except Exception as e:  # noqa: BLE001
+        IA_JARVIS["estado"] = "login"
+        _aviso_ia_uma_vez("login", "Entre na sua conta", "A IA do Jarvis precisa do login do Jarvis. Abra a Central > Conta.")
+        raise RuntimeError("HTTP 401 sem login") from e
+    req = urllib.request.Request(
+        c.URL + "/functions/v1/cerebro",
+        data=json.dumps({"mensagens": mensagens, "tokens": int(tokens), "json": bool(json_modo)}).encode("utf-8"),
+        headers={"Content-Type": "application/json", "apikey": c.CHAVE_PUBLICA, "Authorization": "Bearer " + tok,
+                 "User-Agent": "Jarvis-desktop/1.0"},
+        method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=40) as r:
+            d = json.loads(r.read().decode("utf-8", "replace") or "{}")
+    except urllib.error.HTTPError as e:
+        try:
+            d = json.loads(e.read().decode("utf-8", "replace") or "{}")
+        except ValueError:
+            d = {}
+        if e.code == 429 and d.get("erro") == "cota":
+            IA_JARVIS.update(usados=d.get("limite"), limite=d.get("limite"), t=time.time(), estado="cota")
+            _DESCANSO["jarvis"] = _amanha_meia_noite()
+            _aviso_ia_uma_vez("cota", "IA do Jarvis volta amanhã",
+                              f"Você usou os {d.get('limite')} pedidos de hoje. Amanhã a IA do Jarvis volta sozinha.")
+        elif e.code == 401:
+            IA_JARVIS["estado"] = "login"
+            _aviso_ia_uma_vez("login", "Entre na sua conta", "A IA do Jarvis precisa do login do Jarvis. Abra a Central > Conta.")
+        else:
+            IA_JARVIS["estado"] = "fora"
+        raise RuntimeError(f"HTTP {e.code} IA do Jarvis: {d.get('erro', '')}") from None
+    texto = str(d.get("texto") or "").strip()
+    IA_JARVIS.update(usados=d.get("usados"), limite=d.get("limite"), t=time.time(),
+                     estado="ok" if texto else "fora", provedor=str(d.get("provedor") or ""))
+    if not texto:
+        raise RuntimeError("IA do Jarvis sem resposta")
+    return texto
+
+
+def ia_jarvis_cota(atualizar: bool = False) -> dict:
+    """{"usados", "limite", "estado"} para a Central. atualizar=True pergunta ao servidor (sem gastar pedido)."""
+    if atualizar and ia_jarvis_disponivel():
+        c = _conta_mod()
+        try:
+            req = urllib.request.Request(
+                c.URL + "/functions/v1/cerebro", data=json.dumps({"so_cota": True}).encode("utf-8"), method="POST",
+                headers={"Content-Type": "application/json", "apikey": c.CHAVE_PUBLICA,
+                         "Authorization": "Bearer " + c.token(), "User-Agent": "Jarvis-desktop/1.0"})
+            with urllib.request.urlopen(req, timeout=15) as r:
+                d = json.loads(r.read().decode("utf-8", "replace") or "{}")
+            IA_JARVIS.update(usados=d.get("usados"), limite=d.get("limite"), t=time.time())
+            if not IA_JARVIS.get("estado"):
+                IA_JARVIS["estado"] = "ok"
+        except Exception:  # noqa: BLE001
+            pass
+    return dict(IA_JARVIS)
+
+
+def _nome_prov(p: str) -> str:
+    if p == "jarvis":
+        return "IA do Jarvis"
+    return _PROVS.get(p, {}).get("nome", "Gemma local") if p else "Gemma local"
+
+
 def _chamar_nuvem(prov, mensagens, tokens=400, json_modo=True) -> str:
+    if prov == "jarvis":
+        return _chamar_jarvis(mensagens, tokens, json_modo)
     if prov == "groq":
         return _chamar_groq(mensagens, tokens, json_modo)
     if prov == "gemini":
@@ -6962,6 +7093,7 @@ def cerebro_conectar(prov: str, chave: str) -> str:
     cfg = _config()
     if not (cfg.get("cerebro") == "auto" and prov in GRATIS):      # no Automatico gratis a chave nova so entra no rodizio
         cfg["cerebro"] = prov
+        cfg["ia_jarvis_escolha"] = True        # escolheu a propria chave: a IA do Jarvis vira reserva
     _salvar_config(cfg)
     CEREBRO_ESTADO[:] = ["", ""]
     ganhar_xp(10, "cerebro")
@@ -6972,13 +7104,17 @@ def cerebro_conectar(prov: str, chave: str) -> str:
 
 def cerebro_usar(prov: str) -> str:
     """Troca o cerebro ativo ('local' sempre pode; as nuvens precisam de chave salva; 'auto' precisa de uma gratis)."""
-    if prov == "auto":
+    if prov == "jarvis":
+        if not ia_jarvis_disponivel():
+            return "Entre na sua conta do Jarvis para usar a IA do Jarvis."
+    elif prov == "auto":
         if not any(_chave_prov(p) for p in GRATIS):
             return "Falta a chave do Groq ou do Gemini."
     elif prov != "local" and not _chave_prov(prov):
         return "Falta a chave desse cérebro."
     cfg = _config()
     cfg["cerebro"] = prov
+    cfg["ia_jarvis_escolha"] = prov != "jarvis"
     _salvar_config(cfg)
     CEREBRO_ESTADO[:] = ["", ""]
     return "Cérebro trocado."

@@ -1023,6 +1023,8 @@ class Central(QWidget):
 
     def _cb_tem(self, prov) -> bool:
         try:
+            if prov == "jarvis":
+                return _jv().ia_jarvis_disponivel()
             if prov == "auto":
                 return any(_jv()._chave_prov(p) for p in ("groq", "gemini"))
             return prov == "local" or bool(_jv()._chave_prov(prov))
@@ -1030,6 +1032,14 @@ class Central(QWidget):
             return False
 
     def _cb_escolher(self, prov) -> None:
+        if prov == "jarvis":
+            self.cb_sel = ""
+            self.cb_chave.hide()
+            if self._cb_tem("jarvis"):
+                import threading
+                threading.Thread(target=lambda: _jv().cerebro_usar("jarvis"), daemon=True).start()
+            self.update()
+            return
         self.cb_auto = prov == "auto"
         if prov == "local" and not self._ollama_ok():
             self.cb_sel = ""
@@ -1193,6 +1203,7 @@ class Central(QWidget):
         self.update()
 
     _CB_CARTOES = {
+        "jarvis": ("IA do Jarvis", "Incluso · sem chave", "", "Rápida e já configurada. Se uma IA ficar lotada, troca sozinha"),
         "auto": ("Automático grátis", "Recomendado", "", "Groq e Gemini de graça; troca sozinho no limite"),
         "groq": ("Groq", "Mais rápido", "", "Grátis com limite diário"),
         "gemini": ("Gemini (Google)", "Grátis", "", "Grátis com limite diário"),
@@ -1200,7 +1211,7 @@ class Central(QWidget):
         "claude": ("Claude (Anthropic)", "Pago", "cinza", "Paga por uso, com a sua conta da Anthropic"),
         "local": ("No meu PC (Gemma)", "Não recomendado", "ruim", "Funciona sem internet, mas precisa de PC forte e é mais lento"),
     }
-    _CB_LOGO = {"auto": ("#C6FA33", "#141C13", "✦"), "groq": ("#F55036", "#FFFFFF", "g"), "gemini": (None, "#FFFFFF", "✧"),
+    _CB_LOGO = {"jarvis": ("#C6FA33", "#1A2A00", "✦"), "auto": ("#C6FA33", "#141C13", "✦"), "groq": ("#F55036", "#FFFFFF", "g"), "gemini": (None, "#FFFFFF", "✧"),
                 "openai": ("#0D0D0D", "#FFFFFF", "◎"), "claude": ("#D97757", "#FFFFFF", "✳"), "local": ("#191D18", "#C6FA33", "▣")}
 
     def _pilula(self, p, x, y, txt, tipo="") -> QRectF:
@@ -1276,7 +1287,7 @@ class Central(QWidget):
         # botoes: principal + links pequenos (Trocar / Remover)
         yb = r.bottom() - 15 - 32
         links = []
-        if prov not in ("auto", "local") and tem:
+        if prov not in ("auto", "local", "jarvis") and tem:
             links = [("Trocar", lambda pv=prov: self._cb_trocar(pv), CINZA), ("Remover", lambda pv=prov: self._cb_remover(pv), ERRO)]
         elif prov == "local" and not em_uso:
             try:
@@ -1295,7 +1306,7 @@ class Central(QWidget):
             p.drawRoundedRect(b, 16, 16)
             self._texto(p, b, "✓ Em uso", 0, QColor("#F2F5EC"), alin=Qt.AlignCenter, elide=False, fonte=_fm(12.5, 600))
         else:
-            rot = "Usar este" if (tem or prov == "local") else "+ Colocar chave"
+            rot = "Usar este" if (tem or prov == "local") else ("Entre na conta" if prov == "jarvis" else "+ Colocar chave")
             self._botao(p, b, rot, lambda pv=prov: self._cb_escolher(pv))
         x = b.right() + 4
         for t, fn, cor in links:
@@ -1308,6 +1319,26 @@ class Central(QWidget):
 
     def _cb_uso_curto(self, prov):
         """(texto curto, fracao livre ou None, cor) para o cartao; None sem chave."""
+        if prov == "jarvis":
+            if not self._cb_tem("jarvis"):
+                return "Entre na sua conta do Jarvis para usar", None, CINZA2
+            try:
+                d = _jv().ia_jarvis_cota()
+            except Exception:  # noqa: BLE001
+                d = {}
+            if not getattr(self, "_cota_pedida", False):      # pergunta a cota ao servidor uma vez (sem gastar pedido)
+                self._cota_pedida = True
+                import threading
+                threading.Thread(target=lambda: (_jv().ia_jarvis_cota(True), self.update()), daemon=True).start()
+            u, lim, est = d.get("usados"), d.get("limite"), d.get("estado")
+            if est == "cota":
+                return "Acabou por hoje: volta amanhã", 0.0, AVISO
+            if est == "fora":
+                return "Fora do ar agora; tenta de novo sozinha", None, AVISO
+            if lim:
+                rest = max(0, int(lim) - int(u or 0))
+                return f"✓ Restam {rest} de {lim} pedidos hoje", rest / max(1, int(lim)), None
+            return "✓ Pronta para usar", None, None
         if prov == "auto":
             partes = []
             for pv, nome in (("groq", "Groq"), ("gemini", "Gemini")):
@@ -1360,7 +1391,8 @@ class Central(QWidget):
         except Exception:  # noqa: BLE001
             modo = atual = "local"
             fase, msg = "", ""
-        nomes = {"local": "Gemma no seu PC", "gemini": "Gemini", "openai": "ChatGPT", "claude": "Claude", "groq": "Groq"}
+        nomes = {"local": "Gemma no seu PC", "gemini": "Gemini", "openai": "ChatGPT", "claude": "Claude", "groq": "Groq",
+                 "jarvis": "IA do Jarvis (sem chave)"}
         sub = (f"Automático grátis, agora pelo {nomes.get(atual, atual)}" if modo == "auto"
                else "Usando agora: " + nomes.get(atual, atual))
         self._cabecalho(p, area, "Cérebro", sub + ". A voz, o robô e os atalhos continuam iguais.")
@@ -1370,7 +1402,8 @@ class Central(QWidget):
         cw = (area.width() - 2 * gap) / 3
         ch = 178.0
         y0 = y + 24
-        for n, prov in enumerate(("auto", "groq", "gemini", "openai", "claude", "local")):
+        primeiro = "jarvis" if (self._cb_tem("jarvis") or modo != "auto") else "auto"
+        for n, prov in enumerate((primeiro, "groq", "gemini", "openai", "claude", "local")):
             r = QRectF(area.left() + (n % 3) * (cw + gap), y0 + (n // 3) * (ch + gap), cw, ch)
             self._cartao_cerebro(p, r, prov, modo, atual)
         y = y0 + 2 * (ch + gap) + 6
