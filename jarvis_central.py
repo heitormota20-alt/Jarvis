@@ -7,6 +7,7 @@ Aberta por `ilha.abrir_central("pagina")` (engrenagem e "Personalizar").
 from __future__ import annotations
 
 import datetime as dt
+import threading
 import re
 import sys
 import time
