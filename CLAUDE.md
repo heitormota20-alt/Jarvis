@@ -450,3 +450,6 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   voz do Jarvis até o fim da leitura, e a escuta parecia travar. O botão está escondido (`b_ouvir.hide()`). A versão que lê à parte
   com voz nativa e botão "■ Parar" (`ler_em_idioma`, `parar_leitura`) ficou no branch `tradutor-ler-sem-travar`, fora da main,
   para quando o dono quiser a leitura de volta. Falta validar no PC.
+- [ ] **"Procurar atualização" travava a tela** (branch `att-sem-travar`, 22/12): `_procurar_agora` (clique do botão, na thread da
+  interface) chamava `jv.falar("Procurando atualização.")` direto, e o `falar` gera e toca a voz (e espera o `_FALA_LOCK`), congelando
+  a ilha e a Central por segundos. Agora essa fala vai dentro da thread da busca. Falta validar no PC.
