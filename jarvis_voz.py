@@ -6514,7 +6514,9 @@ def limite_conferir(prov: str) -> None:
 
 def _http_json(url, corpo=None, cab=None, timeout=45):
     req = urllib.request.Request(url, data=json.dumps(corpo).encode("utf-8") if corpo is not None else None,
-                                 headers={"content-type": "application/json", **(cab or {})})
+                                 # sem User-Agent o urllib se apresenta como "Python-urllib" e a protecao do Groq
+                                 # (Cloudflare) devolve 403 mesmo com a chave certa; o teste da chave tinha, por isso passava
+                                 headers={"content-type": "application/json", "User-Agent": "Jarvis-desktop/1.0", **(cab or {})})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             if corpo is not None:

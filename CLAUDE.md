@@ -297,4 +297,7 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   `os.startfile` numa thread e log "[ilha] abrindo fonte"), `jarvis_busca.limpar_trecho` tira #, links e transcrição, e
   sites de texto vêm antes de vídeo/rede social (`_e_video`). ChatGPT: a voz escreve "chat GT"; agora aceita e também
   "X no ChatGPT" sem verbo. Falta validar no PC se o clique abre (se não abrir, o log mostra se o clique chegou).
+- [ ] **Groq dava 403 com a chave certa** (branch `groq-403`, 22/12): `_http_json` não mandava User-Agent, o urllib ia como
+  "Python-urllib" e o Cloudflare do Groq recusava (403 sem mensagem). O teste da chave (`jarvis_conexoes`) mandava
+  "Jarvis" e passava, por isso a chave parecia boa. Agora vai "Jarvis-desktop/1.0". Falta confirmar no PC.
 
