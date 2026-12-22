@@ -2406,7 +2406,7 @@ class Central(QWidget):
         y = self._grupo(p, r3, "◉", "Desempenho")
         y = linha_chave(r3, y, "Avisar quando a RAM passar do limite", "E sugerir uma limpeza (sempre pede antes)",
                         lig("alertas_saude"), lambda v: _salvar("alertas_saude", v), la)
-        y = linha_chave(r3, y, "Liberar o Gemma da memória", "Quando o Photoshop, o Premiere e similares estão abertos",
+        y = linha_chave(r3, y, "Liberar o Gemma da memória", "Com Photoshop, Premiere e afins abertos",
                         lig("gemma_liberar_apps_pesados"), lambda v: _salvar("gemma_liberar_apps_pesados", v), la)
         linha_chave(r3, y, "Atualizar e reiniciar sozinho", "Baixa a versão nova quando você abre o Jarvis",
                     lig("atualizar_sozinho"), lambda v: _salvar("atualizar_sozinho", v), la)
@@ -2418,14 +2418,14 @@ class Central(QWidget):
         y = linha_seg(r4, y, "Alarme de remédio", "Forte apita até você confirmar",
                       [("Simples", False), ("Forte", True)], lambda v: (cfg.get("alarme_remedio_max", True) is not False) == v,
                       lambda v: _salvar("alarme_remedio_max", v), la)
-        y = linha_seg(r4, y, "Alarme urgente", "Como ele aparece quando é prioridade máxima",
+        y = linha_seg(r4, y, "Alarme urgente", "Na prioridade máxima",
                       [("Cartão", False), ("Tela toda", True)], lambda v: bool(cfg.get("alarme_tela_cheia", False)) == v,
                       lambda v: _salvar("alarme_tela_cheia", v), la)
         try:
             agua_min = int(float(cfg.get("agua_lembrete_min", 60) or 0))
         except (TypeError, ValueError):
             agua_min = 60
-        linha_seg(r4, y, "Lembrete de água", "Das 8h às 22h, com um som leve",
+        linha_seg(r4, y, "Lembrete de água", "Das 8h às 22h",
                   [("Não", 0), ("30 min", 30), ("1 h", 60), ("2 h", 120)], lambda v: agua_min == v,
                   lambda v: _salvar("agua_lembrete_min", v), la)
 
