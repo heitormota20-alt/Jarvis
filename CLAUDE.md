@@ -353,3 +353,6 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   (401) fica guardada em `ia_chave_recusada` (fim da chave) e essa IA é pulada até a chave mudar (`_chave_recusada`), com um
   aviso único "Chave do X recusada · troque em Central > Cérebro". O cartão "Troquei de IA" saiu (só no log).
   `_GEMINI_ESPERA` 15 → 7 s. Falta validar no PC.
+- [ ] **Tradução lado a lado: mover como janela** (branch `tradutor-mover`, 22/12): clicar e arrastar em qualquer parte vazia
+  da caixa (título, bordas, entre os botões) move ela (`startSystemMove`, com arrasto manual de reserva). A posição fica em
+  `tradutor_pos` no config e a caixa reabre ali (volta para baixo da ilha se a tela mudou). Falta validar no PC.
