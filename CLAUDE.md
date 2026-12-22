@@ -314,3 +314,9 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   (`{"translation": "...\n..."}`), porque o `perguntar` sempre pede JSON. Agora `jarvis_voz.traduzir_texto` pede
   `{"traducao": ...}` pelo `perguntar_longo` (não corta texto longo) e `_texto_de_json` tira o texto de dentro, mesmo
   com crases ou JSON cortado. Falta validar no PC.
+- [ ] **Gmail só de pessoas** (branch `gmail-so-pessoas`, 22/12): "tenho e-mail novo?", "lê o último e-mail", o aviso de
+  e-mail na ilha e o resumo da rotina liam todos os não lidos (Promoções, Social, avisos de sistema). Agora
+  `_gmail_nao_lidos` usa a busca do Gmail por IMAP (`X-GM-RAW "is:unread category:primary -from:noreply ..."`, lista em
+  `_GMAIL_AUTOMATICOS`); se o servidor recusar, volta ao `UNSEEN`. Config `gmail_so_pessoas` (padrão ligado); por voz,
+  "todos os e-mails, inclusive promoções" manda `"todos": true`. Buscar por remetente ("e-mail da Fulana") continua em
+  tudo. Sem chave na Central: a página Comportamento não tem espaço livre. Falta validar no PC.

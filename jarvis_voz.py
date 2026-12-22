@@ -559,7 +559,7 @@ Quando o usuario pedir algo que uma acao resolve, preencha "acao". As acoes poss
 10. {"tipo":"audio_trocar","destino":"fone" ou "caixas" ou parte do nome do dispositivo} - troca a saida de audio do computador (use "entrada":true para o microfone). {"tipo":"audio_status"} diz qual saida esta ativa e quais existem.
 
 13. {"tipo":"arquivo","pergunta":"...","nome":"parte do nome (opcional)"} - le o arquivo que o @NOME@ soltou na ilha e responde sobre ele (sem pergunta = resume). Use para "resume esse arquivo/pdf", "o que diz nesse documento", "qual o prazo no contrato".
-14. {"tipo":"gmail","op":"resumo" ou "ler" ou "buscar","de":"nome do remetente (opcional)","texto":"palavra a buscar (opcional)"} - e-mails do Gmail: "tenho e-mail novo?" = resumo; "le o e-mail do Fulano" = ler com de. Para RESPONDER: {"tipo":"gmail","op":"rascunho","de":"remetente (opcional)","texto":"o que o @NOME@ quer dizer"} so escreve um rascunho (NUNCA envia); {"tipo":"gmail","op":"enviar"} so quando ele disser enviar/manda/pode enviar; {"tipo":"gmail","op":"ajustar","texto":"o ajuste"} muda o rascunho; {"tipo":"gmail","op":"descartar"}.
+14. {"tipo":"gmail","op":"resumo" ou "ler" ou "buscar","de":"nome do remetente (opcional)","texto":"palavra a buscar (opcional)"} - e-mails do Gmail: "tenho e-mail novo?" = resumo; "le o e-mail do Fulano" = ler com de. Por padrao so entram e-mails de pessoas e empresas (aba Principal, sem no-reply); se ele pedir TODOS, inclusive promocoes/notificacoes/redes sociais, ponha "todos":true. Para RESPONDER: {"tipo":"gmail","op":"rascunho","de":"remetente (opcional)","texto":"o que o @NOME@ quer dizer"} so escreve um rascunho (NUNCA envia); {"tipo":"gmail","op":"enviar"} so quando ele disser enviar/manda/pode enviar; {"tipo":"gmail","op":"ajustar","texto":"o ajuste"} muda o rascunho; {"tipo":"gmail","op":"descartar"}.
 15. {"tipo":"chat"} - abre a janelinha de chat com o historico das conversas ("abre o chat", "mostra nossas conversas").
 16. {"tipo":"habito","op":"agua_add"(ml)|"agua_status"|"foco_iniciar"(min)|"foco_parar"|"lembrete_criar"(fala)|"lembretes"|"tomei"} - agua (copos/litros), modo foco (25 min), lembretes em horario fixo (remedios) e confirmar remedio tomado.
 12. {"tipo":"trocar_voz","modo":"nome","nome":"dora ciborgue" ou "alex" ou "feminina" ou "padrao"...} - troca a VOZ do Jarvis pelo nome (Dora, Alex, Santa, Thalita, Antonio, Francisca; efeitos ciborgue, jarvis, natural). {"tipo":"trocar_voz","modo":"listar"} diz quais vozes existem.
@@ -2198,11 +2198,32 @@ def _remetente(de: str) -> str:
     return (nome or ende.split("@")[0]).strip().strip('"')
 
 
+# Remetentes automaticos (avisos de sistema, lojas, newsletters) que o filtro "so pessoas" pula
+_GMAIL_AUTOMATICOS = ("noreply", "no-reply", "donotreply", "do-not-reply", "naoresponda", "nao-responda",
+                      "notifications", "notification", "notificacao", "notificacoes", "mailer-daemon", "newsletter")
+
+
+def _gmail_nao_lidos(todos: bool = False) -> list:
+    """Criterio IMAP dos nao lidos. Por padrao so a aba Principal e sem remetentes automaticos
+    (config gmail_so_pessoas; "todos" ou a chave desligada voltam a ler tudo)."""
+    if todos or _config().get("gmail_so_pessoas", True) is False:
+        return ["UNSEEN"]
+    fora = " ".join(f"-from:{x}" for x in _GMAIL_AUTOMATICOS)
+    return ["X-GM-RAW", f'"is:unread in:inbox category:primary {fora}"']
+
+
 def _gmail_buscar(criterio, n=5):
     """Devolve os n e-mails mais recentes que casam com o criterio IMAP: [{uid, de, assunto, data, lido}]."""
     m = _gmail_conn()
     try:
-        tipo, dados = m.uid("search", None, *criterio)
+        try:
+            tipo, dados = m.uid("search", None, *criterio)
+            if tipo != "OK":
+                raise imaplib.IMAP4.error(str(dados))
+        except imaplib.IMAP4.error:
+            if criterio[:1] != ["X-GM-RAW"]:
+                raise
+            tipo, dados = m.uid("search", None, "UNSEEN")   # servidor sem a busca do Gmail: le tudo
         uids = (dados[0] or b"").split()[-n:][::-1]
         saida = []
         for u in uids:
@@ -2247,7 +2268,7 @@ def gmail_novos():
     """Para o laco da ilha: devolve notificacoes de e-mails chegados desde a ultima checagem (ou None se nao conectado)."""
     if not gmail_conectado():
         return None
-    lista, _ = _gmail_buscar(["UNSEEN"], n=5)
+    lista, _ = _gmail_buscar(_gmail_nao_lidos(), n=5)
     if _GMAIL_ULTIMO[0] == 0:                    # primeira vez: so marca o ponto de partida
         _GMAIL_ULTIMO[0] = max([x["uid"] for x in lista] + [1])
         return []
@@ -2434,7 +2455,7 @@ def gmail_acao(acao):
         if op == "descartar":
             return gmail_descartar()
         if op == "resumo":
-            lista, total = _gmail_buscar(["UNSEEN"], n=4)
+            lista, total = _gmail_buscar(_gmail_nao_lidos(bool(acao.get("todos"))), n=4)
             if total == 0:
                 return True, "Sua caixa de entrada esta em dia. Nenhum e-mail nao lido."
             partes = [f"Voce tem {total} e-mail{'s' if total > 1 else ''} nao lido{'s' if total > 1 else ''}."]
@@ -2444,7 +2465,7 @@ def gmail_acao(acao):
             _ui("resposta", "E-mails nao lidos|||" + "\n".join(f"{x['de']} - {x['assunto']}" for x in lista) + "|||Gmail")
             return True, " ".join(partes)
         if op in ("ler", "buscar"):
-            crit = ["FROM", f'"{quem}"'] if quem else ["UNSEEN"]
+            crit = ["FROM", f'"{quem}"'] if quem else _gmail_nao_lidos(bool(acao.get("todos")))
             if op == "buscar" and acao.get("texto"):
                 crit = ["TEXT", f'"{str(acao["texto"])[:60]}"']
             lista, _ = _gmail_buscar(crit, n=1)
@@ -3580,7 +3601,7 @@ def _emails_novos() -> str:
     if not gmail_conectado():
         return ""
     try:
-        lista, total = _gmail_buscar(["UNSEEN"], 2)
+        lista, total = _gmail_buscar(_gmail_nao_lidos(), 2)
     except Exception:  # noqa: BLE001
         return ""
     if not total:
