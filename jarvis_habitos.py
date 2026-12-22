@@ -589,6 +589,43 @@ def remedio_tomei():
 
 
 # ------------------------------------------------------------------ vigia (foco, lembretes, o que venceu enquanto o PC dormia)
+_SINO = [None]
+
+
+def _sino_suave() -> None:
+    """Fim do foco/pausa: tres notas de sino, macias e baixas (o apito do Windows era estridente).
+    Config "som_foco": "suave" (padrao), "apito" (o antigo) ou "nenhum"."""
+    modo = str(_cfg().get("som_foco", "suave") or "suave").lower()
+    if modo == "nenhum":
+        return
+    if modo == "apito":
+        _beep()
+        return
+    try:
+        import numpy as np
+        import sounddevice as sd
+        taxa = 44100
+        if _SINO[0] is None:
+            def nota(freq, dur, amp):
+                t = np.arange(int(taxa * dur)) / taxa
+                env = np.minimum(1.0, t / 0.02) * np.exp(-t * 7.5)          # entra macio e some rapido
+                onda = np.sin(2 * np.pi * freq * t) + 0.18 * np.sin(2 * np.pi * 2 * freq * t) \
+                    + 0.06 * np.sin(2 * np.pi * 3.01 * freq * t)
+                return amp * env * onda
+            total = int(taxa * 0.95)
+            som = np.zeros(total)
+            for atraso, freq in ((0.0, 523.25), (0.11, 659.25), (0.22, 783.99)):   # do, mi, sol (acorde maior)
+                n = nota(freq, 0.7, 0.09)
+                i = int(taxa * atraso)
+                som[i:i + len(n)] += n[: total - i]
+            som *= 0.9 / max(1e-6, np.abs(som).max()) * 0.25                     # volume baixo
+            _SINO[0] = np.ascontiguousarray(som.astype(np.float32).reshape(-1, 1))
+        with sd.OutputStream(samplerate=taxa, channels=1, dtype="float32") as st:
+            st.write(_SINO[0])
+    except Exception:  # noqa: BLE001 - sem placa de som/numpy: nao apita alto, so segue
+        pass
+
+
 def _beep() -> None:
     try:
         import winsound
@@ -735,7 +772,7 @@ def _tick_foco() -> None:
         _salvar()
     _CB["ui"]("alarme", _CB["acentuar"](msg.split(".")[0] + "."))
     _CB["ui"]("humor", "comemorando" if fase == "foco" else "bocejo")
-    _beep()
+    _sino_suave()
     _CB["falar"](msg)
 
 

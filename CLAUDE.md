@@ -356,3 +356,7 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
 - [ ] **Tradução lado a lado: mover como janela** (branch `tradutor-mover`, 22/12): clicar e arrastar em qualquer parte vazia
   da caixa (título, bordas, entre os botões) move ela (`startSystemMove`, com arrasto manual de reserva). A posição fica em
   `tradutor_pos` no config e a caixa reabre ali (volta para baixo da ilha se a tela mudou). Falta validar no PC.
+- [ ] **Som suave no fim do foco** (branch `foco-som-suave`, 22/12): o fim do bloco de foco e da pausa tocava 3 apitos de 1100 Hz
+  (`winsound.Beep`), estridentes. Agora `jarvis_habitos._sino_suave`: acorde de sino (dó-mi-sol, 523/659/784 Hz) com entrada
+  macia, menos de 1 s, volume baixo, pelo sounddevice. Config `som_foco`: "suave" (padrão), "apito" (o antigo) ou
+  "nenhum". Lembretes e alarmes continuam com o apito de antes de propósito. Falta validar no PC.
