@@ -1818,8 +1818,9 @@ class Ilha(QWidget):
         """Cartao do Claude Code com botoes na tela (nao abre o painel ao passar o mouse)."""
         if self.cc.get("permissoes"):
             return True
-        if self.aviso and self.aviso.get("tipo") in ("noticias", "zap", "zapmsg") and self.estado != "ouvindo":
-            return True          # card de noticias tem botoes: passar o mouse nao expande a ilha
+        if self.aviso and (self.aviso.get("tipo") in ("noticias", "zap", "zapmsg", "video", "calc", "resposta")
+                           or self.aviso.get("botoes")) and self.estado != "ouvindo":
+            return True          # cartao com botoes (noticias, video, pesquisa...): passar o mouse nao expande a ilha
         if self.estado == "ouvindo" and not self._ditando():
             return True          # barra de escuta tem X/expandir/fechar: passar o mouse nao pode abrir o painel
         agora = time.time()
@@ -3449,7 +3450,7 @@ class Ilha(QWidget):
         elif fase == "pronto":
             arq = str(d.get("arquivo") or "")
             xb = botao(x, "Abrir", True, lambda a=arq: _abrir_link(a))
-            botao(xb, "Mostrar na pasta", False, lambda a=arq: subprocess.Popen(["explorer", "/select,", a]))
+            botao(xb, "Mostrar na pasta", False, lambda a=arq: subprocess.Popen(f'explorer /select,"{os.path.normpath(a)}"'))
             p.setPen(QColor(154, 222, 92))
             p.setFont(fonte(8.5, QFont.DemiBold))
             p.drawText(QRectF(r.right() - 16 - 110, y, 110, 28), Qt.AlignRight | Qt.AlignVCenter, "✓ Em Downloads")
