@@ -8423,10 +8423,10 @@ class ChatJanela(QWidget):
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(0, 0, 0, 60))
         p.drawEllipse(QPointF(ctr.x(), ctr.y() + 3), r + 1.5, r + 1.5)
-        p.setBrush(cor_estado("ocioso"))
+        p.setBrush(QColor(10, 12, 10))
         p.drawEllipse(ctr, r, r)
         desenhar_robo_jarvis(p, ctr.x(), ctr.y() + 3, r * 1.35, t, (0.0, 0.0),
-                             self.estado, None, QColor(10, 12, 10))
+                             self.estado, None, cor_estado("ocioso"))
 
     ANEXO_H = 64        # cartao do arquivo enviado, embaixo da sua mensagem
 
