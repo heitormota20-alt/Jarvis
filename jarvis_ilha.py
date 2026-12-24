@@ -2809,7 +2809,7 @@ class Ilha(QWidget):
     def _desenhar_escuta(self, p, r, cor, t, humor) -> None:
         """Barra de escuta (modelo do Kobi): mascote | ponto vermelho + "Fale..." | 5 pontinhos lilas | X, expandir, fechar."""
         cy = r.top() + r.height() / 2
-        desenhar_mascote_simples(p, r.left() + 24, cy, 18, t, self._olhar(MARGEM + 24, MARGEM + r.height() / 2), "ouvindo", humor,
+        desenhar_robo_jarvis(p, r.left() + 24, cy, 26, t, self._olhar(MARGEM + 24, MARGEM + r.height() / 2), "ouvindo", humor,
                                  cor_estado("ocioso"))
         pulso = 0.7 + 0.3 * math.sin(t * 6)
         vermelho = QColor(255, 72, 88)
@@ -6094,7 +6094,7 @@ class Ilha(QWidget):
     def _desenhar_rapida(self, p, r, t, humor) -> None:
         """Caixa de pergunta rapida no lugar da ilha: mascote | campo | 'Enter' e 'Esc' em cinza."""
         cy = r.top() + r.height() / 2
-        desenhar_mascote_simples(p, r.left() + 24, cy, 18, t, (0.0, 0.0), "ouvindo", humor, cor_estado("ocioso"))
+        desenhar_robo_jarvis(p, r.left() + 24, cy, 26, t, (0.0, 0.0), "ouvindo", humor, cor_estado("ocioso"))
         p.setFont(fonte(8, QFont.DemiBold))
         dica = "Enter  ·  Esc"
         w_d = QFontMetrics(p.font()).horizontalAdvance(dica)
@@ -8418,33 +8418,15 @@ class ChatJanela(QWidget):
         p.drawLine(QPointF(cx, cy + 6), QPointF(cx, cy + 9))
 
     def _avatar(self, p, ctr, t):
-        """Circulo lima com o robo (antena, orelhas, rosto escuro e olhos lima que piscam)."""
+        """Circulo na cor do usuario com o mesmo robo Jarvis da ilha."""
         r = self.AV_R
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(0, 0, 0, 60))
         p.drawEllipse(QPointF(ctr.x(), ctr.y() + 3), r + 1.5, r + 1.5)
-        p.setBrush(self.LIMA)
+        p.setBrush(cor_estado("ocioso"))
         p.drawEllipse(ctr, r, r)
-        escuro = QColor(22, 26, 14)
-        x, y = ctr.x(), ctr.y() + 2
-        if self.estado == "pensando":
-            y += math.sin(t * 6) * 1.2
-        p.setBrush(escuro)
-        p.drawEllipse(QPointF(x, y - 15), 2.6, 2.6)                      # bolinha da antena
-        p.setPen(QPen(escuro, 2, Qt.SolidLine, Qt.RoundCap))
-        p.drawLine(QPointF(x, y - 13), QPointF(x, y - 9))
-        p.setPen(Qt.NoPen)
-        p.drawRoundedRect(QRectF(x - 17, y - 4, 4, 9), 2, 2)              # orelhas
-        p.drawRoundedRect(QRectF(x + 13, y - 4, 4, 9), 2, 2)
-        p.drawRoundedRect(QRectF(x - 13, y - 9, 26, 19), 7, 7)            # rosto
-        fase = (t + 0.4) % 3.6
-        alt = 6.5 * (max(0.15, abs(fase - 0.07) / 0.07) if fase < 0.14 else 1.0)
-        if self.estado == "falando":
-            alt *= 0.8 + 0.2 * math.sin(t * 10)
-        p.setBrush(self.LIMA)
-        olho_x = math.sin(t * 3) * 1.5 if self.estado == "pensando" else 0.0
-        for dx in (-5.5, 5.5):
-            p.drawRoundedRect(QRectF(x + dx - 2.4 + olho_x, y + 0.5 - alt / 2, 4.8, alt), 2.4, 2.4)
+        desenhar_robo_jarvis(p, ctr.x(), ctr.y() + 3, r * 1.35, t, (0.0, 0.0),
+                             self.estado, None, QColor(10, 12, 10))
 
     ANEXO_H = 64        # cartao do arquivo enviado, embaixo da sua mensagem
 
