@@ -56,7 +56,7 @@ EXP_W, EXP_H = 860, 480
 SIDE_W = 150   # menu lateral do painel
 BARRA_H = 8    # folga no pe do painel
 MINI_H = 26    # altura do notch minimo (so os olhinhos)
-SUTIL_H = 32   # altura da ilha em repouso no visual sutil (modelo do Kobi: uma linha so, fina e com folga)
+SUTIL_H = 44   # altura da ilha em repouso no visual sutil (modelo do Kobi: uma linha so, fina e com folga)
 SUTIL_X = 54   # onde comeca o conteudo da linha (depois do mascote e do ponto de status)
 SUTIL_FIM = 16  # folga no fim da linha
 TOPO = 10      # distancia da pilula ate o topo da tela
@@ -1935,10 +1935,12 @@ class Ilha(QWidget):
 
     def _repouso_larg(self) -> float:
         hora, data, agua = self._repouso_itens()
-        w = QFontMetrics(fonte(9.5, QFont.Bold)).horizontalAdvance(hora)
-        fm = QFontMetrics(fonte(9))
+        w = 6 + QFontMetrics(fonte(17, QFont.Light)).horizontalAdvance(hora)
+        fm = QFontMetrics(fonte(8.5))
         if data:
-            w += 10 + fm.horizontalAdvance(data)
+            partes = [q.strip() for q in data.replace(",", " ").split() if q.strip()]
+            w += 24 + max(fm.horizontalAdvance(partes[0]) if partes else 0,
+                          fm.horizontalAdvance(" ".join(partes[1:])))
         if agua:
             w += 14 + 12 + fm.horizontalAdvance(agua)
         return float(w)
@@ -2845,7 +2847,7 @@ class Ilha(QWidget):
 
     def _desenhar_sutil(self, p, r, cor, t, humor) -> None:
         cy = r.top() + SUTIL_H / 2 - 0.5
-        desenhar_mascote_simples(p, r.left() + 21, cy, 17, t, self._olhar(MARGEM + 21, MARGEM + SUTIL_H / 2),
+        desenhar_mascote_simples(p, r.left() + 26, cy, 24, t, self._olhar(MARGEM + 21, MARGEM + SUTIL_H / 2),
                                  self.estado, humor, cor_estado("ocioso"))
         letra = self._texto_letra()
         if self.estado != "ocioso" or letra:
@@ -2944,18 +2946,28 @@ class Ilha(QWidget):
         p.setBrush(CIANO)
         p.drawEllipse(QPointF(r.left() + 40, cy), 2.6, 2.6)
         hora, data, agua = self._repouso_itens()
-        p.setPen(QColor(244, 246, 252, 240))
-        p.setFont(fonte(9.5, QFont.Bold))
-        x = r.left() + SUTIL_X
-        p.drawText(QRectF(x, r.top(), 60, r.height()), Qt.AlignVCenter | Qt.AlignLeft, hora)
+        p.setPen(QColor(244, 246, 252, 245))
+        p.setFont(fonte(17, QFont.Light))
+        x = r.left() + SUTIL_X + 6
+        p.drawText(QRectF(x, r.top(), 80, r.height()), Qt.AlignVCenter | Qt.AlignLeft, hora)
         x += QFontMetrics(p.font()).horizontalAdvance(hora)
         p.setFont(fonte(9))
         fm = QFontMetrics(p.font())
         if data:
-            x += 10
-            p.setPen(QColor(150, 158, 182, 220))
-            p.drawText(QRectF(x, r.top(), fm.horizontalAdvance(data) + 4, r.height()), Qt.AlignVCenter | Qt.AlignLeft, data)
-            x += fm.horizontalAdvance(data)
+            x += 12
+            p.setPen(QPen(QColor(255, 255, 255, 60), 1))
+            p.drawLine(QPointF(x, cy - 11), QPointF(x, cy + 11))
+            x += 12
+            partes = [q.strip() for q in data.replace(",", " ").split() if q.strip()]
+            linha1 = partes[0] if partes else ""
+            linha2 = " ".join(partes[1:])
+            p.setPen(QColor(220, 226, 240, 235))
+            p.setFont(fonte(8.5))
+            fm = QFontMetrics(p.font())
+            larg_d = max(fm.horizontalAdvance(linha1), fm.horizontalAdvance(linha2)) + 4
+            p.drawText(QRectF(x, cy - 13, larg_d, 13), Qt.AlignVCenter | Qt.AlignLeft, linha1)
+            p.drawText(QRectF(x, cy, larg_d, 13), Qt.AlignVCenter | Qt.AlignLeft, linha2)
+            x += larg_d
         if agua:
             x += 14
             azul = QColor(88, 190, 255)
