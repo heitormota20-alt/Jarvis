@@ -715,10 +715,11 @@ def desenhar_robo_jarvis(p, cx, cy, larg, t, olhar=(0.0, 0.0), estado="ocioso", 
     p.setBrush(lime)
     p.drawRoundedRect(QRectF(-larg * 0.035, -alt * 0.78, larg * 0.07, alt * 0.34), larg * 0.03, larg * 0.03)
     p.drawEllipse(QPointF(0, -alt * 0.82), larg * 0.11, larg * 0.11)
-    # orelhas
+    # orelhas (blocos laterais bem visiveis, fora da cabeca)
     for s in (-1, 1):
-        p.drawRoundedRect(QRectF(s * larg * 0.46 - larg * 0.07, -alt * 0.18, larg * 0.14, alt * 0.42),
-                          larg * 0.06, larg * 0.06)
+        x0 = larg * 0.44 if s > 0 else -larg * 0.62
+        p.drawRoundedRect(QRectF(x0, -alt * 0.20, larg * 0.18, alt * 0.46),
+                          larg * 0.07, larg * 0.07)
     # cabeca
     p.drawRoundedRect(QRectF(-larg / 2, -alt / 2, larg, alt), larg * 0.30, larg * 0.30)
     # rosto
