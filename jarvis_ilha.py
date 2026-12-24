@@ -2400,7 +2400,9 @@ class Ilha(QWidget):
         _salvar_config("estilo_ilha", v)
 
     def _cor_fundo(self) -> QColor:
-        """Fundo do painel/avisos: quase preto; o brilho (Robo > Ilha) clareia."""
+        """Fundo do painel/avisos: quase preto; config tema_claro troca para claro. Padrao escuro."""
+        if _config().get("tema_claro"):
+            return QColor(242, 244, 248, 252)
         b = int(max(0.0, min(100.0, self.brilho)) * 0.55)
         return QColor(8 + b, 8 + b, 10 + b, 252)
 
@@ -2534,6 +2536,15 @@ class Ilha(QWidget):
                     self._arr_aj = sl
                     self._arrastar_slider_aj(pos.x())
                     return
+            vsr = getattr(self, "vol_sis_rect", None)
+            if self.pagina == 0 and vsr is not None and vsr.adjusted(-8, -10, 8, 10).contains(pos):
+                try:
+                    import jarvis_paineis
+                    jarvis_paineis.definir_volume_sistema((pos.x() - vsr.left()) / max(1.0, vsr.width()) * 100.0)
+                except Exception:  # noqa: BLE001
+                    pass
+                self.update()
+                return
             if self.pagina == 0 and self.vol_rect is not None and self.vol_rect.adjusted(-8, -9, 8, 9).contains(pos):
                 self.vol_arrasto = True
                 self._volume_x(pos.x())
@@ -4405,10 +4416,10 @@ class Ilha(QWidget):
                 p.drawRoundedRect(item, 15, 15)
             elif ativa:
                 p.setPen(Qt.NoPen)
-                p.setBrush(QColor(255, 255, 255, 34))      # aba ativa: pilula cinza, sem cor de destaque
+                p.setBrush(com_alfa(cor_estado("ocioso"), 0.85))   # aba ativa na cor do usuario
                 p.drawRoundedRect(item, 15, 15)
             nome_ic = "chat" if idx < 0 else PAGINAS[idx][0]
-            desenhar_icone(p, nome_ic, item.center().x(), item.center().y(), 6.4, QColor(255, 255, 255) if ativa else QColor(158, 166, 188))
+            desenhar_icone(p, nome_ic, item.center().x(), item.center().y(), 6.4, QColor(10, 14, 8) if ativa else QColor(158, 166, 188))
             selo = self._selo_menu(idx)
             if selo and selo != "0%":
                 fm = QFontMetrics(fonte(7, QFont.DemiBold))
@@ -7021,8 +7032,12 @@ class Ilha(QWidget):
         self.alvos.append((bt, procurar_atualizacao))
 
     def _cartao(self, p, rect):
-        p.setBrush(QColor(255, 255, 255, 9))             # cartao chapado: cinza quase preto com borda fina
-        p.setPen(QPen(QColor(255, 255, 255, 22), 1))
+        if _config().get("tema_claro"):
+            p.setBrush(QColor(255, 255, 255, 190))
+            p.setPen(QPen(QColor(0, 0, 0, 26), 1))
+        else:
+            p.setBrush(QColor(255, 255, 255, 9))             # cartao chapado: cinza quase preto com borda fina
+            p.setPen(QPen(QColor(255, 255, 255, 22), 1))
         p.drawRoundedRect(rect, 18, 18)
 
     def _rotulo(self, p, rect, txt, cor):

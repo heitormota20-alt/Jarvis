@@ -933,84 +933,156 @@ def pagina_copiados(il, p, area) -> None:
 
 
 # =============================================================== inicio em blocos
-def pagina_inicio(il, p, area, t) -> None:
-    jv = _jv()
-    nome = getattr(jv, "NOME", "amigo")
-    acento = _m()._ac()
-    gap = 12.0
-    h1 = 206.0
-    # --- cartao do Jarvis (mascote)
-    w1 = 200.0
-    c1 = QRectF(area.left(), area.top(), w1, h1)
-    il._cartao(p, c1)
-    il._rotulo(p, c1, "Jarvis", acento)
-    _m().desenhar_mascote(p, c1.center().x(), c1.top() + 76, 66, il.estado, t, acento, (0.0, 0.0), il.humor)
-    _texto(p, il, QRectF(c1.left() + 8, c1.top() + 116, c1.width() - 16, 24), f"Olá, {nome}!", 13, BRANCO, QFont.Bold, Qt.AlignCenter)
-    estado = {"ouvindo": "Ouvindo...", "pensando": "Pensando...", "falando": "Falando..."}.get(il.estado, "Pronto para ajudar")
-    _texto(p, il, QRectF(c1.left() + 8, c1.top() + 140, c1.width() - 16, 16), estado, 8.5, acento if il.estado != "ocioso" else CINZA, QFont.Normal, Qt.AlignCenter)
-    b_fala = QRectF(c1.left() + 16, c1.bottom() - 40, c1.width() - 16 - 52, 28)
-    p.setPen(QPen(QColor(255, 255, 255, 30), 1))
-    p.setBrush(QColor(255, 255, 255, 18))
-    p.drawRoundedRect(b_fala, 14, 14)
-    _texto(p, il, b_fala, "Conversar", 9, QColor(235, 238, 248), QFont.DemiBold, Qt.AlignCenter)
-    il.alvos.append((b_fala, il.abrir_chat))
-    mic = QRectF(c1.right() - 16 - 30, c1.bottom() - 41, 30, 30)
-    p.setPen(Qt.NoPen)
-    p.setBrush(QColor(255, 255, 255, 26) if il.mudo else acento)
-    p.drawEllipse(mic)
-    il._icone_mic(p, mic.center().x(), mic.center().y() + 0.5, 13.0, QColor(245, 247, 252) if il.mudo else QColor(18, 22, 40), il.mudo)
-    il.alvos.append((mic.adjusted(-4, -4, 4, 4), il._alternar_mudo))
-    # --- musica
-    w3 = 270.0
-    w2 = area.width() - w1 - w3 - 2 * gap
-    c2 = QRectF(c1.right() + gap, area.top(), w2, h1)
-    il._cartao(p, c2)
-    il._cartao_musica(p, c2, t)
-    # --- sistema + fone
-    c3 = QRectF(c2.right() + gap, area.top(), w3, h1)
-    il._cartao(p, c3)
-    il._rotulo(p, c3, "Sistema", QColor(88, 190, 255))
-    a = amostra()
-    linhas = (("CPU", a.get("cpu", 0), QColor(88, 190, 255)), ("RAM", a.get("ram_pct", 0), QColor(177, 130, 255)))
-    y = c3.top() + 36
-    for rot, v, cor in linhas:
-        _texto(p, il, QRectF(c3.left() + 16, y, 36, 18), rot, 8.5, CINZA, QFont.DemiBold)
-        _barra(p, QRectF(c3.left() + 52, y + 9, c3.width() - 52 - 56, 8), v / 100, cor, 6)
-        _texto(p, il, QRectF(c3.right() - 52, y, 38, 18), f"{v:.0f}%", 8.5, BRANCO, QFont.DemiBold, Qt.AlignRight | Qt.AlignVCenter)
-        y += 24
-    _texto(p, il, QRectF(c3.left() + 16, y + 2, 50, 18), "Rede", 8.5, CINZA, QFont.DemiBold)
-    _texto(p, il, QRectF(c3.left() + 58, y + 2, c3.width() - 72, 18), f"↓ {_vel(a.get('baixa', 0))}   ↑ {_vel(a.get('sobe', 0))}", 8.5, BRANCO, QFont.Normal,
-           Qt.AlignRight | Qt.AlignVCenter)
-    y += 30
-    # fone / dispositivo Bluetooth conectado
-    bt = [d for d in (il.dados.get("bluetooth") or []) if d.get("conectado")]
-    rb = QRectF(c3.left() + 12, y, c3.width() - 24, c3.bottom() - y - 12)
-    p.setPen(QPen(QColor(255, 255, 255, 24), 1))
-    p.setBrush(QColor(255, 255, 255, 10))
-    p.drawRoundedRect(rb, 12, 12)
-    if bt:
-        d = bt[0]
-        _m().desenhar_icone_bt(p, d.get("tipo", "fone"), rb.left() + 22, rb.center().y(), 7.0, QColor(210, 216, 235))
-        _texto(p, il, QRectF(rb.left() + 40, rb.top(), rb.width() - 100, rb.height()), d.get("nome", "Dispositivo"), 9, QColor(235, 238, 248), QFont.DemiBold)
-        bat = d.get("bat_txt") or (f"{d['bateria']}%" if d.get("bateria") is not None else "")
-        _texto(p, il, QRectF(rb.right() - 58, rb.top(), 48, rb.height()), bat, 9, BRANCO, QFont.DemiBold, Qt.AlignRight | Qt.AlignVCenter)
-    else:
-        _texto(p, il, rb.adjusted(14, 0, -10, 0), "Nenhum fone conectado", 8.5, CINZA)
-    il.alvos.append((c3, lambda: setattr(il, "pagina", 17)))
-    # --- resumos
-    y = area.top() + h1 + gap
-    h2 = 78.0
-    wt = (area.width() - 2 * gap) / 3
-    xs = [area.left() + i * (wt + gap) for i in range(3)]
-    for x in xs:
-        il._tile(p, QRectF(x, y, wt, h2))
-    il._tile_agenda(p, QRectF(xs[0], y, wt, h2))
-    il._tile_lembretes(p, QRectF(xs[1], y, wt, h2))
-    il._tile_agua(p, QRectF(xs[2], y, wt, h2))
-    # --- atalhos
-    y += h2 + gap
-    faixa_atalhos(il, p, QRectF(area.left(), y, area.width(), max(60.0, area.bottom() - y)))
+def _tema_claro() -> bool:
+    return bool(_cfg().get("tema_claro"))
 
+
+def _cores():
+    """(texto, texto2, cartao_borda) conforme tema_claro; padrao escuro."""
+    if _tema_claro():
+        return QColor(20, 24, 32), QColor(90, 98, 115), QColor(0, 0, 0, 28)
+    return BRANCO, CINZA, QColor(255, 255, 255, 22)
+
+
+_VOL_SIS = {"pct": None, "t": 0.0}
+
+
+def volume_sistema() -> float | None:
+    """Volume geral do Windows (0-100) via pycaw; None se indisponivel. Cache de 2 s."""
+    if time.time() - _VOL_SIS["t"] < 2.0:
+        return _VOL_SIS["pct"]
+    _VOL_SIS["t"] = time.time()
+    try:
+        import jarvis_popups
+        _VOL_SIS["pct"] = float(jarvis_popups._endpoint().GetMasterVolumeLevelScalar()) * 100.0
+    except Exception:  # noqa: BLE001
+        _VOL_SIS["pct"] = None
+    return _VOL_SIS["pct"]
+
+
+def definir_volume_sistema(pct: float) -> None:
+    _VOL_SIS.update(pct=max(0.0, min(100.0, pct)), t=time.time())
+    def run():
+        try:
+            import jarvis_popups
+            jarvis_popups._endpoint().SetMasterVolumeLevelScalar(_VOL_SIS["pct"] / 100.0, None)
+        except Exception:  # noqa: BLE001
+            pass
+    threading.Thread(target=run, daemon=True).start()
+
+
+def pagina_inicio(il, p, area, t) -> None:
+    """Inicio tudo-junto (aprovado 24/12): topo hora/data + volume; musica | tarefas | calendario | WhatsApp."""
+    m = _m()
+    acento = m.cor_estado("ocioso")
+    txt, txt2, borda = _cores()
+    claro = _tema_claro()
+    gap = 12.0
+    # --- topo: hora/data + volume do sistema
+    agora = dt.datetime.now()
+    dias = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
+    _texto(p, il, QRectF(area.left(), area.top(), 320, 24), agora.strftime("%H:%M"), 17, txt, QFont.Light)
+    _texto(p, il, QRectF(area.left() + 74, area.top() + 4, 240, 18),
+           f"{dias[agora.weekday()]}, {agora.day} de {('janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro')[agora.month-1]}",
+           9, txt2)
+    vol = volume_sistema()
+    vr = QRectF(area.right() - 190, area.top() + 9, 130, 5)
+    il.vol_sis_rect = vr
+    _texto(p, il, QRectF(vr.left() - 58, area.top(), 50, 22), "Volume", 8.5, txt2, QFont.DemiBold, Qt.AlignRight | Qt.AlignVCenter)
+    _barra(p, vr, (vol or 0) / 100.0, acento, 5)
+    if vol is not None:
+        p.setPen(Qt.NoPen); p.setBrush(acento)
+        p.drawEllipse(QPointF(vr.left() + vr.width() * vol / 100.0, vr.center().y()), 5, 5)
+        _texto(p, il, QRectF(vr.right() + 8, area.top(), 44, 22), f"{vol:.0f}%", 8.5, txt, QFont.DemiBold)
+    else:
+        _texto(p, il, QRectF(vr.right() + 8, area.top(), 52, 22), "—", 8.5, txt2)
+    # --- 4 colunas
+    topo = area.top() + 34
+    alt = area.bottom() - topo
+    larguras = [0.30, 0.26, 0.22, 0.22]
+    xs, x = [], area.left()
+    for f in larguras:
+        w = (area.width() - 3 * gap) * f
+        xs.append(QRectF(x, topo, w, alt)); x += w + gap
+    for c in xs:
+        il._cartao(p, c)
+    # musica (reusa o cartao existente: capa, controles, volume Spotify, progresso)
+    il._cartao_musica(p, QRectF(xs[0].left(), xs[0].top(), xs[0].width(), min(alt, 190)), t)
+    busca = QRectF(xs[0].left() + 14, xs[0].bottom() - 44, xs[0].width() - 28, 30)
+    p.setPen(QPen(borda, 1)); p.setBrush(QColor(0, 0, 0, 10) if claro else QColor(255, 255, 255, 14))
+    p.drawRoundedRect(busca, 15, 15)
+    _texto(p, il, busca.adjusted(14, 0, -8, 0), "Clica e digita pra buscar…", 8.5, txt2)
+    il.alvos.append((busca, il.abrir_chat))
+    # tarefas do dia (Todoist ja coletado em il.dados)
+    c = xs[1]; il._rotulo(p, c, "Tarefas", acento)
+    T = il.dados.get("todoist") or {}
+    ts = [q for q in (T.get("tarefas") or []) if q.get("dia", "") <= (T.get("hoje") or dt.date.today().isoformat())]
+    if not T.get("conectado"):
+        _texto(p, il, c.adjusted(14, 34, -12, -8), "Conecte o Todoist para ver as tarefas do dia.", 8.5, txt2, elide=False)
+    elif not ts:
+        _texto(p, il, c.adjusted(14, 34, -12, -8), "Nada para hoje. 🎉", 9, txt)
+    else:
+        y = c.top() + 36
+        for q in ts[:7]:
+            if y > c.bottom() - 26: break
+            bola = QRectF(c.left() + 14, y + 3, 13, 13)
+            p.setPen(QPen(acento, 1.5)); p.setBrush(Qt.NoBrush); p.drawEllipse(bola)
+            _texto(p, il, QRectF(c.left() + 34, y, c.width() - 76, 20), q.get("nome", ""), 8.5, txt)
+            rot = q.get("hora") or ("hoje" if q.get("dia") == T.get("hoje") else "atrasada")
+            _texto(p, il, QRectF(c.right() - 58, y, 46, 20), rot, 7.5, txt2, QFont.DemiBold, Qt.AlignRight | Qt.AlignVCenter)
+            if q.get("id") and not T.get("somente_leitura"):
+                il.alvos.append((bola.adjusted(-5, -5, 5, 5), lambda q=q: il._todoist_concluir(q)))
+            y += 25
+    il.alvos.append((QRectF(c.left(), c.top(), c.width(), 28), lambda: setattr(il, "pagina", 19)))
+    # calendario do mes
+    c = xs[2]
+    meses = ("Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro")
+    il._rotulo(p, c, meses[agora.month - 1], acento)
+    import calendar as _cal
+    cel = (c.width() - 20) / 7
+    y0 = c.top() + 36
+    for i, d in enumerate("DSTQQSS"):
+        _texto(p, il, QRectF(c.left() + 10 + i * cel, y0, cel, 14), d, 7.5, txt2, QFont.DemiBold, Qt.AlignCenter)
+    primeiro = dt.date(agora.year, agora.month, 1)
+    desloc = (primeiro.weekday() + 1) % 7
+    for dia in range(1, _cal.monthrange(agora.year, agora.month)[1] + 1):
+        pos = desloc + dia - 1
+        cx, cy = c.left() + 10 + (pos % 7) * cel + cel / 2, y0 + 24 + (pos // 7) * 24
+        if dia == agora.day:
+            p.setPen(Qt.NoPen); p.setBrush(acento); p.drawEllipse(QPointF(cx, cy), 10, 10)
+            _texto(p, il, QRectF(cx - cel / 2, cy - 9, cel, 18), str(dia), 8.5, QColor(10, 14, 8), QFont.Bold, Qt.AlignCenter)
+        else:
+            _texto(p, il, QRectF(cx - cel / 2, cy - 9, cel, 18), str(dia), 8.5, txt2, QFont.Normal, Qt.AlignCenter)
+    # WhatsApp: ultimas mensagens das notificacoes (jarvis_whatsapp.CAIXA)
+    c = xs[3]; il._rotulo(p, c, "WhatsApp", acento)
+    try:
+        import jarvis_whatsapp as zap
+        caixa = list(getattr(zap, "CAIXA", []) or [])
+    except Exception:  # noqa: BLE001
+        caixa = []
+    por_contato: dict = {}
+    for msg in caixa:
+        por_contato[msg.get("contato", "")] = por_contato.get(msg.get("contato", ""), 0) + 1
+    ultimas: dict = {}
+    for msg in caixa:
+        ultimas[msg.get("contato", "")] = msg
+    if not ultimas:
+        _texto(p, il, c.adjusted(14, 34, -12, -8),
+               "Nenhuma conversa recente. Conecte o WhatsApp e as mensagens aparecem aqui.", 8.5, txt2, elide=False)
+    else:
+        y = c.top() + 36
+        for contato, msg in list(reversed(list(ultimas.items())))[:5]:
+            if y > c.bottom() - 40: break
+            _texto(p, il, QRectF(c.left() + 14, y, c.width() - 52, 18), contato or "WhatsApp", 9, txt, QFont.DemiBold)
+            n = por_contato.get(contato, 0)
+            if n:
+                p.setPen(Qt.NoPen); p.setBrush(acento)
+                p.drawEllipse(QPointF(c.right() - 22, y + 9), 9, 9)
+                _texto(p, il, QRectF(c.right() - 31, y, 18, 18), str(n), 8, QColor(10, 14, 8), QFont.Bold, Qt.AlignCenter)
+            _texto(p, il, QRectF(c.left() + 14, y + 17, c.width() - 28, 16), msg.get("texto", ""), 8, txt2)
+            il.alvos.append((QRectF(c.left() + 8, y, c.width() - 16, 36),
+                             lambda contato=contato: il._zap_responder(contato)))
+            y += 42
 
 # ------------------------------------------------------------------ saude da maquina: alerta de RAM e limpeza
 _T_INICIO = time.time()
