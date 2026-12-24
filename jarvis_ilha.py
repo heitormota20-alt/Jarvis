@@ -7985,7 +7985,7 @@ class ChatJanela(QWidget):
         if conv:      # painel unico: avatar na borda de cima, conversa dentro, caixa de mensagem embaixo
             alt = self.MARG + self.AV_R + (self.AV_R + 26) + conv + 10 + self._card_h() + self.MARG
         else:
-            alt = self.MARG + (self.PILL_H + 16) + self.AV_R + self.CARD_H + self.MARG
+            alt = self.MARG + (self.PILL_H + 16) + self.AV_R + self._card_h() + self.MARG
         larg = self.LARG + 2 * self.MARG
         if self.isVisible():                         # a base fica parada: a conversa cresce para cima
             base = self.geometry().bottom()
@@ -7995,14 +7995,32 @@ class ChatJanela(QWidget):
         self._posicionar_campo()
 
     def _card_h(self) -> int:
-        return 100 if getattr(self, "msgs", None) else self.CARD_H      # com conversa o X sobe para o painel e a caixa fica mais baixa
+        base = 100 if getattr(self, "msgs", None) else self.CARD_H      # com conversa o X sobe para o painel e a caixa fica mais baixa
+        if not self._anexo_pendente():
+            return base
+        topo = 12 if getattr(self, "msgs", None) else 40          # onde o campo ficaria sem a previa
+        return base + int(self._y_anexo() + self.ANEXO_H + 10 - topo)
+
+    def _anexo_pendente(self) -> str:
+        """Arquivo anexado que ainda nao foi enviado numa mensagem: aparece como previa dentro da caixa."""
+        jv = _jv()
+        arq = str(getattr(jv, "ARQUIVO_ATUAL", [""])[0] or "")
+        if not arq or arq == str(getattr(jv, "_ANEXO_MOSTRADO", [""])[0] or "") or not os.path.isfile(arq):
+            return ""
+        return arq
+
+    def _y_anexo(self) -> float:
+        return 34.0 if not getattr(self, "msgs", None) else 12.0      # sem conversa, abaixo do avatar
 
     def _card(self) -> QRectF:
         return QRectF(self.MARG, self.height() - self.MARG - self._card_h(), self.LARG, self._card_h())
 
     def _posicionar_campo(self) -> None:
         c = self._card()
-        self.campo.setGeometry(int(c.left() + 22), int(c.top() + (12 if getattr(self, "msgs", None) else 40)), int(c.width() - 44 - 44), 34)
+        topo = 12 if getattr(self, "msgs", None) else 40
+        if self._anexo_pendente():
+            topo = self._y_anexo() + self.ANEXO_H + 10
+        self.campo.setGeometry(int(c.left() + 22), int(c.top() + topo), int(c.width() - 44 - 44), 34)
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
@@ -8116,6 +8134,8 @@ class ChatJanela(QWidget):
             _jv().ARQUIVO_ATUAL[0] = caminho
             self.campo.setPlaceholderText(f"Pergunte sobre {os.path.basename(caminho)}")
             print(f"[conversa] arquivo solto: {os.path.basename(caminho)}")
+            self._redimensionar()
+            self._posicionar_campo()
         elif md.hasText():                 # link ou texto arrastado do navegador: vai para o campo
             self.campo.insert(md.text().strip())
         e.acceptProposedAction()
@@ -8126,6 +8146,8 @@ class ChatJanela(QWidget):
     def _tirar_arquivo(self):
         _jv().ARQUIVO_ATUAL[0] = ""
         self.campo.setPlaceholderText("Mensagem")
+        self._redimensionar()
+        self._posicionar_campo()
         self.update()
 
     def _anexar(self):
@@ -8134,6 +8156,8 @@ class ChatJanela(QWidget):
         if caminho:
             _jv().ARQUIVO_ATUAL[0] = caminho
             self.campo.setPlaceholderText(f"Pergunte sobre {os.path.basename(caminho)}")
+            self._redimensionar()
+            self._posicionar_campo()
         self.campo.setFocus()
 
     def _microfone(self):
@@ -8254,8 +8278,19 @@ class ChatJanela(QWidget):
         p.drawLine(QPointF(mais.center().x(), cy - 6.5), QPointF(mais.center().x(), cy + 6.5))
         self.alvos.append((mais, self._anexar))
         arq = str(getattr(_jv(), "ARQUIVO_ATUAL", [""])[0] or "")
-        if arq and arq == str(getattr(_jv(), "_ANEXO_MOSTRADO", [""])[0] or ""):
-            arq = ""        # ja foi enviado: aparece na conversa, nao precisa mais da etiqueta aqui embaixo
+        pend = self._anexo_pendente()
+        if pend:         # previa do arquivo dentro da caixa, antes de enviar, com o x para tirar
+            ar = QRectF(c.left() + 18, c.top() + self._y_anexo(), 290, self.ANEXO_H)
+            self._desenhar_anexo(p, ar, pend, folga=22)
+            xr = QRectF(ar.right() - 30, ar.top() + 8, 22, 22)      # x dentro do cartao (fora dele batia no avatar)
+            p.setPen(QPen(QColor(255, 255, 255, 40), 1))
+            p.setBrush(QColor(70, 70, 70) if self._hover(xr) else QColor(58, 58, 58))
+            p.drawEllipse(xr)
+            p.setPen(QPen(self.TEXTO, 1.6, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(QPointF(xr.center().x() - 3.6, xr.center().y() - 3.6), QPointF(xr.center().x() + 3.6, xr.center().y() + 3.6))
+            p.drawLine(QPointF(xr.center().x() + 3.6, xr.center().y() - 3.6), QPointF(xr.center().x() - 3.6, xr.center().y() + 3.6))
+            self.alvos.insert(0, (xr.adjusted(-3, -3, 3, 3), self._tirar_arquivo))   # antes do clique que abre o arquivo
+        arq = ""         # a etiqueta pequena aqui embaixo saiu: antes de enviar vale a previa acima, depois ela vai para a mensagem
         if arq:          # etiqueta do arquivo: icone de pagina, nome e um x para tirar
             fe = fonte(8.5)
             nome = QFontMetrics(fe).elidedText(os.path.basename(arq), Qt.ElideMiddle, 230)
@@ -8406,7 +8441,7 @@ class ChatJanela(QWidget):
                 pass
         return ext + (f" · {tam_t}" if tam_t else "")
 
-    def _desenhar_anexo(self, p, r: QRectF, caminho: str):
+    def _desenhar_anexo(self, p, r: QRectF, caminho: str, folga: float = 0.0):
         p.setPen(QPen(com_alfa(self.LIMA, 0.55), 1))
         p.setBrush(QColor(44, 44, 44))
         p.drawRoundedRect(r, 14, 14)
@@ -8432,7 +8467,7 @@ class ChatJanela(QWidget):
             p.drawPolyline(QPolygonF([QPointF(f.right() - 5, f.top()), QPointF(f.left(), f.top()), QPointF(f.left(), f.bottom()),
                                       QPointF(f.right(), f.bottom()), QPointF(f.right(), f.top() + 5), QPointF(f.right() - 5, f.top())]))
         tx = mini.right() + 12
-        larg = r.right() - 14 - tx
+        larg = r.right() - 14 - folga - tx
         p.setPen(self.TEXTO)
         p.setFont(fonte(9.5, QFont.DemiBold))
         p.drawText(QRectF(tx, r.top() + 12, larg, 20), Qt.AlignLeft | Qt.AlignVCenter,
