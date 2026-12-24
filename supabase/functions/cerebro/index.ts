@@ -1,6 +1,7 @@
 // IA do Jarvis (22/12/2026): a pessoa usa a IA sem chave nenhuma.
 // O app manda o pedido com o login da pessoa; aqui conferimos quem e, contamos a cota do dia e
 // repassamos para a primeira IA que responder: Groq -> Gemini -> OpenRouter (modelos gratis).
+// Pedido com imagem (foto ou paginas de PDF) vai so para o Gemini, que enxerga imagem.
 // As chaves ficam nos segredos do Supabase (Edge Functions > Secrets), nunca no app:
 //   GROQ_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY  (as que faltarem sao puladas)
 //   IA_COTA_PADRAO (opcional, padrao 30), GROQ_MODELO, GEMINI_MODELO, GEMINI_MODELO_FORTE, OPENROUTER_MODELO (opcionais)
@@ -9,7 +10,17 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 const COTA_PADRAO = Number(Deno.env.get("IA_COTA_PADRAO") ?? "30");
 const ESPERA_MS = 12000;
 
-type Msg = { role: string; content: string };
+type Msg = { role: string; content: string; images?: string[] };
+
+// tipo da imagem pelo comeco do base64 (o app manda paginas de PDF em JPEG e fotos soltas como vierem)
+function mimeB64(b: string): string {
+  if (b.startsWith("iVBOR")) return "image/png";
+  if (b.startsWith("UklGR")) return "image/webp";
+  if (b.startsWith("R0lGOD")) return "image/gif";
+  return "image/jpeg";
+}
+
+const temImagens = (msgs: Msg[]) => msgs.some((m) => (m.images ?? []).length > 0);
 
 function resposta(corpo: unknown, status = 200): Response {
   return new Response(JSON.stringify(corpo), {
@@ -59,7 +70,8 @@ async function gemini(chave: string, modelo: string, msgs: Msg[], tokens: number
   const sistema = msgs.filter((m) => m.role === "system").map((m) => m.content).join("\n");
   const contents = msgs.filter((m) => m.role !== "system").map((m) => ({
     role: m.role === "assistant" ? "model" : "user",
-    parts: [{ text: m.content }],
+    parts: [{ text: m.content } as Record<string, unknown>].concat(
+      (m.images ?? []).map((b) => ({ inline_data: { mime_type: mimeB64(b), data: b } }))),
   }));
   const ger: Record<string, unknown> = { maxOutputTokens: tokens + 1024, temperature: 0.3, thinkingConfig: { thinkingBudget: 0 } };
   if (json) ger.responseMimeType = "application/json";
@@ -70,13 +82,14 @@ async function gemini(chave: string, modelo: string, msgs: Msg[], tokens: number
   corpo.contents = contents;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`;
   let d: any;
+  const espera = temImagens(msgs) ? 60000 : ESPERA_MS;   // paginas de PDF demoram mais
   try {
-    d = await postar(url, corpo, { "x-goog-api-key": chave });
+    d = await postar(url, corpo, { "x-goog-api-key": chave }, espera);
   } catch (e) {
     // "invalid argument": alguns modelos nao aceitam desligar o pensamento; tenta sem isso
     if (!/HTTP 400/.test(String((e as Error)?.message))) throw e;
     delete ger.thinkingConfig;
-    d = await postar(url, corpo, { "x-goog-api-key": chave });
+    d = await postar(url, corpo, { "x-goog-api-key": chave }, espera);
   }
   const partes = d?.candidates?.[0]?.content?.parts ?? [];
   return partes.filter((p: any) => !p.thought).map((p: any) => p.text ?? "").join("").trim();
@@ -115,6 +128,7 @@ function provedores(tipo = "pensar") {
     rapido: ["gemini_leve", "groq", "gemini_forte", "openrouter"],
     pensar: ["groq", "gemini_forte", "gemini_leve", "openrouter"],
     longo: ["gemini_forte", "gemini_leve", "groq", "openrouter"],
+    imagem: ["gemini_forte", "gemini_leve"],   // so o Gemini enxerga imagem aqui
   };
   return (ordem[tipo] ?? ordem.pensar).map((k) => todos[k]).filter(Boolean);
 }
@@ -122,7 +136,13 @@ function provedores(tipo = "pensar") {
 function limpar(msgs: unknown): Msg[] {
   if (!Array.isArray(msgs)) return [];
   return msgs.slice(-30).filter((m: any) => m && typeof m.content === "string" && ["system", "user", "assistant"].includes(m.role))
-    .map((m: any) => ({ role: m.role, content: m.content.slice(0, 60000) }));
+    .map((m: any) => {
+      const s: Msg = { role: m.role, content: m.content.slice(0, 60000) };
+      // imagens (fotos ou paginas de PDF): ate 12, base64, ate ~4 MB cada
+      const imgs = Array.isArray(m.images) ? m.images.filter((b: unknown) => typeof b === "string" && b.length < 5_500_000).slice(0, 12) : [];
+      if (m.role === "user" && imgs.length) s.images = imgs;
+      return s;
+    });
 }
 
 // chave de servico do proprio projeto (o Supabase injeta sozinho; nome antigo ou o novo formato de chaves)
@@ -174,7 +194,7 @@ Deno.serve(async (req) => {
   if (usados > limite) return resposta({ erro: "cota", usados: limite, limite }, 429);
 
   const falhas: string[] = [];
-  const tipo = ["rapido", "pensar", "longo"].includes(corpo.tipo) ? corpo.tipo : "pensar";
+  const tipo = temImagens(msgs) ? "imagem" : ["rapido", "pensar", "longo"].includes(corpo.tipo) ? corpo.tipo : "pensar";
   for (const p of provedores(tipo)) {
     try {
       const texto = await p.chamar(msgs, tokens, json);
