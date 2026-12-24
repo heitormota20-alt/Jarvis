@@ -702,6 +702,46 @@ LAVANDA = QColor(167, 139, 250)     # roxo do modelo do Kobi: escuta, pontinhos 
 CIANO = QColor(56, 214, 224)       # ponto de status na ilha recolhida
 
 
+def desenhar_robo_jarvis(p, cx, cy, larg, t, olhar=(0.0, 0.0), estado="ocioso", humor=None):
+    """Robo do Jarvis (KV): cabeca preta arredondada, blocos de ouvido, antena com bolinha,
+    rosto lime e olhos pretos redondos. Pisca e olha para o mouse."""
+    lime = QColor(190, 242, 60)
+    preto = QColor(10, 12, 10)
+    alt = larg * 0.72
+    p.save()
+    p.translate(cx, cy + alt * 0.08)
+    p.setPen(Qt.NoPen)
+    # antena
+    p.setBrush(lime)
+    p.drawRoundedRect(QRectF(-larg * 0.035, -alt * 0.78, larg * 0.07, alt * 0.34), larg * 0.03, larg * 0.03)
+    p.drawEllipse(QPointF(0, -alt * 0.82), larg * 0.11, larg * 0.11)
+    # orelhas
+    for s in (-1, 1):
+        p.drawRoundedRect(QRectF(s * larg * 0.46 - larg * 0.07, -alt * 0.18, larg * 0.14, alt * 0.42),
+                          larg * 0.06, larg * 0.06)
+    # cabeca
+    p.drawRoundedRect(QRectF(-larg / 2, -alt / 2, larg, alt), larg * 0.30, larg * 0.30)
+    # rosto
+    rosto = QRectF(-larg * 0.38, -alt * 0.30, larg * 0.76, alt * 0.62)
+    p.setBrush(preto)
+    p.drawRoundedRect(rosto, larg * 0.20, larg * 0.20)
+    # olhos
+    dx, dy = olhar[0] * larg * 0.05, olhar[1] * alt * 0.05
+    eh = larg * 0.13
+    fase = (t + 0.7) % 3.9
+    if fase < 0.13 and humor not in ("dormindo", "feliz"):
+        eh *= max(0.15, abs(fase - 0.065) / 0.065)
+    p.setBrush(lime)
+    for s in (-1, 1):
+        x = s * larg * 0.19 + dx
+        if humor == "dormindo":
+            p.setPen(QPen(lime, max(1.0, larg * 0.05), Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(QPointF(x - larg * 0.08, dy), QPointF(x + larg * 0.08, dy))
+            p.setPen(Qt.NoPen)
+        else:
+            p.drawEllipse(QPointF(x, dy), larg * 0.085, eh / 2 + larg * 0.02)
+    p.restore()
+
 def desenhar_mascote_simples(p, cx, cy, larg, t, olhar=(0.0, 0.0), estado="ocioso", humor=None, cor=None):
     """Mascote do modelo do Kobi: um quadradinho com dois olhos, na cor escolhida pelo usuario (Ajustes > Mascote).
     Pisca, olha para o mouse, pensa de lado e faz as 13 expressoes (humor)."""
@@ -2847,8 +2887,8 @@ class Ilha(QWidget):
 
     def _desenhar_sutil(self, p, r, cor, t, humor) -> None:
         cy = r.top() + SUTIL_H / 2 - 0.5
-        desenhar_mascote_simples(p, r.left() + 26, cy, 24, t, self._olhar(MARGEM + 21, MARGEM + SUTIL_H / 2),
-                                 self.estado, humor, cor_estado("ocioso"))
+        desenhar_robo_jarvis(p, r.left() + 27, cy, 30, t, self._olhar(MARGEM + 27, MARGEM + SUTIL_H / 2),
+                                 self.estado, humor)
         letra = self._texto_letra()
         if self.estado != "ocioso" or letra:
             ativo = self.estado != "ocioso"
