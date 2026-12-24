@@ -340,7 +340,7 @@ def parse_data(fala: str):
     return None
 
 
-_RE_PRIORIDADE = re.compile(r"(?i)\b(com\s+|de\s+)?(alarme\s+de\s+)?(prioridade\s+(maxima|máxima|alta|total)|urgente|muito importante|sem falta|alarme (forte|de verdade))\b")
+_RE_PRIORIDADE = re.compile(r"(?i)\b(com\s+|de\s+)?(alarme\s+de\s+)?(prioridade\s+(maxima|máxima|alta|total)|urgente|urg[eê]ncia|muito importante|sem falta|alarme (forte|de verdade))\b")
 _RE_REMEDIO = re.compile(r"(?i)\b(rem[eé]dio|comprimido|vitamina|medicamento|medica[cç][aã]o|pilula|p[ií]lula|insulina|suplemento|antibi[oó]tico)\b")
 
 

@@ -2588,10 +2588,26 @@ def duracao_falada(seg: int) -> str:
     return " e ".join(partes) or "0 segundos"
 
 
+_ULTIMO_TIMER = {"id": None, "quando": 0.0}    # para "nao pedi timer, quero lembrete": vira lembrete com o mesmo tempo
+
+
+def _timer_recente_vira_lembrete():
+    """Tira o timer criado ha menos de 3 min e devolve quantos segundos faltavam nele (ou 0)."""
+    if _ULTIMO_TIMER["id"] is None or time.time() - _ULTIMO_TIMER["quando"] > 180:
+        return 0
+    for tm in list(TIMERS):
+        if tm["id"] == _ULTIMO_TIMER["id"]:
+            TIMERS.remove(tm)
+            _ULTIMO_TIMER["id"] = None
+            return max(1, int(tm["fim"] - time.time()))
+    return 0
+
+
 def criar_timer(seg: int, rotulo: str = ""):
     if seg < 1 or seg > 24 * 3600:
         return False, "Escolha um tempo entre 1 segundo e 24 horas."
     TIMERS.append({"id": _prox_timer_id[0], "fim": time.time() + seg, "dur": seg, "rotulo": rotulo.strip()})
+    _ULTIMO_TIMER.update(id=_prox_timer_id[0], quando=time.time())
     _prox_timer_id[0] += 1
     extra = f" para {rotulo.strip()}" if rotulo.strip() else ""
     return True, f"Combinado. Timer de {duracao_falada(seg)}{extra}."
@@ -4347,7 +4363,7 @@ def _rotulo_original(fala: str, rotulo: str) -> str:
 def _lemb_rotulo(resto: str) -> str:
     """O que lembrar, depois de tirar o comando e o tempo: 'me lembra de ligar pro joao' -> 'ligar pro joao'."""
     s = re.sub(r"\s+", " ", resto).strip(" .,;:!?-")
-    soltos = r"(?:jarvis|por favor|pfv|me|eu|cria\w*|crie|pon\w+|poe|faz|fazer|agenda\w*|anota\w*|um|uma|o|lembrete\w*|lembrar|lembra\w*|lembre|avisar|avisa\w*|avise|chamar|chama\w*|chame|cutuc\w*|que|de|do|para|pra|ai|entao|e|a|as)"
+    soltos = r"(?:jarvis|por favor|pfv|me|eu|quero|queria|preciso|gostaria|cria\w*|crie|pon\w+|poe|faz|fazer|agenda\w*|anota\w*|um|uma|o|lembrete\w*|lembrar|lembra\w*|lembre|avisar|avisa\w*|avise|chamar|chama\w*|chame|cutuc\w*|que|de|do|para|pra|ai|entao|e|a|as)"
     for _ in range(8):
         novo = re.sub(rf"^\W*{soltos}\b\W*", "", s)
         if novo == s:
@@ -4375,6 +4391,11 @@ def _lembrete_atalho(fala: str, t: str, ok: str):
             if horas or HAB.parse_data(fala):
                 return f"{ok}", {"tipo": "habito", "op": "lembrete_criar", "fala": f"me lembra de {texto} {fala}"}
         return None
+    # "eu nao pedi timer, quero lembrete de...": a reclamacao do timer nao conta como pedido de timer
+    corrigiu_timer = bool(re.search(r"\bnao\s+(pedi|solicitei|quero|queria|falei|mandei)\s+(um\s+|o\s+|de\s+)?(timer|temporizador|cronometro)\b", t))
+    if corrigiu_timer:
+        t = re.sub(r"\b(eu\s+)?nao\s+(pedi|solicitei|quero|queria|falei|mandei)\s+(um\s+|o\s+|de\s+)?(timer|temporizador|cronometro)\b,?", " ", t)
+        fala = re.sub(r"(?i)\b(eu\s+)?n[aã]o\s+(pedi|solicitei|quero|queria|falei|mandei)\s+(um\s+|o\s+|de\s+)?(timer|temporizador|cron[oô]metro)\b,?", " ", fala)
     # "alarme de prioridade maxima as 15h", "coloca um alarme urgente daqui a 10 minutos": alarme que apita ate clicar
     prio = bool(HAB is not None and getattr(HAB, "_RE_PRIORIDADE", None) and HAB._RE_PRIORIDADE.search(t))
     alarme_forte = prio and bool(re.search(r"\b(alarme|alarmes|despertador|desperta)\b", t))
@@ -4388,8 +4409,10 @@ def _lembrete_atalho(fala: str, t: str, ok: str):
     if re.search(r"\b(voce|tu|vc)\s+(me\s+)?(lembra|lembrou)\b|\bse lembra\b", t):
         return None
     seg, resto = _lemb_relativo(t)
+    if prio:      # "de urgencia", "com prioridade maxima" saem do rotulo (a marca volta no fim, padronizada)
+        resto = HAB._RE_PRIORIDADE.sub(" ", resto)
     if alarme_forte:
-        resto = re.sub(r"\b(coloca|coloque|cria|crie|poe|bota|liga|ativa|programa|marca)\b|\b(um|o)?\s*(alarme|despertador)\b", " ", resto)
+        resto = re.sub(r"\b(coloca|coloque|colocar|cria|crie|criar|poe|bota|liga|ativa|programa|programar|marca|marcar)\b|\b(um|o)?\s*(alarme|despertador)\b", " ", resto)
     rotulo = _lemb_rotulo(resto)
     if prio and rotulo and not HAB._RE_PRIORIDADE.search(_sem_acento(rotulo).lower()):
         rotulo += " com prioridade maxima"   # o rotulo leva a marca: e por ela que o alarme forte e ligado
@@ -4402,6 +4425,12 @@ def _lembrete_atalho(fala: str, t: str, ok: str):
     horas, _sp = HAB.parse_horas(fala)
     data = HAB.parse_data(fala)
     recorr = re.search(r"\b(todo dia|todos os dias|diariamente|toda|todas|todo)\b", t)
+    if not (horas or data or recorr) and rotulo and (corrigiu_timer or prio):
+        # sem horario, logo depois de um timer ("nao pedi timer, quero lembrete de tirar o refri"):
+        # o timer vira esse lembrete, com o tempo que faltava
+        falta = _timer_recente_vira_lembrete()
+        if falta:
+            return f"{ok}", {"tipo": "habito", "op": "lembrete_em", "texto": _rotulo_original(fala, rotulo), "seg": falta}
     if horas or data or recorr:
         return f"{ok}", {"tipo": "habito", "op": "lembrete_criar", "fala": fala}
     if re.search(r"\b(me lembr\w*|lembrete\w*)\b", t):
