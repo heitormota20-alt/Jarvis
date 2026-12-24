@@ -456,3 +456,15 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
 - [ ] **Botões do lembrete de água na ilha** (branch `agua-botoes-ilha`, 22/12, rascunho aprovado): na página de hidratação
   (`_pagina_habitos`), abaixo do "+250 ml / +500 / Desfazer", "LEMBRAR DE BEBER ÁGUA" com a faixa de horário e os chips
   Não / 30 min / 1 h / 2 h (`HAB.agua_intervalo`, o mesmo `agua_lembrete_min` da Central e da voz). Falta validar no PC.
+- [ ] **Alarme de urgência** (branch `alarme-urgencia`, 24/12): "urgência" não estava em `HAB._RE_PRIORIDADE`, então "criar alarme de
+  urgência para daqui uma hora" virava timer comum. Agora entra; "de urgência/com prioridade máxima" sai do rótulo e volta padronizado.
+  "Eu não pedi timer, quero lembrete de X" (até 3 min depois do timer) apaga esse timer e cria o alarme com o tempo que faltava
+  (`_ULTIMO_TIMER`, `_timer_recente_vira_lembrete`). Testado sem a ilha; falta validar no PC.
+- [ ] **Conversa abre compacta** (branch `chat-compacto`, 24/12, rascunho aprovado): a `ChatJanela` abre só com a caixa e mostra só a
+  última troca desde que abriu (`aberto_em`, `todas` x `msgs`); o botão de setas ao lado do X (`_alternar_expandido`) mostra o
+  histórico inteiro. Toda abertura volta ao compacto. Falta validar no PC.
+- [ ] **IA vê imagens e PDF sem texto** (branch `ia-ve-imagens`, 24/12): PDF com letras em contorno (manual de marca) ou escaneado vira
+  páginas JPEG (`paginas_pdf_imagens`, pypdfium2 instalado sozinho, até 12 páginas) e vai como `images` para a IA. Com imagem, só
+  IA do Jarvis / Gemini / ChatGPT são tentadas (`_tem_imagens`). **Falta publicar no Supabase a função `cerebro` nova**
+  (`supabase/functions/cerebro/index.ts`, tipo "imagem" → Gemini com `inline_data`); até lá a IA do Jarvis recebe só o texto.
+  Falta validar no PC.
