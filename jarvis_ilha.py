@@ -8074,7 +8074,7 @@ class ChatJanela(QWidget):
         for m in self.msgs:
             txt = str(m.get("texto", "")).strip() or "…"
             br = fm.boundingRect(QRect(0, 0, maxw, 100000), Qt.TextWordWrap, txt)
-            saida.append((m, br.height() + 20 + 18 + 10))
+            saida.append((m, br.height() + 20 + 18 + 10 + (self.ANEXO_H + 6 if m.get("arquivo") else 0)))
         if self._pensando():
             saida.append(({"papel": "jarvis", "_digitando": True}, 38 + 10))
         return saida
@@ -8254,6 +8254,8 @@ class ChatJanela(QWidget):
         p.drawLine(QPointF(mais.center().x(), cy - 6.5), QPointF(mais.center().x(), cy + 6.5))
         self.alvos.append((mais, self._anexar))
         arq = str(getattr(_jv(), "ARQUIVO_ATUAL", [""])[0] or "")
+        if arq and arq == str(getattr(_jv(), "_ANEXO_MOSTRADO", [""])[0] or ""):
+            arq = ""        # ja foi enviado: aparece na conversa, nao precisa mais da etiqueta aqui embaixo
         if arq:          # etiqueta do arquivo: icone de pagina, nome e um x para tirar
             fe = fonte(8.5)
             nome = QFontMetrics(fe).elidedText(os.path.basename(arq), Qt.ElideMiddle, 230)
@@ -8356,6 +8358,91 @@ class ChatJanela(QWidget):
         for dx in (-5.5, 5.5):
             p.drawRoundedRect(QRectF(x + dx - 2.4 + olho_x, y + 0.5 - alt / 2, 4.8, alt), 2.4, 2.4)
 
+    ANEXO_H = 64        # cartao do arquivo enviado, em cima da sua mensagem
+
+    def _miniatura(self, caminho: str):
+        """Miniatura do arquivo (1a pagina do PDF ou a propria imagem); None = icone de pagina. Guardada em cache."""
+        cache = self.__dict__.setdefault("_mini_cache", {})
+        if caminho in cache:
+            return cache[caminho]
+        img = None
+        try:
+            ext = os.path.splitext(caminho)[1].lower()
+            if ext in (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"):
+                img = QImage(caminho)
+            elif ext == ".pdf":
+                import pypdfium2 as pdfium
+                import pypdfium2.raw as pdfium_c
+                doc = pdfium.PdfDocument(caminho)
+                try:
+                    pg = doc[0]
+                    w, h = pg.get_size()
+                    bmp = pg.render(scale=160 / max(w, h, 1), force_bitmap_format=pdfium_c.FPDFBitmap_BGRA)
+                    img = QImage(bmp.buffer, bmp.width, bmp.height, bmp.stride, QImage.Format_ARGB32).copy()
+                finally:
+                    doc.close()
+        except Exception as e:  # noqa: BLE001
+            print("[conversa] sem miniatura:", str(e)[:80], flush=True)
+            img = None
+        pm = QPixmap.fromImage(img) if img is not None and not img.isNull() else None
+        cache[caminho] = pm
+        return pm
+
+    def _info_arquivo(self, caminho: str) -> str:
+        ext = os.path.splitext(caminho)[1].lower().lstrip(".").upper() or "Arquivo"
+        try:
+            tam = os.path.getsize(caminho)
+            tam_t = f"{tam / 1048576:.1f} MB".replace(".", ",") if tam >= 1048576 else f"{max(1, tam // 1024)} KB"
+        except OSError:
+            tam_t = ""
+        if ext == "PDF":
+            try:
+                import pypdfium2 as pdfium
+                doc = pdfium.PdfDocument(caminho)
+                n = len(doc)
+                doc.close()
+                return f"PDF · {n} página{'s' if n != 1 else ''}" + (f" · {tam_t}" if tam_t else "")
+            except Exception:  # noqa: BLE001
+                pass
+        return ext + (f" · {tam_t}" if tam_t else "")
+
+    def _desenhar_anexo(self, p, r: QRectF, caminho: str):
+        p.setPen(QPen(com_alfa(self.LIMA, 0.55), 1))
+        p.setBrush(QColor(44, 44, 44))
+        p.drawRoundedRect(r, 14, 14)
+        mini = QRectF(r.left() + 9, r.top() + 8, 38, r.height() - 16)
+        pm = self._miniatura(caminho)
+        if pm is not None:
+            alvo = pm.scaled(int(mini.width() * 2), int(mini.height() * 2), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+            caminho_r = QPainterPath()
+            caminho_r.addRoundedRect(mini, 6, 6)
+            p.save()
+            p.setClipPath(caminho_r)
+            fonte_r = QRectF((alvo.width() - mini.width() * 2) / 2, (alvo.height() - mini.height() * 2) / 2,
+                             mini.width() * 2, mini.height() * 2)
+            p.drawPixmap(mini, alvo, fonte_r)
+            p.restore()
+        else:            # sem miniatura: folhinha com a ponta dobrada
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255, 22))
+            p.drawRoundedRect(mini, 6, 6)
+            f = QRectF(mini.center().x() - 8, mini.center().y() - 10, 16, 20)
+            p.setPen(QPen(self.TEXTO, 1.4))
+            p.setBrush(Qt.NoBrush)
+            p.drawPolyline(QPolygonF([QPointF(f.right() - 5, f.top()), QPointF(f.left(), f.top()), QPointF(f.left(), f.bottom()),
+                                      QPointF(f.right(), f.bottom()), QPointF(f.right(), f.top() + 5), QPointF(f.right() - 5, f.top())]))
+        tx = mini.right() + 12
+        larg = r.right() - 14 - tx
+        p.setPen(self.TEXTO)
+        p.setFont(fonte(9.5, QFont.DemiBold))
+        p.drawText(QRectF(tx, r.top() + 12, larg, 20), Qt.AlignLeft | Qt.AlignVCenter,
+                   QFontMetrics(fonte(9.5, QFont.DemiBold)).elidedText(os.path.basename(caminho), Qt.ElideMiddle, int(larg)))
+        p.setPen(self.APOIO)
+        p.setFont(fonte(8.3))
+        p.drawText(QRectF(tx, r.top() + 33, larg, 18), Qt.AlignLeft | Qt.AlignVCenter, self._info_arquivo(caminho))
+        self.alvos.append((r, lambda c=caminho: threading.Thread(target=lambda: os.startfile(c) if hasattr(os, "startfile") else None,
+                                                                   daemon=True).start()))
+
     def _desenhar_conversa(self, p, area: QRectF):
         """Bolhas de baixo para cima: a mais nova fica logo acima do avatar."""
         p.save()
@@ -8387,7 +8474,13 @@ class ChatJanela(QWidget):
             br = fm.boundingRect(QRect(0, 0, maxw, 100000), Qt.TextWordWrap, txt)
             bw, bh = min(maxw, br.width()) + 28, br.height() + 20
             x = area.right() - 4 - bw if voce else area.left() + 4
-            bol = QRectF(x, y, bw, bh)
+            yb = y
+            if m.get("arquivo"):        # previa do arquivo enviado, logo acima da mensagem
+                aw = 290.0
+                ar = QRectF(area.right() - 4 - aw if voce else area.left() + 4, y, aw, self.ANEXO_H)
+                self._desenhar_anexo(p, ar, str(m["arquivo"]))
+                yb = y + self.ANEXO_H + 6
+            bol = QRectF(x, yb, bw, bh)
             if voce:
                 p.setPen(Qt.NoPen)
                 p.setBrush(self.LIMA)

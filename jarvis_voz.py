@@ -8473,6 +8473,9 @@ def _reagir(fala: str) -> None:
         _ui("humor", "piscadinha")
 
 
+_ANEXO_MOSTRADO = [""]     # arquivo que ja apareceu numa mensagem (a etiqueta de baixo some depois de enviar)
+
+
 def registrar_chat(papel: str, texto: str, origem: str = "voz") -> None:
     """papel: 'voce' ou 'jarvis'. Guarda no historico (ultimas 200 mensagens) e avisa a janela."""
     texto = (texto or "").strip()
@@ -8481,7 +8484,12 @@ def registrar_chat(papel: str, texto: str, origem: str = "voz") -> None:
     if papel == "voce":
         _reagir(texto)
         ganhar_xp(2, "conversa")
-    _CHAT.append({"papel": papel, "texto": texto, "origem": origem, "quando": time.time()})
+    msg = {"papel": papel, "texto": texto, "origem": origem, "quando": time.time()}
+    arq = str(ARQUIVO_ATUAL[0] or "") if papel == "voce" else ""
+    if arq and arq != _ANEXO_MOSTRADO[0] and os.path.isfile(arq):
+        msg["arquivo"] = arq           # a 1a mensagem depois de soltar o arquivo leva a previa dele
+        _ANEXO_MOSTRADO[0] = arq
+    _CHAT.append(msg)
     del _CHAT[:-200]
     try:
         with open(ARQ_CHAT, "w", encoding="utf-8") as f:
