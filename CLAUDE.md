@@ -465,6 +465,6 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   histórico inteiro. Toda abertura volta ao compacto. Falta validar no PC.
 - [ ] **IA vê imagens e PDF sem texto** (branch `ia-ve-imagens`, 24/12): PDF com letras em contorno (manual de marca) ou escaneado vira
   páginas JPEG (`paginas_pdf_imagens`, pypdfium2 instalado sozinho, até 12 páginas) e vai como `images` para a IA. Com imagem, só
-  IA do Jarvis / Gemini / ChatGPT são tentadas (`_tem_imagens`). **Falta publicar no Supabase a função `cerebro` nova**
-  (`supabase/functions/cerebro/index.ts`, tipo "imagem" → Gemini com `inline_data`); até lá a IA do Jarvis recebe só o texto.
+  IA do Jarvis / Gemini / ChatGPT são tentadas (`_tem_imagens`). A função `cerebro` nova (tipo "imagem" → Gemini com `inline_data`)
+  **foi publicada no Supabase em 24/12** pelo painel.
   Falta validar no PC.
