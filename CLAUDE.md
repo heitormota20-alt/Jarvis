@@ -468,3 +468,10 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   IA do Jarvis / Gemini / ChatGPT são tentadas (`_tem_imagens`). A função `cerebro` nova (tipo "imagem" → Gemini com `inline_data`)
   **foi publicada no Supabase em 24/12** pelo painel.
   Falta validar no PC.
+- [ ] **PDF vira imagem sem o Pillow** (branch `pdf-sem-pillow`, 24/12): no PC deu `No module named 'PIL'` e o PDF voltava
+  "não consegui abrir as páginas". `paginas_pdf_imagens` agora renderiza em BGRA pelo pypdfium2 e grava o JPEG pelo Qt
+  (`_jpeg_b64_qt`). Testado aqui sem o Pillow: 12 páginas em 1,4 s. Falta validar no PC.
+- [ ] **Prévia do arquivo na conversa** (branch `chat-anexo-previa`, 24/12, rascunho aprovado): antes de enviar, o cartão do arquivo
+  (miniatura da 1ª página ou da imagem, nome, "PDF · N páginas · tamanho", x para tirar) fica dentro da caixa, acima do campo
+  (`_anexo_pendente`, `_desenhar_anexo`); a etiqueta pequena de baixo saiu. Ao enviar, `registrar_chat` grava `arquivo` na
+  1ª mensagem (`_ANEXO_MOSTRADO`) e o cartão aparece embaixo da sua mensagem; clicar abre o arquivo. Falta validar no PC.
