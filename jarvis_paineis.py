@@ -939,8 +939,8 @@ def _tema_claro() -> bool:
 
 def _cores():
     """(texto, texto2, cartao_borda) conforme tema_claro; padrao escuro."""
-    if _tema_claro():
-        return QColor(20, 24, 32), QColor(90, 98, 115), QColor(0, 0, 0, 28)
+    if _tema_claro():   # contraste de verdade: cinza-claro sumia sobre o fundo claro
+        return QColor(12, 16, 24), QColor(50, 58, 74), QColor(0, 0, 0, 46)
     return BRANCO, CINZA, QColor(255, 255, 255, 22)
 
 
@@ -1137,7 +1137,7 @@ def pagina_inicio(il, p, area, t) -> None:
             p.setPen(Qt.NoPen); p.setBrush(acento); p.drawEllipse(QPointF(cx, cy), min(10.0, rh / 2), min(10.0, rh / 2))
             _texto(p, il, QRectF(cx - cel / 2, cy - 9, cel, 18), str(dia), 8.5, QColor(10, 14, 8), QFont.Bold, Qt.AlignCenter)
         else:
-            _texto(p, il, QRectF(cx - cel / 2, cy - 9, cel, 18), str(dia), 8.5, txt2, QFont.Normal, Qt.AlignCenter)
+            _texto(p, il, QRectF(cx - cel / 2, cy - 9, cel, 18), str(dia), 8.5, txt, QFont.Normal, Qt.AlignCenter)
     # WhatsApp: ultimas mensagens das notificacoes (jarvis_whatsapp.CAIXA)
     c = xs[3]; il._rotulo(p, c, "WhatsApp", acento)
     try:

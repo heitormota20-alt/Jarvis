@@ -318,6 +318,31 @@ def com_alfa(c: QColor, a: float) -> QColor:
     return x
 
 
+# --- tema claro/escuro: texto e linhas legiveis nos dois fundos (ilha recolhida, escuta, avisos)
+def _claro() -> bool:
+    return bool(_config().get("tema_claro"))
+
+
+def _ctxt() -> QColor:      # texto principal
+    return QColor(16, 20, 28) if _claro() else QColor(245, 247, 252)
+
+
+def _ctxt2() -> QColor:     # texto secundario
+    return QColor(50, 58, 74) if _claro() else QColor(198, 205, 224)
+
+
+def _ctxt3() -> QColor:     # texto apagado, ainda legivel
+    return QColor(82, 92, 110) if _claro() else QColor(150, 158, 182)
+
+
+def _clinha(alfa: int) -> QColor:   # trilhos/bordas/fundos de chip (branco no escuro, preto no claro)
+    return QColor(12, 16, 24, int(alfa)) if _claro() else QColor(255, 255, 255, int(alfa))
+
+
+def _caviso(c: QColor) -> QColor:   # acento (ambar/verde/vermelho) legivel sobre fundo claro
+    return c.darker(165) if _claro() else c
+
+
 def desfocar(img: QImage, f: int = 10) -> QImage:
     """Desfoque barato: reduz e amplia com suavizacao, duas vezes."""
     w, h = img.width(), img.height()
@@ -1019,7 +1044,7 @@ def desenhar_icone(p, nome, cx, cy, s, cor):
     """Icones simples das paginas do painel (tracos, sem arquivos de imagem)."""
     p.save()
     p.translate(cx, cy)
-    p.setPen(QPen(cor, 1.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.setPen(QPen(cor, max(1.5, s * 0.24), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
     p.setBrush(Qt.NoBrush)
     if nome == "dispositivos":
         p.restore()
@@ -1034,12 +1059,17 @@ def desenhar_icone(p, nome, cx, cy, s, cor):
         c.lineTo(0.7 * s, s)
         c.lineTo(0.7 * s, -0.25 * s)
         p.drawPath(c)
-    elif nome == "letra":
+    elif nome == "letra":   # nota dupla: duas cabecas, hastes e feixe inclinado
         p.setBrush(cor)
-        p.drawEllipse(QPointF(-0.35 * s, 0.65 * s), 0.5 * s, 0.4 * s)
+        p.setPen(Qt.NoPen)
+        p.drawEllipse(QPointF(-0.48 * s, 0.66 * s), 0.36 * s, 0.28 * s)
+        p.drawEllipse(QPointF(0.52 * s, 0.48 * s), 0.36 * s, 0.28 * s)
+        p.drawPolygon(QPolygonF([QPointF(-0.16 * s, -0.95 * s), QPointF(0.86 * s, -1.12 * s),
+                                 QPointF(0.86 * s, -0.78 * s), QPointF(-0.16 * s, -0.60 * s)]))
+        p.setPen(QPen(cor, max(1.5, s * 0.24), Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(-0.16 * s, 0.62 * s), QPointF(-0.16 * s, -0.78 * s))
+        p.drawLine(QPointF(0.86 * s, 0.44 * s), QPointF(0.86 * s, -0.95 * s))
         p.setBrush(Qt.NoBrush)
-        p.drawLine(QPointF(0.12 * s, 0.6 * s), QPointF(0.12 * s, -s))
-        p.drawLine(QPointF(0.12 * s, -s), QPointF(0.85 * s, -0.5 * s))
     elif nome == "copiados":
         p.drawRoundedRect(QRectF(-s, -0.35 * s, 1.35 * s, 1.35 * s), 2, 2)
         p.drawRoundedRect(QRectF(-0.35 * s, -s, 1.35 * s, 1.35 * s), 2, 2)
@@ -1066,9 +1096,12 @@ def desenhar_icone(p, nome, cx, cy, s, cor):
         p.setBrush(cor)
         p.drawRoundedRect(QRectF(-0.62 * s, -0.55 * s, 0.5 * s, 1.25 * s), 1, 1)
         p.drawRoundedRect(QRectF(0.12 * s, -0.55 * s, 0.5 * s, 0.8 * s), 1, 1)
-    elif nome == "todoist":
-        p.drawRoundedRect(QRectF(-s, -s, 2 * s, 2 * s), 3, 3)
-        p.drawPolyline([QPointF(-0.5 * s, 0.05 * s), QPointF(-0.1 * s, 0.45 * s), QPointF(0.55 * s, -0.4 * s)])
+    elif nome == "todoist":   # lista de tarefas: check + linha, tres itens
+        for k, y in enumerate((-0.68 * s, 0.0, 0.68 * s)):
+            p.drawPolyline([QPointF(-0.98 * s, y + 0.02 * s), QPointF(-0.74 * s, y + 0.26 * s),
+                            QPointF(-0.36 * s, y - 0.28 * s)])
+            fim = 0.98 * s if k < 2 else 0.62 * s
+            p.drawLine(QPointF(-0.10 * s, y), QPointF(fim, y))
     elif nome == "reuniao":
         p.setBrush(cor); p.setPen(Qt.NoPen)
         p.drawEllipse(QPointF(0, 0), 0.55 * s, 0.55 * s)
@@ -1165,36 +1198,45 @@ def desenhar_icone(p, nome, cx, cy, s, cor):
         for gx in (-0.55, 0.55):
             for gy in (-0.55, 0.55):
                 p.drawRoundedRect(QRectF((gx - 0.38) * s, (gy - 0.38) * s, 0.76 * s, 0.76 * s), 1.6, 1.6)
-    elif nome == "calendario":
-        p.drawRoundedRect(QRectF(-s, -0.85 * s, 2 * s, 1.85 * s), 0.25 * s, 0.25 * s)
-        p.drawLine(QPointF(-s, -0.3 * s), QPointF(s, -0.3 * s))
-        p.drawLine(QPointF(-0.45 * s, -s), QPointF(-0.45 * s, -0.55 * s))
-        p.drawLine(QPointF(0.45 * s, -s), QPointF(0.45 * s, -0.55 * s))
+    elif nome == "calendario":   # calendario: argolas, faixa do mes e grade de dias
+        p.drawRoundedRect(QRectF(-s, -0.78 * s, 2 * s, 1.78 * s), 0.28 * s, 0.28 * s)
+        p.drawLine(QPointF(-s, -0.22 * s), QPointF(s, -0.22 * s))
         p.setBrush(cor); p.setPen(Qt.NoPen)
-        for gx in (-0.45, 0.0, 0.45):
-            for gy in (0.15, 0.6):
-                p.drawEllipse(QPointF(gx * s, gy * s), 0.11 * s, 0.11 * s)
+        for gx in (-0.48 * s, 0.48 * s):   # argolas cheias no topo
+            p.drawRoundedRect(QRectF(gx - 0.11 * s, -1.08 * s, 0.22 * s, 0.52 * s), 0.11 * s, 0.11 * s)
+        for gx in (-0.52, 0.0, 0.52):
+            for gy in (0.22, 0.66):
+                p.drawEllipse(QPointF(gx * s, gy * s), 0.145 * s, 0.145 * s)
         p.setBrush(Qt.NoBrush)
-    elif nome == "whatsapp":
+    elif nome == "whatsapp":   # balao de conversa com fone dentro
         c = QPainterPath()
-        c.addEllipse(QRectF(-0.95 * s, -0.95 * s, 1.9 * s, 1.9 * s))
-        c.moveTo(-0.62 * s, 0.72 * s)
-        c.lineTo(-0.95 * s, 1.05 * s)
-        c.lineTo(-0.28 * s, 0.88 * s)
+        c.addEllipse(QRectF(-0.95 * s, -0.98 * s, 1.9 * s, 1.9 * s))
+        c.moveTo(-0.60 * s, 0.70 * s)
+        c.lineTo(-0.98 * s, 1.08 * s)
+        c.lineTo(-0.24 * s, 0.86 * s)
         p.drawPath(c)
-        p.setBrush(cor); p.setPen(Qt.NoPen)          # fonezinho simplificado dentro do balao
-        p.drawEllipse(QPointF(0, 0), 0.34 * s, 0.34 * s)
+        fone = QPainterPath()   # fone classico na diagonal: crescente com as duas pontas
+        fone.moveTo(-0.40 * s, -0.48 * s)
+        fone.cubicTo(-0.58 * s, 0.02 * s, -0.06 * s, 0.58 * s, 0.46 * s, 0.44 * s)
+        fone.lineTo(0.36 * s, 0.16 * s)
+        fone.cubicTo(0.02 * s, 0.26 * s, -0.30 * s, -0.04 * s, -0.14 * s, -0.40 * s)
+        fone.closeSubpath()
+        p.setBrush(cor); p.setPen(Qt.NoPen)
+        p.drawPath(fone)
+        p.drawEllipse(QPointF(-0.40 * s, -0.44 * s), 0.17 * s, 0.17 * s)
+        p.drawEllipse(QPointF(0.44 * s, 0.38 * s), 0.17 * s, 0.17 * s)
         p.setBrush(Qt.NoBrush)
-    elif nome == "pasta":
+    elif nome == "pasta":   # pasta com aba e frente aberta
         c = QPainterPath()
-        c.moveTo(-s, 0.8 * s)
-        c.lineTo(-s, -0.55 * s)
-        c.lineTo(-0.25 * s, -0.55 * s)
-        c.lineTo(0.05 * s, -0.25 * s)
-        c.lineTo(s, -0.25 * s)
-        c.lineTo(s, 0.8 * s)
+        c.moveTo(-s, 0.82 * s)
+        c.lineTo(-s, -0.58 * s)
+        c.lineTo(-0.28 * s, -0.58 * s)
+        c.lineTo(0.02 * s, -0.28 * s)
+        c.lineTo(s, -0.28 * s)
+        c.lineTo(s, 0.82 * s)
         c.closeSubpath()
         p.drawPath(c)
+        p.drawLine(QPointF(-s, 0.08 * s), QPointF(s, 0.08 * s))   # frente da pasta
     elif nome == "lua":
         c = QPainterPath()
         c.arcMoveTo(QRectF(-s, -s, 2 * s, 2 * s), 115)
@@ -2803,7 +2845,7 @@ class Ilha(QWidget):
                 p.drawPath(caminho)
         elif sutil or av or self.expandida:
             p.setBrush(Qt.NoBrush)
-            p.setPen(QPen(QColor(255, 255, 255, 22), 1.0))
+            p.setPen(QPen(_clinha(34 if _claro() else 22), 1.0))
             p.drawPath(caminho)
         else:
             self._borda(p, caminho, r, raio)
@@ -2860,25 +2902,25 @@ class Ilha(QWidget):
                 p.setOpacity(1.0)
                 texto, x_txt = self.check_txt, 78
             if letra:
-                desenhar_icone(p, "letra", r.left() + 60, cy, 5.5, QColor(235, 238, 247))
-            p.setPen(QColor(240, 243, 250))
+                desenhar_icone(p, "letra", r.left() + 60, cy, 5.5, _ctxt())
+            p.setPen(_ctxt())
             p.setFont(fonte(10, QFont.DemiBold if self.estado == "ocioso" and not letra else QFont.Normal))
             larg_txt = r.width() - x_txt - (22 if letra else 70)
             p.drawText(QRectF(r.left() + x_txt, r.top(), larg_txt, COMPACTO_H), Qt.AlignVCenter | Qt.AlignLeft,
                        QFontMetrics(p.font()).elidedText(texto, Qt.ElideRight, int(larg_txt)))
             if self.expandida:
-                p.setPen(QColor(150, 158, 180))
+                p.setPen(_ctxt3())
                 p.setFont(fonte(8.5, QFont.DemiBold))
                 p.drawText(QRectF(r.right() - 236, r.top(), 180, COMPACTO_H), Qt.AlignVCenter | Qt.AlignRight, PAGINAS[self.pagina][1])
                 if self.estado == "ocioso" and not letra and r.width() > 500 and time.time() >= self.check_ate and not self.mudo:
                     nv = self._nivel()
                     bx = QRectF(r.left() + x_txt + 62, cy - 7, 74, 14)
                     p.setPen(Qt.NoPen)
-                    p.setBrush(QColor(255, 255, 255, 22))
+                    p.setBrush(_clinha(22))
                     p.drawRoundedRect(bx, 7, 7)
                     p.setBrush(_ac(150))
                     p.drawRoundedRect(QRectF(bx.left(), bx.top(), max(14.0, bx.width() * max(0.0, min(1.0, nv["frac"]))), bx.height()), 7, 7)
-                    p.setPen(QColor(255, 255, 255))
+                    p.setPen(_ctxt())
                     p.setFont(fonte(7.5, QFont.DemiBold))
                     p.drawText(bx, Qt.AlignCenter, f"Nv {nv['nivel']}")
             elif self.estado == "ocioso" and self._timers():
@@ -2916,7 +2958,7 @@ class Ilha(QWidget):
         p.drawEllipse(QPointF(r.left() + 46, cy), 5.6, 5.6)
         p.setBrush(vermelho)
         p.drawEllipse(QPointF(r.left() + 46, cy), 3.2, 3.2)
-        p.setPen(QColor(150, 156, 176))
+        p.setPen(_ctxt3())
         p.setFont(fonte(9, QFont.DemiBold))
         p.drawText(QRectF(r.left() + 58, r.top(), 90, r.height()), Qt.AlignVCenter | Qt.AlignLeft, "Fale...")
         try:
@@ -2928,7 +2970,8 @@ class Ilha(QWidget):
         # 5 pontinhos lilas: parados sao bolinhas; com a sua voz viram barrinhas que pulam
         x0 = r.right() - 122
         p.setPen(Qt.NoPen)
-        p.setBrush(LAVANDA if nv > 0.04 else com_alfa(LAVANDA, 0.75))
+        _lav = QColor(118, 86, 224) if _claro() else LAVANDA
+        p.setBrush(_lav if nv > 0.04 else com_alfa(_lav, 0.75))
         for i in range(5):
             vari = 0.5 + 0.5 * abs(math.sin(t * 9 + i * 1.3))
             hh = 3.2 + 12 * nv * vari
@@ -2939,19 +2982,19 @@ class Ilha(QWidget):
         for cx, nome, fn in botoes:
             rb = QRectF(cx - 9.5, cy - 9.5, 19, 19)
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(255, 255, 255, 24))
+            p.setBrush(_clinha(24))
             p.drawEllipse(rb)
             c = rb.center()
             if nome == "x":
-                p.setPen(QPen(QColor(225, 229, 242), 1.6, Qt.SolidLine, Qt.RoundCap))
+                p.setPen(QPen(_ctxt2(), 1.6, Qt.SolidLine, Qt.RoundCap))
                 p.drawLine(QPointF(c.x() - 3.3, c.y() - 3.3), QPointF(c.x() + 3.3, c.y() + 3.3))
                 p.drawLine(QPointF(c.x() - 3.3, c.y() + 3.3), QPointF(c.x() + 3.3, c.y() - 3.3))
             elif nome == "fechar":
-                p.setPen(QPen(QColor(170, 176, 196), 1.2, Qt.SolidLine, Qt.RoundCap))
+                p.setPen(QPen(_ctxt2(), 1.2, Qt.SolidLine, Qt.RoundCap))
                 p.drawLine(QPointF(c.x() - 2.3, c.y() - 2.3), QPointF(c.x() + 2.3, c.y() + 2.3))
                 p.drawLine(QPointF(c.x() - 2.3, c.y() + 2.3), QPointF(c.x() + 2.3, c.y() - 2.3))
             else:
-                p.setPen(QPen(QColor(225, 229, 242), 1.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+                p.setPen(QPen(_ctxt2(), 1.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
                 p.drawLine(QPointF(c.x() - 3.0, c.y() + 3.0), QPointF(c.x() + 3.0, c.y() - 3.0))
                 p.drawPolyline([QPointF(c.x() + 0.6, c.y() - 3.0), QPointF(c.x() + 3.0, c.y() - 3.0), QPointF(c.x() + 3.0, c.y() - 0.6)])
                 p.drawPolyline([QPointF(c.x() - 0.6, c.y() + 3.0), QPointF(c.x() - 3.0, c.y() + 3.0), QPointF(c.x() - 3.0, c.y() + 0.6)])
@@ -2991,7 +3034,7 @@ class Ilha(QWidget):
         letra = self._texto_letra()
         if self.estado != "ocioso" or letra:
             ativo = self.estado != "ocioso"
-            c = cor if ativo else QColor(61, 220, 151)
+            c = cor if ativo else _caviso(QColor(61, 220, 151))
             pulso = 0.75 + 0.25 * math.sin(t * 6)
             p.setPen(Qt.NoPen)
             p.setBrush(com_alfa(c, 0.28 * pulso))
@@ -3012,7 +3055,7 @@ class Ilha(QWidget):
                 p.drawRoundedRect(QRectF(r.left() + SUTIL_X + i * 5, cy - hh / 2, 3, hh), 1.5, 1.5)
             rot = {"ouvindo": "Ditando", "pensando": "Transcrevendo"} if self._ditando() else {"ouvindo": "Ouvindo", "pensando": "Pensando"}
             txt = rot.get(self.estado) or (self.texto if self.estado == "falando" else letra) or ""
-            p.setPen(QColor(240, 242, 250, 250) if ativo else QColor(190, 198, 222, 235))
+            p.setPen(_ctxt() if ativo else _ctxt2())
             p.setFont(fonte(9.5, QFont.DemiBold))
             fm = QFontMetrics(p.font())
             x_txt = SUTIL_X + 4 * 5 + 8
@@ -3021,8 +3064,8 @@ class Ilha(QWidget):
                        fm.elidedText(str(txt), Qt.ElideRight, int(larg)))
             return
         if self.mudo:
-            self._icone_mic(p, r.left() + 50, cy, 10.0, QColor(235, 238, 247, 230), True)
-            p.setPen(QColor(200, 205, 222, 220))
+            self._icone_mic(p, r.left() + 50, cy, 10.0, _ctxt(), True)
+            p.setPen(_ctxt2())
             p.setFont(fonte(8.5, QFont.DemiBold))
             p.drawText(QRectF(r.left() + 60, r.top(), 46, r.height()), Qt.AlignVCenter | Qt.AlignLeft, "Mudo")
             return
@@ -3035,7 +3078,7 @@ class Ilha(QWidget):
         mus = self.dados.get("musica")
         if mus and mus.get("tocando") and mus.get("titulo"):
             # modelo do Kobi: ponto | mini capa | equalizador | Titulo (negrito)  artista (cinza)
-            verde = QColor(61, 220, 151)
+            verde = _caviso(QColor(61, 220, 151))
             p.setPen(Qt.NoPen)
             p.setBrush(com_alfa(CIANO, 0.20))
             p.drawEllipse(QPointF(r.left() + 40, cy), 5.0, 5.0)
@@ -3051,7 +3094,7 @@ class Ilha(QWidget):
                 p.setClipPath(caminho)
                 p.drawPixmap(ret, self._capa_mini(int(lado)), QRectF())
                 p.restore()
-                p.setPen(QPen(QColor(255, 255, 255, 28), 1))          # filete claro: a capa nao some no preto
+                p.setPen(QPen(_clinha(28), 1))          # filete claro: a capa nao some no preto
                 p.setBrush(Qt.NoBrush)
                 p.drawRoundedRect(ret.adjusted(0.5, 0.5, -0.5, -0.5), 5, 5)
                 p.setPen(Qt.NoPen)
@@ -3067,12 +3110,12 @@ class Ilha(QWidget):
             p.setFont(fonte(9.5, QFont.Bold))
             fm = QFontMetrics(p.font())
             tit = fm.elidedText(tit, Qt.ElideRight, int(larg))
-            p.setPen(QColor(244, 246, 252))
+            p.setPen(_ctxt())
             p.drawText(QRectF(x_txt, r.top(), larg, r.height()), Qt.AlignVCenter | Qt.AlignLeft, tit)
             sobra = larg - fm.horizontalAdvance(tit) - 8
             if art and sobra > 24:
                 p.setFont(fonte(9))
-                p.setPen(QColor(150, 158, 182, 230))
+                p.setPen(_ctxt3())
                 p.drawText(QRectF(x_txt + larg - sobra, r.top(), sobra, r.height()), Qt.AlignVCenter | Qt.AlignLeft,
                            QFontMetrics(p.font()).elidedText(art, Qt.ElideRight, int(sobra)))
             return
@@ -3085,7 +3128,7 @@ class Ilha(QWidget):
         p.setBrush(CIANO)
         p.drawEllipse(QPointF(r.left() + 40, cy), 2.6, 2.6)
         hora, data, agua = self._repouso_itens()
-        p.setPen(QColor(244, 246, 252, 245))
+        p.setPen(_ctxt())
         p.setFont(fonte(17, QFont.Light))
         x = r.left() + SUTIL_X + 6
         p.drawText(QRectF(x, r.top(), 80, r.height()), Qt.AlignVCenter | Qt.AlignLeft, hora)
@@ -3094,13 +3137,13 @@ class Ilha(QWidget):
         fm = QFontMetrics(p.font())
         if data:
             x += 12
-            p.setPen(QPen(QColor(255, 255, 255, 60), 1))
+            p.setPen(QPen(_clinha(60), 1))
             p.drawLine(QPointF(x, cy - 11), QPointF(x, cy + 11))
             x += 12
             partes = [q.strip() for q in data.replace(",", " ").split() if q.strip()]
             linha1 = partes[0] if partes else ""
             linha2 = " ".join(partes[1:])
-            p.setPen(QColor(220, 226, 240, 235))
+            p.setPen(_ctxt2())
             p.setFont(fonte(8.5))
             fm = QFontMetrics(p.font())
             larg_d = max(fm.horizontalAdvance(linha1), fm.horizontalAdvance(linha2)) + 4
@@ -3118,7 +3161,7 @@ class Ilha(QWidget):
             p.setBrush(azul)
             p.drawPath(gota)
             x += 12
-            p.setPen(QColor(190, 222, 255, 230))
+            p.setPen(_caviso(QColor(88, 160, 230)))
             p.drawText(QRectF(x, r.top(), fm.horizontalAdvance(agua) + 4, r.height()), Qt.AlignVCenter | Qt.AlignLeft, agua)
 
     def _forma(self, r, raio):
@@ -3180,11 +3223,15 @@ class Ilha(QWidget):
                 ox = (self.fundo.width() - R.width() * self.esc) / 2
                 oy = (self.topo + R.top() - MARGEM) * self.esc
             p.drawPixmap(R, self.fundo, QRectF(ox, oy, R.width() * self.esc, R.height() * self.esc))
-            p.fillRect(R, QColor(8, 9, 14, 215 if self.estilo == "notch" else 120))
+            p.fillRect(R, QColor(242, 244, 248, 225) if _claro() else QColor(8, 9, 14, 215 if self.estilo == "notch" else 120))
         else:
             g = QLinearGradient(0, R.top(), 0, R.bottom())
-            g.setColorAt(0, QColor(34, 38, 56, 238))
-            g.setColorAt(1, QColor(14, 16, 26, 242))
+            if _claro():
+                g.setColorAt(0, QColor(252, 253, 255, 252))
+                g.setColorAt(1, QColor(236, 239, 245, 252))
+            else:
+                g.setColorAt(0, QColor(34, 38, 56, 238))
+                g.setColorAt(1, QColor(14, 16, 26, 242))
             p.fillRect(R, QBrush(g))
         if self.brilho > 0:
             p.fillRect(R, QColor(255, 255, 255, int(self.brilho * 0.5)))
@@ -3196,8 +3243,12 @@ class Ilha(QWidget):
 
     def _borda(self, p, caminho, r, raio):
         g = QLinearGradient(r.topLeft(), r.bottomRight())
-        g.setColorAt(0, QColor(255, 255, 255, 120))
-        g.setColorAt(0.5, QColor(255, 255, 255, 28))
+        if _claro():
+            g.setColorAt(0, QColor(12, 16, 24, 70))
+            g.setColorAt(0.5, QColor(12, 16, 24, 26))
+        else:
+            g.setColorAt(0, QColor(255, 255, 255, 120))
+            g.setColorAt(0.5, QColor(255, 255, 255, 28))
         g.setColorAt(1, QColor(255, 255, 255, 70))
         p.setBrush(Qt.NoBrush)
         p.setPen(QPen(QBrush(g), 1.1))
@@ -3224,8 +3275,8 @@ class Ilha(QWidget):
             w = 14 + fm.horizontalAdvance(txt) + 14
             x -= w
             baixa = bat <= 20
-            cor = QColor(255, 180, 84) if baixa else QColor(236, 240, 250)
-            desenhar_icone_bt(p, d.get("tipo", "bluetooth"), x + 7, cy, 5.2, QColor(255, 180, 84) if baixa else QColor(190, 198, 218))
+            cor = _caviso(QColor(255, 180, 84)) if baixa else _ctxt()
+            desenhar_icone_bt(p, d.get("tipo", "bluetooth"), x + 7, cy, 5.2, _caviso(QColor(255, 180, 84)) if baixa else QColor(190, 198, 218))
             p.setPen(cor)
             p.setFont(fonte(8.5, QFont.DemiBold))
             p.drawText(QRectF(x + 16, r.top(), w - 14, r.height()), Qt.AlignVCenter | Qt.AlignLeft, txt)
@@ -3236,13 +3287,13 @@ class Ilha(QWidget):
         h, resto = divmod(int(falta), 3600)
         m, s_ = divmod(resto, 60)
         txt = f"{h}:{m:02d}:{s_:02d}" if h else f"{m:02d}:{s_:02d}"
-        cor = QColor(255, 196, 92)
+        cor = _caviso(QColor(255, 196, 92))
         cx = r.right() - 20 - QFontMetrics(fonte(9.5, QFont.DemiBold)).horizontalAdvance(txt) - 16
         # anel de progresso
         frac = max(0.0, min(1.0, falta / max(1, tm["dur"])))
         anel = QRectF(cx - 9, cy - 9, 18, 18)
         p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(QColor(255, 255, 255, 40), 2))
+        p.setPen(QPen(_clinha(40), 2))
         p.drawEllipse(anel)
         p.setPen(QPen(cor, 2, Qt.SolidLine, Qt.RoundCap))
         p.drawArc(anel, 90 * 16, int(-360 * 16 * frac))
@@ -3257,7 +3308,7 @@ class Ilha(QWidget):
         m, s_ = divmod(int(falta), 60)
         txt = f"{m:02d}:{s_:02d}"
         em_foco = f["fase"] == "foco"
-        cor = _ac() if em_foco else QColor(61, 220, 151)
+        cor = _ac() if em_foco else _caviso(QColor(61, 220, 151))
         t = time.time()
         x = r.left() + SUTIL_X
         rot = "Foco" if em_foco else "Pausa"
@@ -3283,13 +3334,13 @@ class Ilha(QWidget):
                 p.setBrush(cor)
                 p.drawEllipse(QPointF(cx_, cy), 2.8, 2.8)
             else:
-                p.setBrush(QColor(255, 255, 255, 46))
+                p.setBrush(_clinha(46))
                 p.drawEllipse(QPointF(cx_, cy), 2.4, 2.4)
         x += 4 * 8 + 6
         frac = max(0.0, min(1.0, falta / max(1, f["dur"])))
         anel = QRectF(x, cy - 8, 16, 16)
         p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(QColor(255, 255, 255, 40), 2))
+        p.setPen(QPen(_clinha(40), 2))
         p.drawEllipse(anel)
         p.setPen(QPen(cor, 2, Qt.SolidLine, Qt.RoundCap))
         p.drawArc(anel, 90 * 16, int(-360 * 16 * frac))
@@ -3322,7 +3373,7 @@ class Ilha(QWidget):
         p.setPen(Qt.NoPen)
         p.setBrush(Qt.NoBrush)
         p.drawEllipse(r)
-        self._icone_mic(p, cx, cy, 11.0, QColor(245, 247, 252) if self.mudo else QColor(170, 178, 200, 200), self.mudo)
+        self._icone_mic(p, cx, cy, 11.0, _ctxt() if self.mudo else QColor(170, 178, 200, 200), self.mudo)
         self.alvo_mudo = r
 
     def _ondas(self, p, x, cy, cor, t):
@@ -3348,19 +3399,19 @@ class Ilha(QWidget):
         esq = r.left() + 18
         icone_clima(p, esq + 28, r.top() + 44, 46, int(c.get("codigo", 0)))
         grande = c.get("temp") if (hoje and c.get("temp") is not None) else c.get("max", "")
-        p.setPen(QColor(247, 249, 253))
+        p.setPen(_ctxt())
         p.setFont(fonte(30, QFont.Light))
         p.drawText(QRectF(esq + 66, r.top() + 22, 96, 44), Qt.AlignLeft | Qt.AlignVCenter, f"{grande}°")
-        p.setPen(QColor(255, 196, 92))
+        p.setPen(_caviso(QColor(255, 196, 92)))
         p.setFont(fonte(7.5, QFont.DemiBold))
         topo = ("HOJE" if hoje else "AMANHÃ") + "  ·  " + str(c.get("cidade", "")).upper()
         p.drawText(QRectF(esq, r.top() + 9, r.width() - 36, 12), Qt.AlignLeft,
                    QFontMetrics(p.font()).elidedText(topo, Qt.ElideRight, int(r.width() - 36)))
-        p.setPen(QColor(222, 227, 240))
+        p.setPen(_ctxt2())
         p.setFont(fonte(9, QFont.DemiBold))
         p.drawText(QRectF(esq, r.top() + 78, r.width() - 36, 15), Qt.AlignLeft,
                    QFontMetrics(p.font()).elidedText(str(c.get("desc", "")).capitalize(), Qt.ElideRight, int(r.width() - 36)))
-        p.setPen(QColor(165, 173, 196))
+        p.setPen(_ctxt2())
         p.setFont(fonte(8))
         detalhe = f"mín {c.get('min', '')}°  ·  máx {c.get('max', '')}°"
         if hoje and c.get("sens") is not None:
@@ -3369,14 +3420,14 @@ class Ilha(QWidget):
         chuva = c.get("chuva")
         if chuva is not None:
             bx, by, bw = r.right() - 92, r.top() + 34, 66
-            p.setPen(QColor(165, 173, 196))
+            p.setPen(_ctxt2())
             p.setFont(fonte(7.5, QFont.DemiBold))
             p.drawText(QRectF(bx, by - 15, bw + 10, 12), Qt.AlignLeft, "CHUVA")
-            p.setPen(QColor(247, 249, 253))
+            p.setPen(_ctxt())
             p.setFont(fonte(13, QFont.DemiBold))
             p.drawText(QRectF(bx, by - 2, bw, 22), Qt.AlignLeft | Qt.AlignVCenter, f"{int(chuva)}%")
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(255, 255, 255, 30))
+            p.setBrush(_clinha(30))
             p.drawRoundedRect(QRectF(bx, by + 24, bw, 4), 2, 2)
             p.setBrush(QColor(110, 190, 255))
             p.drawRoundedRect(QRectF(bx, by + 24, max(4.0, bw * min(100, int(chuva)) / 100.0), 4), 2, 2)
@@ -3395,16 +3446,16 @@ class Ilha(QWidget):
             p.restore()
         else:
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(255, 255, 255, 22))
+            p.setBrush(_clinha(22))
             p.drawRoundedRect(capa, 10, 10)
-            desenhar_icone(p, "letra", capa.center().x(), capa.center().y(), 9.0, QColor(170, 178, 200))
+            desenhar_icone(p, "letra", capa.center().x(), capa.center().y(), 9.0, _ctxt2())
         x = capa.right() + 14
         larg = r.right() - 52 - x
-        p.setPen(QColor(247, 249, 253))
+        p.setPen(_ctxt())
         p.setFont(fonte(11, QFont.Bold))
         p.drawText(QRectF(x, r.top() + 16, larg, 20), Qt.AlignLeft | Qt.AlignVCenter,
                    QFontMetrics(p.font()).elidedText(str(m.get("titulo", "")), Qt.ElideRight, int(larg)))
-        p.setPen(QColor(160, 168, 190))
+        p.setPen(_ctxt3())
         p.setFont(fonte(9))
         p.drawText(QRectF(x, r.top() + 36, larg, 16), Qt.AlignLeft | Qt.AlignVCenter,
                    QFontMetrics(p.font()).elidedText(str(m.get("artista", "") or ""), Qt.ElideRight, int(larg)))
@@ -3412,11 +3463,11 @@ class Ilha(QWidget):
         frac = max(0.0, min(1.0, self._pos_ms() / dur)) if dur > 0 else 0.0
         barra = QRectF(x, r.bottom() - 22, r.right() - 20 - x, 4)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, 255, 255, 34))
+        p.setBrush(_clinha(34))
         p.drawRoundedRect(barra, 2, 2)
         p.setBrush(_ac())
         p.drawRoundedRect(QRectF(barra.left(), barra.top(), max(4.0, barra.width() * frac), barra.height()), 2, 2)
-        verde = QColor(61, 220, 151)                  # equalizador no canto, como no Kobi
+        verde = _caviso(QColor(61, 220, 151))                  # equalizador no canto, como no Kobi
         p.setBrush(verde)
         tocando = bool(m.get("tocando"))
         for i, base in enumerate((0.5, 1.0, 0.7)):
@@ -3449,11 +3500,11 @@ class Ilha(QWidget):
             desenhar_icone(p, "letra", capa.center().x(), capa.center().y(), 7.5, QColor(136, 136, 136))
         x = capa.right() + 14
         larg = r.right() - 50 - x
-        p.setPen(QColor(255, 255, 255))
+        p.setPen(_ctxt())
         p.setFont(fonte(11, QFont.DemiBold))
         p.drawText(QRectF(x, capa.top() + 8, larg, 22), Qt.AlignLeft | Qt.AlignVCenter,
                    QFontMetrics(p.font()).elidedText(str(m.get("titulo", "")), Qt.ElideRight, int(larg)))
-        p.setPen(QColor(154, 160, 166))
+        p.setPen(_ctxt3())
         p.setFont(fonte(9))
         p.drawText(QRectF(x, capa.top() + 31, larg, 18), Qt.AlignLeft | Qt.AlignVCenter,
                    QFontMetrics(p.font()).elidedText(str(m.get("artista", "") or ""), Qt.ElideRight, int(larg)))
@@ -3473,7 +3524,7 @@ class Ilha(QWidget):
         fm = QFontMetrics(p.font())
         t_ini, t_fim = (self._mmss(pos), self._mmss(dur)) if dur > 0 else ("", "")
         w_t = max(fm.horizontalAdvance("00:00"), fm.horizontalAdvance(t_fim)) + 2
-        p.setPen(QColor(154, 160, 166))
+        p.setPen(_ctxt3())
         p.drawText(QRectF(r.left() + 18, yb - 8, w_t, 16), Qt.AlignLeft | Qt.AlignVCenter, t_ini)
         p.drawText(QRectF(r.right() - 18 - w_t, yb - 8, w_t, 16), Qt.AlignRight | Qt.AlignVCenter, t_fim)
         barra = QRectF(r.left() + 18 + w_t + 6, yb - 2, r.width() - 2 * (18 + w_t + 6), 4)
@@ -3485,7 +3536,7 @@ class Ilha(QWidget):
         # controles
         yc = r.bottom() - 32
         cx = r.center().x()
-        branco = QColor(232, 234, 230)
+        branco = _ctxt()
         for nome, dx, acao in (("prev", -48, "prev"), ("next", 48, "next")):
             desenhar_icone(p, nome, cx + dx, yc, 5.4, branco)
             self.alvos_aviso.append((QRectF(cx + dx - 16, yc - 16, 32, 32), lambda a=acao: self._musica_acao(a)))
@@ -3501,21 +3552,21 @@ class Ilha(QWidget):
         p.setPen(QPen(QColor(46, 50, 44), 1))
         p.setBrush(Qt.NoBrush)
         p.drawRoundedRect(chip, 13, 13)
-        desenhar_icone(p, "letra", chip.left() + 14, chip.center().y(), 3.6, QColor(207, 211, 204))
-        p.setPen(QColor(207, 211, 204))
+        desenhar_icone(p, "letra", chip.left() + 14, chip.center().y(), 3.6, _ctxt())
+        p.setPen(_ctxt())
         p.drawText(chip.adjusted(24, 0, 0, 0), Qt.AlignLeft | Qt.AlignVCenter, "Letra")
         idx_letra = next((i for i, (k, _n) in enumerate(PAGINAS) if k == "letra"), 1)
         self.alvos_aviso.append((chip, lambda: self._abrir_painel(idx_letra)))
         # volume: icone + barrinha (clique define o volume)
         vr = QRectF(r.right() - 18 - 56, yc - 2, 56, 4)
-        desenhar_icone(p, "audio", vr.left() - 14, yc, 4.4, QColor(154, 160, 166))
+        desenhar_icone(p, "audio", vr.left() - 14, yc, 4.4, _ctxt3())
         vol = self.vol_local if (self.vol_local is not None and time.time() - self.vol_t < 3.0) else m.get("volume")
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(42, 44, 46))
         p.drawRoundedRect(vr, 2, 2)
         if vol is not None:
             f = max(0.0, min(1.0, float(vol) / 100.0))
-            p.setBrush(QColor(232, 234, 230))
+            p.setBrush(_ctxt())
             p.drawRoundedRect(QRectF(vr.left(), vr.top(), max(3.0, vr.width() * f), 4), 2, 2)
             p.drawEllipse(QPointF(vr.left() + vr.width() * f, vr.center().y()), 4.0, 4.0)
 
@@ -3558,7 +3609,7 @@ class Ilha(QWidget):
         p.restore()
         tx = th.right() + 12
         tw = r.right() - 16 - tx
-        p.setPen(QColor(242, 242, 242))
+        p.setPen(_ctxt())
         ft = fonte(10, QFont.DemiBold)
         p.setFont(ft)
         p.drawText(QRectF(tx, th.top() - 1, tw, 34), Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap,
@@ -3575,9 +3626,9 @@ class Ilha(QWidget):
             w = QFontMetrics(fb).horizontalAdvance(rot) + 26
             b = QRectF(x0, y, w, 28)
             p.setPen(Qt.NoPen)
-            p.setBrush(ac if forte else QColor(255, 255, 255, 30))
+            p.setBrush(ac if forte else _clinha(30))
             p.drawRoundedRect(b, 9, 9)
-            p.setPen(QColor(12, 15, 8) if forte else QColor(242, 242, 242))
+            p.setPen(QColor(12, 15, 8) if forte else _ctxt())
             p.setFont(fb)
             p.drawText(b, Qt.AlignCenter, rot)
             self.alvos_aviso.append((b, fn))
@@ -3589,7 +3640,7 @@ class Ilha(QWidget):
             pct = max(0.0, min(100.0, float(d.get("pct") or 0)))
             barra = QRectF(x, y + 4, larg, 5)
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(255, 255, 255, 30))
+            p.setBrush(_clinha(30))
             p.drawRoundedRect(barra, 2.5, 2.5)
             p.setBrush(ac)
             p.drawRoundedRect(QRectF(barra.left(), barra.top(), max(5.0, barra.width() * pct / 100), barra.height()), 2.5, 2.5)
@@ -3602,11 +3653,11 @@ class Ilha(QWidget):
             arq = str(d.get("arquivo") or "")
             xb = botao(x, "Abrir", True, lambda a=arq: _abrir_link(a))
             botao(xb, "Mostrar na pasta", False, lambda a=arq: subprocess.Popen(f'explorer /select,"{os.path.normpath(a)}"'))
-            p.setPen(QColor(154, 222, 92))
+            p.setPen(_caviso(QColor(154, 222, 92)))
             p.setFont(fonte(8.5, QFont.DemiBold))
             p.drawText(QRectF(r.right() - 16 - 110, y, 110, 28), Qt.AlignRight | Qt.AlignVCenter, "✓ Em Downloads")
         elif fase == "erro":
-            p.setPen(QColor(255, 120, 120))
+            p.setPen(_caviso(QColor(255, 120, 120)))
             p.setFont(fonte(8.5))
             p.drawText(QRectF(x, y, larg - 110, 28), Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap, str(d.get("erro") or "Não consegui baixar."))
             wt = QFontMetrics(fb).horizontalAdvance("Tentar de novo") + 26
@@ -3642,7 +3693,7 @@ class Ilha(QWidget):
                 self.empurrar_aviso({"app": "Calculadora", "titulo": "Copiado", "texto": v, "tipo": "notif", "dur": 2.5})
             self.alvos_aviso.append((QRectF(r), copiar))
             return
-        p.setPen(QColor(242, 242, 242))
+        p.setPen(_ctxt())
         p.setFont(fonte(16, QFont.DemiBold))
         fm = QFontMetrics(p.font())
         cursor = "|" if int(time.time() * 2) % 2 == 0 else " "
@@ -3651,7 +3702,7 @@ class Ilha(QWidget):
             p.setPen(QColor(110, 110, 110))
             expr_vazia = "Fale a conta"
             p.drawText(caixa.adjusted(0, 0, -fm.horizontalAdvance("|") - 4, 0), Qt.AlignRight | Qt.AlignVCenter, expr_vazia)
-            p.setPen(QColor(242, 242, 242))
+            p.setPen(_ctxt())
         texto_vis = fm.elidedText(expr, Qt.ElideLeft, int(larg - fm.horizontalAdvance("|") - 2))
         p.drawText(caixa.adjusted(0, 0, -fm.horizontalAdvance("|") - 2, 0), Qt.AlignRight | Qt.AlignVCenter, texto_vis)
         p.setPen(QColor("#C6FA33"))
@@ -3665,7 +3716,7 @@ class Ilha(QWidget):
         agora = time.localtime()
         cx, cy, raio = r.left() + 44, r.top() + r.height() / 2, 22.0
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(226, 229, 238))
+        p.setBrush(QColor(196, 204, 218) if _claro() else QColor(226, 229, 238))
         p.drawEllipse(QPointF(cx, cy), raio, raio)
         p.setBrush(QColor(255, 255, 255))
         p.drawEllipse(QPointF(cx, cy), raio - 3, raio - 3)
@@ -3688,10 +3739,10 @@ class Ilha(QWidget):
         p.setPen(_ac())
         p.setFont(fonte(7.5, QFont.Bold))
         p.drawText(QRectF(x, r.top() + 16, larg, 13), Qt.AlignLeft | Qt.AlignVCenter, self._DIAS_LONGOS[agora.tm_wday])
-        p.setPen(QColor(247, 249, 253))
+        p.setPen(_ctxt())
         p.setFont(fonte(24, QFont.Bold))
         p.drawText(QRectF(x, r.top() + 28, larg, 38), Qt.AlignLeft | Qt.AlignVCenter, time.strftime("%H:%M"))
-        p.setPen(QColor(160, 168, 190))
+        p.setPen(_ctxt3())
         p.setFont(fonte(8.5))
         p.drawText(QRectF(x, r.top() + 66, larg, 16), Qt.AlignLeft | Qt.AlignVCenter,
                    f"{agora.tm_mday} de {self._MESES_LONGOS[agora.tm_mon - 1]} de {agora.tm_year}")
@@ -3706,7 +3757,7 @@ class Ilha(QWidget):
         p.drawRoundedRect(fixar.adjusted(2, 2, -2, -2), 4, 4)
         p.setBrush(CIANO)
         p.drawRoundedRect(fixar.adjusted(5.5, 5.5, -5.5, -5.5), 2, 2)
-        p.setPen(QPen(QColor(170, 178, 200, 220), 1.4, Qt.SolidLine, Qt.RoundCap))
+        p.setPen(QPen(_ctxt3(), 1.4, Qt.SolidLine, Qt.RoundCap))
         c = exp.center()
         for sx, sy in ((1, -1), (-1, 1)):                       # setinhas na diagonal
             a = QPointF(c.x() + sx * 1.5, c.y() + sy * 1.5)
@@ -3753,8 +3804,8 @@ class Ilha(QWidget):
             sw, sh = rect.width() / esc, rect.height() / esc
             p.drawImage(rect, im, QRectF((w - sw) / 2, (h - sh) / 2, sw, sh))
         else:
-            p.fillRect(rect, QColor(255, 255, 255, 18))
-            p.setPen(QColor(255, 255, 255, 60))
+            p.fillRect(rect, _clinha(18))
+            p.setPen(_clinha(60))
             p.setFont(fonte(max(8.0, rect.height() * 0.28), QFont.DemiBold))
             p.drawText(rect, Qt.AlignCenter, "N")
         p.restore()
@@ -3775,7 +3826,7 @@ class Ilha(QWidget):
         p.setFont(fonte(7.5, QFont.Bold))
         p.drawText(QRectF(x0, topo - 1, larg, 12), Qt.AlignLeft | Qt.AlignVCenter,
                    QFontMetrics(p.font()).elidedText(f"{str(n.get('fonte', '')).upper()}  ·  {i + 1} DE {len(itens)}", Qt.ElideRight, int(larg)))
-        p.setPen(QColor(247, 249, 253))
+        p.setPen(_ctxt())
         p.setFont(fonte(10.5, QFont.Bold))
         fm = QFontMetrics(p.font())
         tit = it.get("t", "")
@@ -3784,7 +3835,7 @@ class Ilha(QWidget):
                 tit = tit[:-4].rstrip()
             tit += "..."
         p.drawText(QRectF(x0, topo + 13, larg, fm.lineSpacing() * 2 + 2), Qt.AlignLeft | Qt.TextWordWrap, tit)
-        p.setPen(QColor(165, 173, 196))
+        p.setPen(_ctxt2())
         p.setFont(fonte(8))
         fm2 = QFontMetrics(p.font())
         res = it.get("r", "")
@@ -3808,11 +3859,11 @@ class Ilha(QWidget):
         for j, jt in enumerate(itens):
             cr = QRectF(esq + j * (cw + gap), cy, cw, 60)
             atual = (j == i)
-            p.setPen(QPen(ac, 1.6) if atual else QPen(QColor(255, 255, 255, 26), 1.0))
+            p.setPen(QPen(ac, 1.6) if atual else QPen(_clinha(26), 1.0))
             p.setBrush(QColor(255, 255, 255, 14 if atual else 8))
             p.drawRoundedRect(cr, 8, 8)
             self._capa(p, QRectF(cr.left() + 4, cr.top() + 4, cr.width() - 8, 24), imgs.get(j), 5)
-            p.setPen(ac if j in lidas else (QColor(235, 239, 248) if atual else QColor(150, 158, 182)))
+            p.setPen(ac if j in lidas else (_ctxt() if atual else _ctxt3()))
             p.setFont(fonte(6.5, QFont.DemiBold))
             tj = ("✓ " if j in lidas else "") + jt.get("t", "")
             fmj = QFontMetrics(p.font())
@@ -3855,13 +3906,13 @@ class Ilha(QWidget):
             p.drawPixmap(QRectF(esq, topo, 36, 36), foto, QRectF())
             p.restore()
         else:
-            p.setBrush(QColor(255, 255, 255, 30))
+            p.setBrush(_clinha(30))
             p.drawEllipse(QRectF(esq, topo, 36, 36))
-            p.setPen(QColor(240, 243, 250))
+            p.setPen(_ctxt())
             p.setFont(fonte(13, QFont.DemiBold))
             p.drawText(QRectF(esq, topo, 36, 36), Qt.AlignCenter, (nome[:1] or "?").upper())
         x0 = esq + 46
-        p.setPen(QColor(247, 249, 253))
+        p.setPen(_ctxt())
         p.setFont(fonte(10.5, QFont.Bold))
         p.drawText(QRectF(x0, topo, r.width() - 80, 18), Qt.AlignLeft | Qt.AlignVCenter,
                    QFontMetrics(p.font()).elidedText(nome, Qt.ElideRight, int(r.width() - 80)))
@@ -3870,7 +3921,7 @@ class Ilha(QWidget):
         sub = {"confirmando": "WhatsApp  ·  posso mandar?", "enviando": "WhatsApp  ·  enviando...",
                "enviado": "WhatsApp  ·  enviado", "erro": "WhatsApp  ·  não consegui enviar"}.get(etapa, "WhatsApp")
         if etapa == "erro":
-            p.setPen(QColor(255, 120, 110))
+            p.setPen(_caviso(QColor(255, 120, 110)))
         p.drawText(QRectF(x0, topo + 19, r.width() - 80, 14), Qt.AlignLeft | Qt.AlignVCenter, sub)
         # balao com o rascunho
         bx, by, bw = x0, topo + 42, r.width() - 46 - 32
@@ -3900,7 +3951,7 @@ class Ilha(QWidget):
             p.setFont(fonte(9.5, QFont.Bold))
             p.drawText(QRectF(r.right() - 16 - 120, yb, 120, 24), Qt.AlignRight | Qt.AlignVCenter, "enviado  ✓")
         elif etapa == "erro":
-            p.setPen(QColor(255, 150, 140))
+            p.setPen(_caviso(QColor(255, 150, 140)))
             p.setFont(fonte(8))
             p.drawText(QRectF(x0, yb, r.width() - 80, 24), Qt.AlignLeft | Qt.AlignVCenter,
                        QFontMetrics(p.font()).elidedText(z.get("erro", ""), Qt.ElideRight, int(r.width() - 80)))
@@ -3932,7 +3983,7 @@ class Ilha(QWidget):
                 p.drawPixmap(QPointF(q.left() + (q.width() - lw) / 2, q.top() + (q.height() - lh) / 3), esc)
             else:
                 p.setPen(Qt.NoPen)                                   # textura de pontinhos, como na referencia
-                p.setBrush(QColor(255, 255, 255, 10))
+                p.setBrush(_clinha(10))
                 yy = q.top() + 6
                 while yy < q.bottom():
                     xx = q.left() + 6
@@ -3943,23 +3994,23 @@ class Ilha(QWidget):
                 if pix is None:                                      # carregando: brilho passando
                     bx = q.left() + ((t * 220) % (q.width() * 1.6)) - q.width() * 0.3
                     gb = QLinearGradient(bx - 60, 0, bx + 60, 0)
-                    gb.setColorAt(0, QColor(255, 255, 255, 0))
-                    gb.setColorAt(0.5, QColor(255, 255, 255, 18))
-                    gb.setColorAt(1, QColor(255, 255, 255, 0))
+                    gb.setColorAt(0, _clinha(0))
+                    gb.setColorAt(0.5, _clinha(18))
+                    gb.setColorAt(1, _clinha(0))
                     p.fillRect(q, gb)
                 else:     # assunto sem imagem: o robo grande da marca no fundo lima (como na Central)
                     p.fillRect(q, _LIMA_MARCA)
                     desenhar_robo_marca(p, QRectF(q.center().x() - 70, q.top() + 14, 140, q.height() - 28), t)
             p.restore()
             y = q.bottom() + 12
-        p.setPen(ac if lay["pesquisa"] else QColor(246, 248, 242))
+        p.setPen(ac if lay["pesquisa"] else _ctxt())
         f = fonte(8.5, QFont.Bold)
         if lay["pesquisa"]:
             f.setLetterSpacing(QFont.AbsoluteSpacing, 1.2)
         p.setFont(f)
         p.drawText(QRectF(x0 + 4, y, w - 8, lay["h_tit"]), Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, lay["titulo"])
         y += lay["h_tit"] + 6
-        p.setPen(QColor(240, 242, 236))
+        p.setPen(_ctxt())
         p.setFont(fonte(10.5))
         p.drawText(QRectF(x0 + 4, y, w - 8, lay["h_txt"] + 2), Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, lay["texto"])
         y += lay["h_txt"] + 14
@@ -3967,12 +4018,12 @@ class Ilha(QWidget):
             nome = str(av.get("origem") or "").split(":", 1)[-1].strip() or "Web"
             cy = y + 10
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(245, 245, 245))
+            p.setBrush(QColor(224, 229, 238) if _claro() else QColor(245, 245, 245))
             p.drawEllipse(QPointF(x0 + 13, cy), 8, 8)
             p.setPen(QColor(10, 10, 10))
             p.setFont(fonte(7.5, QFont.Black))
             p.drawText(QRectF(x0 + 5, cy - 8, 16, 16), Qt.AlignCenter, "W" if "wiki" in nome.lower() else nome[:1].upper())
-            p.setPen(QColor(200, 204, 196))
+            p.setPen(_ctxt2())
             p.setFont(fonte(9))
             p.drawText(QRectF(x0 + 28, cy - 9, w / 2, 18), Qt.AlignLeft | Qt.AlignVCenter, nome if "." in nome else nome[:1].upper() + nome[1:])
             if av.get("url"):
@@ -3997,13 +4048,13 @@ class Ilha(QWidget):
         nome = m["contato"]
         esq, topo = r.left() + 16, r.top() + 14
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, 255, 255, 30))
+        p.setBrush(_clinha(30))
         p.drawEllipse(QRectF(esq, topo, 36, 36))
-        p.setPen(QColor(240, 243, 250))
+        p.setPen(_ctxt())
         p.setFont(fonte(13, QFont.DemiBold))
         p.drawText(QRectF(esq, topo, 36, 36), Qt.AlignCenter, (nome[:1] or "?").upper())
         x0, larg = esq + 46, r.width() - 16 - 46 - 16
-        p.setPen(QColor(247, 249, 253))
+        p.setPen(_ctxt())
         p.setFont(fonte(10.5, QFont.Bold))
         p.drawText(QRectF(x0, topo - 1, larg, 18), Qt.AlignLeft | Qt.AlignVCenter,
                    QFontMetrics(p.font()).elidedText(nome, Qt.ElideRight, int(larg)))
@@ -4011,7 +4062,7 @@ class Ilha(QWidget):
         p.setFont(fonte(8, QFont.DemiBold))
         p.drawText(QRectF(x0, topo + 17, larg, 14), Qt.AlignLeft | Qt.AlignVCenter,
                    "WhatsApp  ·  áudio" + (f"  {m['dur']}" if m.get("dur") else "") if m.get("audio") else "WhatsApp  ·  nova mensagem")
-        p.setPen(QColor(205, 211, 228))
+        p.setPen(_ctxt2())
         p.setFont(fonte(9))
         fm = QFontMetrics(p.font())
         tx = ("🎤 Mensagem de voz" + (f" ({m['dur']})" if m.get("dur") else "")) if m.get("audio") else m.get("texto", "")
@@ -4029,7 +4080,7 @@ class Ilha(QWidget):
         cx, cy = r.left() + 32, r.top() + r.height() / 2
         agora = time.time() - av.get("t_ini", time.time())
         ativo = ev != "desconectou"
-        cor = QColor(255, 180, 84) if ev == "baixa" else (_ac() if ativo else QColor(150, 158, 182))
+        cor = _caviso(QColor(255, 180, 84)) if ev == "baixa" else (_ac() if ativo else _ctxt3())
         if ev == "conectou":      # pulsinho de "conectando": aneis que abrem em volta do icone
             for k in range(2):
                 f = ((agora * 0.9) + k * 0.5) % 1.0
@@ -4039,19 +4090,19 @@ class Ilha(QWidget):
         p.setPen(Qt.NoPen)
         p.setBrush(com_alfa(cor, 0.18))
         p.drawEllipse(QPointF(cx, cy), 18, 18)
-        desenhar_icone_bt(p, av.get("icone", "bluetooth"), cx, cy, 9.5, cor if ativo else QColor(170, 178, 200))
+        desenhar_icone_bt(p, av.get("icone", "bluetooth"), cx, cy, 9.5, cor if ativo else _ctxt2())
         larg = r.width() - 58 - (96 if bat is not None else 20)
-        p.setPen(QColor(245, 247, 252))
+        p.setPen(_ctxt())
         p.setFont(fonte(10, QFont.DemiBold))
         p.drawText(QRectF(r.left() + 62, r.top() + 12, larg, 18), Qt.AlignLeft | Qt.AlignVCenter,
                    QFontMetrics(p.font()).elidedText(av["titulo"], Qt.ElideRight, int(larg)))
-        p.setPen(QColor(180, 187, 206))
+        p.setPen(_ctxt2())
         p.setFont(fonte(8.5))
         p.drawText(QRectF(r.left() + 62, r.top() + 31, larg, 14), Qt.AlignLeft | Qt.AlignVCenter, av.get("texto", ""))
         if bat is not None and ativo:
             bx = r.right() - 78
-            desenhar_bateria(p, bx, cy - 6, 30, 12, bat / 100.0, QColor(255, 180, 84) if bat <= 20 else QColor(120, 224, 150))
-            p.setPen(QColor(235, 239, 248))
+            desenhar_bateria(p, bx, cy - 6, 30, 12, bat / 100.0, _caviso(QColor(255, 180, 84)) if bat <= 20 else _caviso(QColor(120, 224, 150)))
+            p.setPen(_ctxt())
             p.setFont(fonte(9, QFont.DemiBold))
             p.drawText(QRectF(bx + 38, cy - 9, 44, 18), Qt.AlignLeft | Qt.AlignVCenter, av.get("bat_txt") or f"{bat}%")
 
@@ -4098,15 +4149,15 @@ class Ilha(QWidget):
         p.setFont(fonte(8))
         fm_app = QFontMetrics(p.font())
         w_app = fm_app.horizontalAdvance(app) + 4 if app else 0
-        p.setPen(QColor(138, 146, 168))
+        p.setPen(_ctxt3())
         if app:
             p.drawText(QRectF(r.right() - 16 - w_app, r.top() + 8, w_app, 16), Qt.AlignRight | Qt.AlignVCenter, app)
-        p.setPen(QColor(245, 247, 252))
+        p.setPen(_ctxt())
         p.setFont(fonte(9.5, QFont.DemiBold))
         w_tit = larg_txt - w_app - 8
         p.drawText(QRectF(x0, r.top() + 8, w_tit, 16), Qt.AlignLeft | Qt.AlignVCenter,
                    QFontMetrics(p.font()).elidedText(av["titulo"], Qt.ElideRight, int(w_tit)))
-        p.setPen(QColor(178, 186, 206))
+        p.setPen(_ctxt2())
         p.setFont(fonte(8.5))
         fm = QFontMetrics(p.font())
         area = QRectF(x0, r.top() + 25, larg_txt, fm.lineSpacing() * av["linhas"] + 2)
@@ -4124,39 +4175,42 @@ class Ilha(QWidget):
     # --- Claude Code: cartoes de trabalho, permissao e fim
     def _botao(self, p, rect, texto, forte, fn):
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, 255, 255, 235) if forte else QColor(255, 255, 255, 28))
+        if forte:   # escuro: pilula branca; claro: pilula escura (branco sobre branco sumia)
+            p.setBrush(QColor(24, 28, 38) if _claro() else QColor(255, 255, 255, 235))
+        else:
+            p.setBrush(_clinha(30))
         p.drawRoundedRect(rect, rect.height() / 2, rect.height() / 2)
-        p.setPen(QColor(24, 26, 36) if forte else QColor(220, 224, 236))
+        p.setPen(QColor(245, 247, 252) if (forte and _claro()) else (QColor(24, 26, 36) if forte else _ctxt2()))
         p.setFont(fonte(8.5, QFont.DemiBold))
         p.drawText(rect, Qt.AlignCenter, texto)
         self.alvos_aviso.append((rect, fn))
 
     def _aviso_claude(self, p, r, av, t):
-        ambar, verde = QColor(255, 180, 84), QColor(61, 220, 151)
+        ambar, verde = _caviso(QColor(255, 180, 84)), _caviso(QColor(61, 220, 151))
         tipo = av["tipo"]
         cx, cy = r.left() + 32, r.top() + r.height() / 2
         if tipo == "claude_perm":
             pm = av["p"]
             desenhar_mascote(p, cx, cy - 6, 34, "ocioso", t, ambar, (0.0, 0.0), None)
-            p.setPen(QColor(255, 244, 225))
+            p.setPen(_ctxt())
             p.setFont(fonte(9.5, QFont.DemiBold))
             p.drawText(QRectF(r.left() + 60, r.top() + 10, r.width() - 76, 18), Qt.AlignVCenter | Qt.AlignLeft,
                        QFontMetrics(p.font()).elidedText(f"{pm['projeto']} pede permissão", Qt.ElideRight, int(r.width() - 76)))
             caixa = QRectF(r.left() + 60, r.top() + 31, r.width() - 76, 24)
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(0, 0, 0, 90))
+            p.setBrush(QColor(0, 0, 0, 26) if _claro() else QColor(0, 0, 0, 90))
             p.drawRoundedRect(caixa, 8, 8)
             f = QFont("Consolas")
             f.setPointSizeF(9)
             p.setFont(f)
-            p.setPen(QColor(255, 226, 180))
+            p.setPen(QColor(146, 92, 16) if _claro() else QColor(255, 226, 180))
             p.drawText(caixa.adjusted(10, 0, -10, 0), Qt.AlignVCenter | Qt.AlignLeft,
                        QFontMetrics(f).elidedText(pm["rotulo"], Qt.ElideRight, int(caixa.width() - 20)))
             y = r.bottom() - 30
             pid = pm["id"]
             self._botao(p, QRectF(r.right() - 16 - 92, y, 92, 22), "Permitir", True, lambda: self._cc_responder("allow", pid))
             self._botao(p, QRectF(r.right() - 16 - 92 - 8 - 76, y, 76, 22), "Negar", False, lambda: self._cc_responder("deny", pid))
-            p.setPen(QColor(235, 205, 160))
+            p.setPen(_ctxt3())
             p.setFont(fonte(8))
             fila = max(0, len(self.cc.get("permissoes") or []) - 1)
             try:   # tempo restante antes de o Claude Code perguntar no terminal
@@ -4170,11 +4224,11 @@ class Ilha(QWidget):
         elif tipo == "claude_fim":
             s = av["s"]
             desenhar_mascote(p, cx, cy - 4, 34, "ocioso", t, verde, (0.0, 0.0), "feliz")
-            p.setPen(QColor(232, 255, 244))
+            p.setPen(_ctxt())
             p.setFont(fonte(9.5, QFont.DemiBold))
             p.drawText(QRectF(r.left() + 60, r.top() + 10, r.width() - 76, 18), Qt.AlignVCenter | Qt.AlignLeft,
                        QFontMetrics(p.font()).elidedText(f"{s['projeto']} · Claude Code terminou", Qt.ElideRight, int(r.width() - 76)))
-            p.setPen(QColor(190, 226, 210))
+            p.setPen(_ctxt2())
             p.setFont(fonte(8.5))
             ult = (s.get("passos") or ["Tudo certo"])[-1]
             p.drawText(QRectF(r.left() + 60, r.top() + 29, r.width() - 76, 16), Qt.AlignVCenter | Qt.AlignLeft,
@@ -4187,21 +4241,21 @@ class Ilha(QWidget):
         else:
             s = av["s"]
             desenhar_mascote(p, cx, cy, 32, "pensando", t, _ac(), (0.0, 0.0), None)
-            p.setPen(QColor(245, 247, 252))
+            p.setPen(_ctxt())
             p.setFont(fonte(9.5, QFont.DemiBold))
             p.drawText(QRectF(r.left() + 58, r.top() + 10, r.width() - 110, 18), Qt.AlignVCenter | Qt.AlignLeft,
                        QFontMetrics(p.font()).elidedText(f"{s['projeto']} · Claude Code", Qt.ElideRight, int(r.width() - 110)))
-            p.setPen(QColor(150, 158, 180))
+            p.setPen(_ctxt3())
             p.setFont(fonte(8))
             p.drawText(QRectF(r.right() - 90, r.top() + 10, 52, 18), Qt.AlignVCenter | Qt.AlignRight, f"passo {s.get('n', 0)}")
             passos = s.get("passos") or ["Começando..."]
-            p.setPen(QColor(205, 211, 226))
+            p.setPen(_ctxt2())
             p.setFont(fonte(9))
             pontos = "." * (1 + int(t * 2) % 3)
             p.drawText(QRectF(r.left() + 58, r.top() + 32, r.width() - 110, 18), Qt.AlignVCenter | Qt.AlignLeft,
                        QFontMetrics(p.font()).elidedText(passos[-1] + pontos, Qt.ElideRight, int(r.width() - 110)))
             if len(passos) > 1:
-                p.setPen(QColor(120, 128, 150))
+                p.setPen(_ctxt3())
                 p.setFont(fonte(8))
                 p.drawText(QRectF(r.left() + 58, r.top() + 50, r.width() - 110, 14), Qt.AlignVCenter | Qt.AlignLeft,
                            QFontMetrics(p.font()).elidedText(passos[-2], Qt.ElideRight, int(r.width() - 110)))
@@ -4264,7 +4318,7 @@ class Ilha(QWidget):
             return
         claro = bool(_config().get("tema_claro"))
         fundo = QColor(242, 244, 248, 252) if claro else QColor(16, 18, 24, 248)
-        icone = QColor(70, 78, 96) if claro else QColor(190, 197, 216)
+        icone = QColor(42, 50, 66) if claro else QColor(205, 212, 230)
         acento = cor_estado("ocioso")
 
         def pilula(rect):
@@ -4303,7 +4357,7 @@ class Ilha(QWidget):
         p.setPen(Qt.NoPen)
         p.setBrush(com_alfa(acento, 0.92))
         p.drawRoundedRect(ini, ini.height() / 2, ini.height() / 2)
-        desenhar_icone(p, "inicio", ini.left() + 20, ini.center().y(), 6.6, QColor(10, 14, 8))
+        desenhar_icone(p, "inicio", ini.left() + 20, ini.center().y(), 7.4, QColor(10, 14, 8))
         p.setPen(QColor(10, 14, 8))
         p.setFont(fonte(9.5, QFont.DemiBold))
         p.drawText(QRectF(ini.left() + 32, ini.top(), ini.width() - 36, ini.height()),
@@ -4312,7 +4366,7 @@ class Ilha(QWidget):
         x = ini.right() + 2
         for idx, nome_ic in abas:
             item = QRectF(x, y + 4, 38, h - 8)
-            desenhar_icone(p, nome_ic, item.center().x(), item.center().y(), 6.6, icone)
+            desenhar_icone(p, nome_ic, item.center().x(), item.center().y(), 8.0, icone)
             selo = self._selo_menu(idx)
             if idx == 12:
                 try:
@@ -4330,9 +4384,33 @@ class Ilha(QWidget):
                 p.setPen(QColor(10, 14, 8))
                 p.setFont(fonte(7, QFont.DemiBold))
                 p.drawText(bx, Qt.AlignCenter, selo)
-            self.alvos.append((item, lambda idx=idx: (setattr(self, "pagina", idx),
-                                                      setattr(self, "ultimo_dentro", time.time()))))
+            if idx == 12:   # WhatsApp nao e o chat do Jarvis: responde a ultima ou abre o WhatsApp
+                self.alvos.append((item, self._flutuante_zap))
+            else:
+                self.alvos.append((item, lambda idx=idx: (setattr(self, "pagina", idx),
+                                                          setattr(self, "ultimo_dentro", time.time()))))
             x += 40
+
+    def _flutuante_zap(self):
+        """Botao WhatsApp da barra flutuante: com mensagem recente, abre a resposta a ultima;
+        sem nenhuma, abre o WhatsApp Desktop (whatsapp:). Nunca a pagina Conversa/chat."""
+        caixa = []
+        try:
+            import jarvis_whatsapp as zap
+            caixa = list(getattr(zap, "CAIXA", []) or [])
+        except Exception:  # noqa: BLE001
+            zap = None
+        if caixa and caixa[-1].get("contato"):
+            self._zap_responder(caixa[-1]["contato"])
+            return
+        def abrir():
+            # WhatsApp Desktop (whatsapp:); se nao abrir, cai para o WhatsApp Web
+            try:
+                if zap is None or zap.abrir_conversa(""):
+                    webbrowser.open("https://web.whatsapp.com")
+            except Exception:  # noqa: BLE001
+                webbrowser.open("https://web.whatsapp.com")
+        threading.Thread(target=abrir, daemon=True).start()
 
     def _flutuante_mic(self):
         """Microfone da barra flutuante: desmuta se estiver mudo; senao chama a escuta (mesma acao do chat)."""
@@ -4352,11 +4430,11 @@ class Ilha(QWidget):
         h = 40.0
         acento = _ac()
         x = r.right() - self.marg_int
-        cor_ic = QColor(190, 197, 216)
+        cor_ic = QColor(52, 60, 76) if _claro() else QColor(190, 197, 216)
 
         def botao(rect, desenho, fn, ativo=False, perigo=False):
-            p.setPen(QPen(QColor(255, 255, 255, 22), 1))
-            p.setBrush(QColor(255, 96, 112, 60) if perigo else QColor(255, 255, 255, 40 if ativo else 8))
+            p.setPen(QPen(_clinha(36 if _claro() else 22), 1))
+            p.setBrush(QColor(255, 96, 112, 60) if perigo else _clinha(40 if ativo else 14))
             p.drawRoundedRect(rect, rect.height() / 2, rect.height() / 2)
             desenho(rect.center())
             self.alvos.append((rect, fn))
@@ -4367,7 +4445,7 @@ class Ilha(QWidget):
 
         def d_sair(c):
             if armado:
-                p.setPen(QColor(255, 190, 196))
+                p.setPen(QColor(178, 30, 46) if _claro() else QColor(255, 190, 196))
                 p.setFont(fonte(7.5, QFont.DemiBold))
                 p.drawText(r_sair, Qt.AlignCenter, "Sair?")
                 return
@@ -4384,7 +4462,7 @@ class Ilha(QWidget):
         x -= b + gap
         # ajustes
         r_aj = QRectF(x - b, topo + (h - b) / 2, b, b)
-        botao(r_aj, lambda c: desenhar_icone(p, "ajustes", c.x(), c.y(), 6.4, QColor(255, 255, 255) if self.pagina == 10 else cor_ic),
+        botao(r_aj, lambda c: desenhar_icone(p, "ajustes", c.x(), c.y(), 6.4, _ctxt() if self.pagina == 10 else cor_ic),
               lambda: self.abrir_central("inicio"), ativo=self.pagina == 10)
         x -= b + gap
         # pin (fixa o painel aberto)
@@ -4393,8 +4471,8 @@ class Ilha(QWidget):
             p.save()
             p.translate(c.x(), c.y())
             p.rotate(40)
-            p.setPen(QPen(QColor(255, 255, 255) if self.fixa else cor_ic, 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            p.setBrush(QColor(255, 255, 255, 200) if self.fixa else Qt.NoBrush)
+            p.setPen(QPen(_ctxt() if self.fixa else cor_ic, 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.setBrush(_clinha(200) if self.fixa else Qt.NoBrush)
             p.drawRoundedRect(QRectF(-3.5, -8, 7, 9), 1.6, 1.6)
             p.drawLine(QPointF(-6, 1), QPointF(6, 1))
             p.drawLine(QPointF(0, 1), QPointF(0, 8))
@@ -4424,19 +4502,19 @@ class Ilha(QWidget):
         w_bat = (fm.horizontalAdvance(txt) + 8 + 24 + 6) if txt else 0.0
         w_chip = 48.0 + w_bat
         chip = QRectF(x - w_chip, topo + (h - 38) / 2, w_chip, 38)
-        p.setPen(QPen(QColor(255, 255, 255, 22), 1))
-        p.setBrush(QColor(255, 255, 255, 8))
+        p.setPen(QPen(_clinha(36 if _claro() else 22), 1))
+        p.setBrush(_clinha(14))
         p.drawRoundedRect(chip, 19, 19)
         desenhar_mascote(p, chip.left() + 24, chip.center().y() + 1, 30, self.estado, t, cor_estado(self.estado),
                          self._olhar(chip.left() + 24, chip.center().y()), self._humor())
         if txt:
-            p.setPen(QColor(235, 238, 248))
+            p.setPen(_ctxt())
             p.setFont(fonte(9.5, QFont.DemiBold))
             p.drawText(QRectF(chip.left() + 46, chip.top(), fm.horizontalAdvance(txt) + 4, chip.height()), Qt.AlignVCenter | Qt.AlignLeft, txt)
             cx_a, cy_a = chip.right() - 6 - 12, chip.center().y()
             verde = QColor(61, 220, 151) if bat > 20 else QColor(255, 180, 84)
             p.setBrush(Qt.NoBrush)
-            p.setPen(QPen(QColor(255, 255, 255, 40), 2.4))
+            p.setPen(QPen(_clinha(52), 2.4))
             p.drawEllipse(QPointF(cx_a, cy_a), 9, 9)
             p.setPen(QPen(verde, 2.4, Qt.SolidLine, Qt.RoundCap))
             p.drawArc(QRectF(cx_a - 9, cy_a - 9, 18, 18), 90 * 16, int(-max(0.04, min(1.0, bat / 100.0)) * 360 * 16))
@@ -4571,8 +4649,8 @@ class Ilha(QWidget):
     def _abas_topo(self, p, rect):
         """Barra de abas so com icones, no topo do painel (o nome da aba atual aparece no cabecalho).
         Arraste um icone para mudar a ordem; botao direito oculta."""
-        p.setPen(QPen(QColor(255, 255, 255, 22), 1))
-        p.setBrush(QColor(255, 255, 255, 7))
+        p.setPen(QPen(_clinha(36 if _claro() else 22), 1))
+        p.setBrush(_clinha(12))
         p.drawRoundedRect(rect, 19, 19)
         itens = self._menu_exibido()
         arr = getattr(self, "_aba_arr", None)
@@ -4604,7 +4682,7 @@ class Ilha(QWidget):
                 p.setBrush(com_alfa(cor_estado("ocioso"), 0.85))   # aba ativa na cor do usuario
                 p.drawRoundedRect(item, 15, 15)
             nome_ic = "chat" if idx < 0 else PAGINAS[idx][0]
-            desenhar_icone(p, nome_ic, item.center().x(), item.center().y(), 6.4, QColor(10, 14, 8) if ativa else QColor(158, 166, 188))
+            desenhar_icone(p, nome_ic, item.center().x(), item.center().y(), 6.4, QColor(10, 14, 8) if ativa else _ctxt2())
             selo = self._selo_menu(idx)
             if selo and selo != "0%":
                 fm = QFontMetrics(fonte(7, QFont.DemiBold))
@@ -4939,10 +5017,14 @@ class Ilha(QWidget):
     # --- letra sincronizada (fundo nas cores do album)
     def _pagina_letra(self, p, area):
         g = QLinearGradient(0, area.top(), 0, area.bottom())
-        g.setColorAt(0, com_alfa(self.cor_capa.lighter(125), 0.80))
-        g.setColorAt(1, com_alfa(self.cor_capa.darker(170), 0.85))
+        if _claro():   # fundo claro derivado da capa; letra escura (branca sumia)
+            g.setColorAt(0, com_alfa(self.cor_capa.lighter(205), 0.92))
+            g.setColorAt(1, com_alfa(self.cor_capa.lighter(238), 0.96))
+        else:
+            g.setColorAt(0, com_alfa(self.cor_capa.lighter(125), 0.80))
+            g.setColorAt(1, com_alfa(self.cor_capa.darker(170), 0.85))
         p.setBrush(QBrush(g))
-        p.setPen(QPen(QColor(255, 255, 255, 34), 1))
+        p.setPen(QPen(_clinha(40), 1))
         p.drawRoundedRect(area, 18, 18)
         m = self.dados.get("musica")
         L = self.letra
@@ -4969,7 +5051,7 @@ class Ilha(QWidget):
             y = centro + dist * alt_l
             alfa = max(0.0, 1.0 - abs(dist) * 0.38)
             tam = 13.0 - min(abs(dist), 2.0) * 1.3
-            p.setPen(com_alfa(QColor(255, 255, 255), alfa))
+            p.setPen(com_alfa(QColor(16, 20, 28) if _claro() else QColor(255, 255, 255), alfa))
             p.setFont(fonte(tam, QFont.Bold if abs(dist) < 0.5 else QFont.DemiBold))
             txt = linhas[k][1].strip() or "♪"
             p.drawText(QRectF(area.left() + 28, y - alt_l / 2, area.width() - 56, alt_l), Qt.AlignVCenter | Qt.AlignLeft,
@@ -6197,16 +6279,24 @@ class Ilha(QWidget):
             c.hide()
 
     def _chat_estilo(self):
-        if abs(self._chat_esc - self.esc) < 0.001:
+        chave = (self.esc, _claro())
+        if getattr(self, "_chat_chave", None) == chave:
             return
+        self._chat_chave = chave
         self._chat_esc = self.esc
         px = max(9, int(round(12 * self.esc)))
+        if _claro():
+            estilo = (f"QLineEdit {{ background: rgba(12,16,24,0.06); border: 1px solid rgba(12,16,24,0.20); "
+                      f"border-radius: {int(16 * self.esc)}px; padding: 0 {int(14 * self.esc)}px; color: #10141c; "
+                      f"font-family: 'Segoe UI'; font-size: {px}px; selection-background-color: #5b7fe0; }}"
+                      f"QLineEdit:focus {{ border: 1px solid rgba(70,100,220,0.85); }}")
+        else:
+            estilo = (f"QLineEdit {{ background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.14); "
+                      f"border-radius: {int(16 * self.esc)}px; padding: 0 {int(14 * self.esc)}px; color: #ffffff; "
+                      f"font-family: 'Segoe UI'; font-size: {px}px; selection-background-color: #5b7fe0; }}"
+                      f"QLineEdit:focus {{ border: 1px solid rgba(150,175,255,0.75); }}")
         for c, _ in self._campos:
-            c.setStyleSheet(
-                f"QLineEdit {{ background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.14); "
-                f"border-radius: {int(16 * self.esc)}px; padding: 0 {int(14 * self.esc)}px; color: #ffffff; "
-                f"font-family: 'Segoe UI'; font-size: {px}px; selection-background-color: #5b7fe0; }}"
-                f"QLineEdit:focus {{ border: 1px solid rgba(150,175,255,0.75); }}")
+            c.setStyleSheet(estilo)
 
     def _campo_em(self, campo, rect):
         e = self.esc
@@ -6259,8 +6349,9 @@ class Ilha(QWidget):
         self.ultima_atividade = time.time()
         self._ajustar(True)
         px = max(9, int(round(12 * self.esc)))
+        _cor_campo = "#10141c" if _claro() else "#ffffff"
         self.rapida_campo.setStyleSheet(
-            f"QLineEdit {{ background: transparent; border: none; color: #ffffff; font-family: 'Segoe UI'; "
+            f"QLineEdit {{ background: transparent; border: none; color: {_cor_campo}; font-family: 'Segoe UI'; "
             f"font-size: {px}px; selection-background-color: #5b7fe0; }}")
         self.update()
 
@@ -6294,7 +6385,7 @@ class Ilha(QWidget):
         p.setFont(fonte(8, QFont.DemiBold))
         dica = "Enter  ·  Esc"
         w_d = QFontMetrics(p.font()).horizontalAdvance(dica)
-        p.setPen(QColor(130, 138, 160))
+        p.setPen(_ctxt3())
         p.drawText(QRectF(r.right() - 16 - w_d, r.top(), w_d + 2, r.height()), Qt.AlignVCenter | Qt.AlignRight, dica)
         self._campo_em(self.rapida_campo, QRectF(r.left() + 44, cy - 13, r.width() - 44 - w_d - 30, 26))
 
@@ -7229,12 +7320,12 @@ class Ilha(QWidget):
         p.setPen(Qt.NoPen)
         p.setBrush(cor)
         p.drawEllipse(QPointF(rect.left() + 16, rect.top() + 17), 3, 3)
-        p.setPen(QColor(90, 98, 115) if _config().get("tema_claro") else QColor(160, 168, 190))
+        p.setPen(QColor(52, 60, 76) if _config().get("tema_claro") else QColor(160, 168, 190))
         p.setFont(fonte(7.5, QFont.DemiBold))
         p.drawText(QRectF(rect.left() + 26, rect.top() + 10, rect.width() - 40, 14), Qt.AlignLeft | Qt.AlignVCenter, txt.upper())
 
     def _vazio(self, p, rect, txt):
-        p.setPen(QColor(90, 98, 115) if _config().get("tema_claro") else QColor(160, 168, 190))
+        p.setPen(QColor(52, 60, 76) if _config().get("tema_claro") else QColor(160, 168, 190))
         p.setFont(fonte(9))
         p.drawText(rect.adjusted(16, 34, -16, -10), Qt.AlignLeft | Qt.TextWordWrap, txt)
 
@@ -7259,10 +7350,10 @@ class Ilha(QWidget):
         tx = cx0 + capa + 10
         lt = rect.right() - tx - 12
         claro = bool(_config().get("tema_claro"))
-        p.setPen(QColor(20, 24, 32) if claro else QColor(245, 247, 252))
+        p.setPen(QColor(14, 18, 26) if claro else QColor(245, 247, 252))
         p.setFont(fonte(9.5, QFont.DemiBold))
         p.drawText(QRectF(tx, cy0 + 1, lt, 20), Qt.AlignLeft, QFontMetrics(p.font()).elidedText(m.get("titulo", ""), Qt.ElideRight, int(lt)))
-        p.setPen(QColor(90, 98, 115) if claro else QColor(160, 168, 190))
+        p.setPen(QColor(52, 60, 76) if claro else QColor(160, 168, 190))
         p.setFont(fonte(8.5))
         p.drawText(QRectF(tx, cy0 + 22, lt, 18), Qt.AlignLeft, QFontMetrics(p.font()).elidedText(m.get("artista", ""), Qt.ElideRight, int(lt)))
         tocando = m.get("tocando", True)
@@ -7274,12 +7365,12 @@ class Ilha(QWidget):
             p.drawRoundedRect(QRectF(rect.right() - 30 + i * 6, rect.top() + 22 - hh, 3, hh), 1.5, 1.5)
         # controles
         yc = rect.top() + 91
-        branco = QColor(20, 24, 32) if claro else QColor(245, 247, 252)
+        branco = QColor(14, 18, 26) if claro else QColor(245, 247, 252)
         for nome, dx, acao, tam in (("prev", 24, "prev", 5.2), ("pause" if tocando else "play", 50, "toggle", 6.2), ("next", 76, "next", 5.2)):
             cxb = rect.left() + dx
             desenhar_icone(p, nome, cxb, yc, tam, branco)
             self.alvos.append((QRectF(cxb - 12, yc - 12, 24, 24), lambda a=acao: self._musica_acao(a)))
-        desenhar_icone(p, "audio", rect.left() + 104, yc, 4.8, QColor(90, 98, 115) if claro else QColor(180, 188, 208))
+        desenhar_icone(p, "audio", rect.left() + 104, yc, 4.8, QColor(52, 60, 76) if claro else QColor(180, 188, 208))
         vr = QRectF(rect.left() + 116, yc - 2, rect.width() - 116 - 16, 4)
         self.vol_rect = vr
         vol = self.vol_local if (self.vol_local is not None and time.time() - self.vol_t < 3.0) else m.get("volume")
@@ -7288,7 +7379,7 @@ class Ilha(QWidget):
         p.drawRoundedRect(vr, 2, 2)
         if vol is not None:
             f = max(0.0, min(1.0, vol / 100.0))
-            p.setBrush(QColor(20, 24, 32) if claro else QColor(255, 255, 255, 215))
+            p.setBrush(QColor(14, 18, 26) if claro else QColor(255, 255, 255, 215))
             p.drawRoundedRect(QRectF(vr.left(), vr.top(), max(3.0, vr.width() * f), 4), 2, 2)
             p.drawEllipse(QPointF(vr.left() + vr.width() * f, vr.center().y()), 4.2, 4.2)
         # progresso
