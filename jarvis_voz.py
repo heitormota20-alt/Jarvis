@@ -1873,16 +1873,33 @@ def _tem_imagens(mensagens) -> bool:
     return any(m.get("images") for m in mensagens if isinstance(m, dict))
 
 
+def _jpeg_b64_qt(bmp, lado: int) -> str:
+    """Pagina do pdfium (BGRA) -> JPEG base64 pelo Qt, que ja vem com o Jarvis (o Pillow nem sempre esta instalado)."""
+    import base64
+    from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt as _Qt
+    from PySide6.QtGui import QImage
+    img = QImage(bmp.buffer, bmp.width, bmp.height, bmp.stride, QImage.Format_ARGB32).copy()
+    if max(img.width(), img.height()) > lado:
+        img = img.scaled(lado, lado, _Qt.KeepAspectRatio, _Qt.SmoothTransformation)
+    img = img.convertToFormat(QImage.Format_RGB888)
+    dados = QByteArray()
+    buf = QBuffer(dados)
+    buf.open(QIODevice.WriteOnly)
+    img.save(buf, "JPEG", 78)
+    buf.close()
+    return base64.b64encode(bytes(dados)).decode("ascii")
+
+
 def paginas_pdf_imagens(caminho: str, maximo: int = 12, lado: int = 1100) -> list:
     """Paginas do PDF como JPEG em base64, para a IA "ver" o PDF. Serve para PDF sem texto de verdade:
     letras convertidas em contorno (manual de marca, arte final) ou escaneado."""
-    import base64, io
     try:
         import pypdfium2 as pdfium
+        import pypdfium2.raw as pdfium_c
     except ImportError:
         _instalar_pacote("pypdfium2")
         import pypdfium2 as pdfium
-    from PIL import Image
+        import pypdfium2.raw as pdfium_c
     doc = pdfium.PdfDocument(caminho)
     saida = []
     try:
@@ -1890,12 +1907,8 @@ def paginas_pdf_imagens(caminho: str, maximo: int = 12, lado: int = 1100) -> lis
             pg = doc[i]
             w, h = pg.get_size()
             escala = max(0.3, min(3.0, lado / max(w, h, 1)))
-            img = pg.render(scale=escala).to_pil().convert("RGB")
-            if max(img.size) > lado:
-                img.thumbnail((lado, lado), Image.LANCZOS)
-            buf = io.BytesIO()
-            img.save(buf, "JPEG", quality=78)
-            saida.append(base64.b64encode(buf.getvalue()).decode("ascii"))
+            bmp = pg.render(scale=escala, force_bitmap_format=pdfium_c.FPDFBitmap_BGRA)
+            saida.append(_jpeg_b64_qt(bmp, lado))
     finally:
         doc.close()
     return saida
