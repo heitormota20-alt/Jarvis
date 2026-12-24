@@ -689,8 +689,8 @@ def desenhar_mascote(p, cx, cy, tam, estado, t, cor, olhar=(0.0, 0.0), humor=Non
     if estilo == "quadrado":
         if tam >= 50:
             _brilho_mascote(p, cx, cy, tam * 0.9, cor_estado("ocioso"), t)
-        desenhar_mascote_simples(p, cx, cy + math.sin(t * 2.0) * tam * 0.02, tam * 0.82, t, olhar, estado, humor,
-                                 cor_estado("ocioso"))
+        desenhar_robo_jarvis(p, cx, cy + math.sin(t * 2.0) * tam * 0.02, tam * 0.95, t, olhar, estado, humor,
+                             cor_estado("ocioso"))
         return
     if estilo == "orbe":
         desenhar_orbe(p, cx, cy, tam, estado, t, cor)
@@ -702,10 +702,10 @@ LAVANDA = QColor(167, 139, 250)     # roxo do modelo do Kobi: escuta, pontinhos 
 CIANO = QColor(56, 214, 224)       # ponto de status na ilha recolhida
 
 
-def desenhar_robo_jarvis(p, cx, cy, larg, t, olhar=(0.0, 0.0), estado="ocioso", humor=None):
+def desenhar_robo_jarvis(p, cx, cy, larg, t, olhar=(0.0, 0.0), estado="ocioso", humor=None, cor=None):
     """Robo do Jarvis (KV): cabeca preta arredondada, blocos de ouvido, antena com bolinha,
-    rosto lime e olhos pretos redondos. Pisca e olha para o mouse."""
-    lime = QColor(190, 242, 60)
+    rosto na cor escolhida pelo usuario e olhos pretos redondos. Pisca e olha para o mouse."""
+    lime = cor_estado("ocioso") if cor is None else QColor(cor)
     preto = QColor(10, 12, 10)
     alt = larg * 0.72
     p.save()
