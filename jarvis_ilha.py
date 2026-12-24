@@ -53,6 +53,11 @@ ROTULOS = {"ocioso": "Jarvis", "ouvindo": "Ouvindo...", "pensando": "Pensando...
 
 COMPACTO_H = 46
 EXP_W, EXP_H = 860, 480
+INICIO_W = 940          # pagina Inicio compacta (rascunho aprovado): painel + barra flutuante separada
+INICIO_PAINEL_H = 256
+INICIO_GAP = 12         # respiro transparente entre o painel e a barra flutuante
+INICIO_BARRA_H = 44
+INICIO_H = INICIO_PAINEL_H + INICIO_GAP + INICIO_BARRA_H
 SIDE_W = 150   # menu lateral do painel
 BARRA_H = 8    # folga no pe do painel
 MINI_H = 26    # altura do notch minimo (so os olhinhos)
@@ -1991,6 +1996,8 @@ class Ilha(QWidget):
         if getattr(self, "rapida", False):
             return 470.0, 40.0                       # pergunta rapida (Ctrl+Alt+J): mascote + caixa de texto
         if self.expandida:
+            if self.pagina == 0:
+                return self._tamanho_inicio()
             return float(EXP_W), float(EXP_H)
         av = self._aviso_ativo()
         if av:
@@ -2033,6 +2040,23 @@ class Ilha(QWidget):
             if larg_bt:
                 return float(max(190, 124 + larg_bt)), float(COMPACTO_H)
         return (236.0 if (self._timers() or self._foco_ativo()) else 190.0), float(COMPACTO_H)
+
+    def _tamanho_inicio(self):
+        """Inicio compacto proprio (940x312), sem passar da tela; as outras paginas seguem 860x480."""
+        w, h = float(INICIO_W), float(INICIO_H)
+        try:
+            tela = QGuiApplication.primaryScreen().geometry()
+            esc = max(0.7, float(getattr(self, "esc", 1.0) or 1.0))
+            w = min(w, max(720.0, tela.width() / esc - 2 * MARGEM - 16))
+            h = min(h, max(280.0, tela.height() / esc - 2 * MARGEM - 16))
+        except Exception:  # noqa: BLE001
+            pass
+        return w, h
+
+    def _inicio_painel_h(self, r) -> float:
+        """Altura do painel do Inicio dentro da janela (o resto e respiro + barra flutuante).
+        Durante a animacao acompanha a altura atual, sem sobrar fundo no respiro."""
+        return max(60.0, min(float(INICIO_PAINEL_H), r.height() - INICIO_GAP - INICIO_BARRA_H))
 
     def _ajustar(self, forcar=False) -> None:
         aw, ah = self._alvo()
@@ -2190,8 +2214,8 @@ class Ilha(QWidget):
         self.ultima_captura = time.time()
         tela = QGuiApplication.primaryScreen()
         geo = tela.geometry()
-        larg = int((EXP_W + 60) * self.esc)
-        alt = int((TOPO + EXP_H + 12) * self.esc)
+        larg = int((max(EXP_W, INICIO_W) + 60) * self.esc)
+        alt = int((TOPO + max(EXP_H, INICIO_H) + 12) * self.esc)
         rx = geo.x() + (geo.width() - larg) // 2
         ry = geo.y()
         pm = tela.grabWindow(0, rx, ry, larg, alt)
@@ -2689,9 +2713,14 @@ class Ilha(QWidget):
         escuta = rapida or (self.estado == "ouvindo" and not self._ditando() and not self.expandida and not av)
         if escuta:
             sutil = False
+        # Inicio: painel compacto em cima e barra flutuante separada embaixo (respiro transparente)
+        inicio = self.expandida and self.pagina == 0 and self.alt > COMPACTO_H + 20 and not rapida and not escuta
+        painel_r = QRectF(r.left(), r.top(), r.width(), self._inicio_painel_h(r)) if inicio else r
+        if inicio:
+            raio = 30.0
         if not sutil and not escuta:
-            self._sombra(p, r, raio)
-        caminho = self._forma(r, raio)
+            self._sombra(p, painel_r, raio)
+        caminho = self._forma(painel_r, raio)
         R = caminho.boundingRect()
         p.save()
         p.setClipPath(caminho)
@@ -4146,20 +4175,112 @@ class Ilha(QWidget):
     # --------------------------------------------------------------------- painel
     def _painel(self, p, r, t):
         self.alvos, self.tiles_shelf, self.vol_rect, self.abas = [], [], None, []
+        self.vol_sis_rect = None
         m = self.marg_int
         self.sliders_aj = []
+        if self.pagina == 0:
+            # Inicio compacto: sem cabecalho em cima; conteudo no painel e abas na barra flutuante
+            painel_h = self._inicio_painel_h(r)
+            area = QRectF(r.left() + m, r.top() + m - 4, r.width() - 2 * m, painel_h - (m - 4) - 12)
+            self._abas_rect = None
+            self._pagina_inicio(p, area, t)
+            self._barra_flutuante(p, r, painel_h)
+            return
         topo = r.top() + m - 4
         area = QRectF(r.left() + m, topo + 40 + 10, r.width() - 2 * m, r.bottom() - m - 2 - (topo + 40 + 10))
         self._cabecalho_painel(p, r, t, topo)
-        if self.pagina == 0:
-            self._pagina_inicio(p, area, t)
-        elif self.pagina == 1:
+        if self.pagina == 1:
             self._pagina_letra(p, area)
         else:
             self._cartao(p, area)
             [None, None, self._pagina_copiados, self._pagina_shelf, self._pagina_notas, self._pagina_trello,
              self._pagina_audio, self._pagina_foco, self._pagina_habitos, self._pagina_lembretes, self._pagina_ajustes, self._pagina_robo, self._pagina_chat, self._pagina_rotinas, self._pagina_memoria, self._pagina_timers, self._pagina_dispositivos,
              self._pagina_sistema, self._pagina_atalhos, self._pagina_todoist, self._pagina_reuniao][self.pagina](p, area)
+
+    def _barra_flutuante(self, p, r, painel_h):
+        """Coisinhas flutuantes do Inicio (modelo Kobi): pilula busca+microfone a esquerda e
+        pilula de abas a direita, separadas do painel por um respiro transparente."""
+        y = r.top() + painel_h + INICIO_GAP
+        h = float(INICIO_BARRA_H)
+        if y + h > r.bottom() + 2:
+            return
+        claro = bool(_config().get("tema_claro"))
+        fundo = QColor(242, 244, 248, 252) if claro else QColor(16, 18, 24, 248)
+        icone = QColor(70, 78, 96) if claro else QColor(190, 197, 216)
+        acento = cor_estado("ocioso")
+
+        def pilula(rect):
+            for dy, alfa in ((5, 42), (3, 66), (1, 90)):      # sombra leve em camadas
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor(0, 0, 0, alfa))
+                p.drawRoundedRect(rect.adjusted(1, dy, -1, dy), h / 2, h / 2)
+            p.setPen(QPen(QColor(0, 0, 0, 26) if claro else QColor(255, 255, 255, 26), 1))
+            p.setBrush(fundo)
+            p.drawRoundedRect(rect, h / 2, h / 2)
+
+        # direita: Inicio (destacado, com rotulo) + musica, agenda, conversas, tarefas, arquivos, ajustes
+        abas = [(1, "letra"), (9, "lembretes"), (12, "chat"), (19, "todoist"), (3, "shelf"), (10, "ajustes")]
+        larg_dir = 96 + len(abas) * 40 + 10
+        larg_esq = 104.0
+        total = larg_esq + 10 + larg_dir
+        x = r.center().x() - total / 2
+        esq = QRectF(x, y, larg_esq, h)
+        dir_ = QRectF(x + larg_esq + 10, y, larg_dir, h)
+        pilula(esq)
+        pilula(dir_)
+        # esquerda: lupa (pergunta rapida) + microfone (escuta)
+        busca = QRectF(esq.left() + 6, y + 4, 44, h - 8)
+        cx, cy = busca.center().x() - 2, busca.center().y() - 2
+        p.setPen(QPen(icone, 1.8, Qt.SolidLine, Qt.RoundCap))
+        p.setBrush(Qt.NoBrush)
+        p.drawEllipse(QPointF(cx, cy), 6.5, 6.5)
+        p.drawLine(QPointF(cx + 5, cy + 5), QPointF(cx + 10, cy + 10))
+        self.alvos.append((busca, self.abrir_rapida))
+        mic = QRectF(esq.left() + 54, y + 4, 44, h - 8)
+        self._icone_mic(p, mic.center().x(), mic.center().y(), 15.0,
+                        acento if self.estado == "ouvindo" else icone, self.mudo)
+        self.alvos.append((mic, self._flutuante_mic))
+        # direita: abas clicaveis (alvos, nao self.abas: sem arrastar/reordenar aqui)
+        ini = QRectF(dir_.left() + 5, y + 4, 92, h - 8)
+        p.setPen(Qt.NoPen)
+        p.setBrush(com_alfa(acento, 0.92))
+        p.drawRoundedRect(ini, ini.height() / 2, ini.height() / 2)
+        desenhar_icone(p, "inicio", ini.left() + 20, ini.center().y(), 6.6, QColor(10, 14, 8))
+        p.setPen(QColor(10, 14, 8))
+        p.setFont(fonte(9.5, QFont.DemiBold))
+        p.drawText(QRectF(ini.left() + 32, ini.top(), ini.width() - 36, ini.height()),
+                   Qt.AlignVCenter | Qt.AlignLeft, "Início")
+        self.alvos.append((ini, lambda: setattr(self, "pagina", 0)))
+        x = ini.right() + 2
+        for idx, nome_ic in abas:
+            item = QRectF(x, y + 4, 38, h - 8)
+            desenhar_icone(p, nome_ic, item.center().x(), item.center().y(), 6.6, icone)
+            selo = self._selo_menu(idx)
+            if selo and selo != "0%":
+                fm = QFontMetrics(fonte(7, QFont.DemiBold))
+                w = max(13.0, fm.horizontalAdvance(selo) + 7)
+                bx = QRectF(item.right() - w + 1, item.top() - 1, w, 13)
+                p.setPen(Qt.NoPen)
+                p.setBrush(com_alfa(acento, 0.92))
+                p.drawRoundedRect(bx, 6.5, 6.5)
+                p.setPen(QColor(10, 14, 8))
+                p.setFont(fonte(7, QFont.DemiBold))
+                p.drawText(bx, Qt.AlignCenter, selo)
+            self.alvos.append((item, lambda idx=idx: (setattr(self, "pagina", idx),
+                                                      setattr(self, "ultimo_dentro", time.time()))))
+            x += 40
+
+    def _flutuante_mic(self):
+        """Microfone da barra flutuante: desmuta se estiver mudo; senao chama a escuta (mesma acao do chat)."""
+        try:
+            if self.mudo:
+                _jv().alternar_mudo()
+                return
+            self.fixa = False
+            self.sobre = False
+            _jv()._ui("ouvindo", "")
+        except Exception:  # noqa: BLE001
+            pass
 
     def _cabecalho_painel(self, p, r, t, topo):
         """Topo do painel: abas so com icones a esquerda; a direita o robozinho com a bateria, mic, pin, ajustes e sair."""
@@ -7044,12 +7165,12 @@ class Ilha(QWidget):
         p.setPen(Qt.NoPen)
         p.setBrush(cor)
         p.drawEllipse(QPointF(rect.left() + 16, rect.top() + 17), 3, 3)
-        p.setPen(QColor(160, 168, 190))
+        p.setPen(QColor(90, 98, 115) if _config().get("tema_claro") else QColor(160, 168, 190))
         p.setFont(fonte(7.5, QFont.DemiBold))
         p.drawText(QRectF(rect.left() + 26, rect.top() + 10, rect.width() - 40, 14), Qt.AlignLeft | Qt.AlignVCenter, txt.upper())
 
     def _vazio(self, p, rect, txt):
-        p.setPen(QColor(160, 168, 190))
+        p.setPen(QColor(90, 98, 115) if _config().get("tema_claro") else QColor(160, 168, 190))
         p.setFont(fonte(9))
         p.drawText(rect.adjusted(16, 34, -16, -10), Qt.AlignLeft | Qt.TextWordWrap, txt)
 
@@ -7073,10 +7194,11 @@ class Ilha(QWidget):
             p.drawRoundedRect(QRectF(cx0, cy0, capa, capa), 9, 9)
         tx = cx0 + capa + 10
         lt = rect.right() - tx - 12
-        p.setPen(QColor(245, 247, 252))
+        claro = bool(_config().get("tema_claro"))
+        p.setPen(QColor(20, 24, 32) if claro else QColor(245, 247, 252))
         p.setFont(fonte(9.5, QFont.DemiBold))
         p.drawText(QRectF(tx, cy0 + 1, lt, 20), Qt.AlignLeft, QFontMetrics(p.font()).elidedText(m.get("titulo", ""), Qt.ElideRight, int(lt)))
-        p.setPen(QColor(160, 168, 190))
+        p.setPen(QColor(90, 98, 115) if claro else QColor(160, 168, 190))
         p.setFont(fonte(8.5))
         p.drawText(QRectF(tx, cy0 + 22, lt, 18), Qt.AlignLeft, QFontMetrics(p.font()).elidedText(m.get("artista", ""), Qt.ElideRight, int(lt)))
         tocando = m.get("tocando", True)
@@ -7088,28 +7210,28 @@ class Ilha(QWidget):
             p.drawRoundedRect(QRectF(rect.right() - 30 + i * 6, rect.top() + 22 - hh, 3, hh), 1.5, 1.5)
         # controles
         yc = rect.top() + 91
-        branco = QColor(245, 247, 252)
+        branco = QColor(20, 24, 32) if claro else QColor(245, 247, 252)
         for nome, dx, acao, tam in (("prev", 24, "prev", 5.2), ("pause" if tocando else "play", 50, "toggle", 6.2), ("next", 76, "next", 5.2)):
             cxb = rect.left() + dx
             desenhar_icone(p, nome, cxb, yc, tam, branco)
             self.alvos.append((QRectF(cxb - 12, yc - 12, 24, 24), lambda a=acao: self._musica_acao(a)))
-        desenhar_icone(p, "audio", rect.left() + 104, yc, 4.8, QColor(180, 188, 208))
+        desenhar_icone(p, "audio", rect.left() + 104, yc, 4.8, QColor(90, 98, 115) if claro else QColor(180, 188, 208))
         vr = QRectF(rect.left() + 116, yc - 2, rect.width() - 116 - 16, 4)
         self.vol_rect = vr
         vol = self.vol_local if (self.vol_local is not None and time.time() - self.vol_t < 3.0) else m.get("volume")
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, 255, 255, 40))
+        p.setBrush(QColor(0, 0, 0, 36) if claro else QColor(255, 255, 255, 40))
         p.drawRoundedRect(vr, 2, 2)
         if vol is not None:
             f = max(0.0, min(1.0, vol / 100.0))
-            p.setBrush(QColor(255, 255, 255, 215))
+            p.setBrush(QColor(20, 24, 32) if claro else QColor(255, 255, 255, 215))
             p.drawRoundedRect(QRectF(vr.left(), vr.top(), max(3.0, vr.width() * f), 4), 2, 2)
             p.drawEllipse(QPointF(vr.left() + vr.width() * f, vr.center().y()), 4.2, 4.2)
         # progresso
         dur = m.get("duracao") or 0
         frac = (self._pos_ms() / dur) if dur else float(m.get("progresso", 0))
         pb = QRectF(rect.left() + 14, rect.bottom() - 15, rect.width() - 28, 3.5)
-        p.setBrush(QColor(255, 255, 255, 34))
+        p.setBrush(QColor(0, 0, 0, 30) if claro else QColor(255, 255, 255, 34))
         p.drawRoundedRect(pb, 2, 2)
         p.setBrush(QColor(61, 220, 151))
         p.drawRoundedRect(QRectF(pb.left(), pb.top(), pb.width() * max(0.02, min(1.0, frac)), 3.5), 2, 2)
