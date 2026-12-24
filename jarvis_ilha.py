@@ -8358,7 +8358,7 @@ class ChatJanela(QWidget):
         for dx in (-5.5, 5.5):
             p.drawRoundedRect(QRectF(x + dx - 2.4 + olho_x, y + 0.5 - alt / 2, 4.8, alt), 2.4, 2.4)
 
-    ANEXO_H = 64        # cartao do arquivo enviado, em cima da sua mensagem
+    ANEXO_H = 64        # cartao do arquivo enviado, embaixo da sua mensagem
 
     def _miniatura(self, caminho: str):
         """Miniatura do arquivo (1a pagina do PDF ou a propria imagem); None = icone de pagina. Guardada em cache."""
@@ -8474,13 +8474,13 @@ class ChatJanela(QWidget):
             br = fm.boundingRect(QRect(0, 0, maxw, 100000), Qt.TextWordWrap, txt)
             bw, bh = min(maxw, br.width()) + 28, br.height() + 20
             x = area.right() - 4 - bw if voce else area.left() + 4
-            yb = y
-            if m.get("arquivo"):        # previa do arquivo enviado, logo acima da mensagem
+            bol = QRectF(x, y, bw, bh)
+            base = bol.bottom()
+            if m.get("arquivo"):        # previa do arquivo enviado, logo abaixo da mensagem
                 aw = 290.0
-                ar = QRectF(area.right() - 4 - aw if voce else area.left() + 4, y, aw, self.ANEXO_H)
+                ar = QRectF(area.right() - 4 - aw if voce else area.left() + 4, bol.bottom() + 6, aw, self.ANEXO_H)
                 self._desenhar_anexo(p, ar, str(m["arquivo"]))
-                yb = y + self.ANEXO_H + 6
-            bol = QRectF(x, yb, bw, bh)
+                base = ar.bottom()
             if voce:
                 p.setPen(Qt.NoPen)
                 p.setBrush(self.LIMA)
@@ -8498,7 +8498,8 @@ class ChatJanela(QWidget):
             meta = (f"{meta} · voz" if m.get("origem") == "voz" else meta) if voce else f"Jarvis · {meta}"
             p.setPen(self.APOIO)
             p.setFont(fonte(7.8))
-            p.drawText(QRectF(x + 4, bol.bottom() + 2, bw - 8, 16),
+            mx, mw = (x, bw) if base == bol.bottom() else ((area.right() - 4 - 290 if voce else area.left() + 4), 290)
+            p.drawText(QRectF(mx + 4, base + 2, mw - 8, 16),
                        (Qt.AlignRight if voce else Qt.AlignLeft) | Qt.AlignVCenter, meta)
         p.restore()
 
