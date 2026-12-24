@@ -1000,23 +1000,23 @@ def pagina_inicio(il, p, area, t) -> None:
         am = amostra()
     except Exception:  # noqa: BLE001
         am = {}
-    m.desenhar_icone(p, "wifi", x + 7, cy, 6.2, txt2)
-    x += 18
+    m.desenhar_icone_svg(p, "wifi", x + 9, cy, 19, txt2)
+    x += 24
     wifi_x = x
     _item("Wi-Fi" + (f"  ↓ {_vel(am.get('baixa', 0))}" if am.get("baixa") else ""), 9, txt2, folga=16)
     il.alvos.append((QRectF(wifi_x - 18, area.top(), x - wifi_x, 24), lambda: setattr(il, "pagina", 17)))
     # Bluetooth: dispositivos ja coletados em il.dados["bluetooth"]
     bt = [d for d in (il.dados.get("bluetooth") or []) if d.get("conectado")]
-    m.desenhar_icone(p, "dispositivos", x + 6, cy, 6.2, acento if bt else txt2)
-    x += 16
+    m.desenhar_icone_svg(p, "bluetooth", x + 8, cy, 18, acento if bt else txt2)
+    x += 22
     bt_x = x
     bats = [d["bateria"] for d in bt if d.get("bateria") is not None]
     _item(f"{len(bt)}" + (f" · {min(bats)}%" if bats else "") if bt else "—", 9, txt2, folga=16)
     il.alvos.append((QRectF(bt_x - 16, area.top(), x - bt_x, 24), lambda: setattr(il, "pagina", 16)))
     # volume compacto junto das infos (slider pequeno clicavel, nao gigante a direita)
     vol = volume_sistema()
-    m.desenhar_icone(p, "audio", x + 7, cy, 6.2, txt2 if (vol or 0) > 0 else txt2)
-    x += 18
+    m.desenhar_icone_svg(p, "audio", x + 9, cy, 19, txt2)
+    x += 24
     vr = QRectF(x, cy - 2.5, 64, 5)
     il.vol_sis_rect = vr
     _barra(p, vr, (vol or 0) / 100.0, acento, 5)
@@ -1027,8 +1027,8 @@ def pagina_inicio(il, p, area, t) -> None:
     _item(f"{vol:.0f}%" if vol is not None else "—", 9, txt, QFont.DemiBold, folga=16)
     # bateria do PC (amostra/GetSystemPowerStatus); some em PC de mesa
     if am.get("bat") is not None:
-        m.desenhar_icone(p, "bateria", x + 8, cy, 6.2, txt2)
-        x += 20
+        m.desenhar_icone_svg(p, "bateria", x + 10, cy, 20, txt2)
+        x += 26
         _item(f"{am['bat']}%", 9, txt2, folga=8)
     # direita: tema claro/escuro, sino (lembretes), engrenagem (Central)
     def _alternar_tema():
@@ -1042,12 +1042,12 @@ def pagina_inicio(il, p, area, t) -> None:
     botoes = [("sol" if claro else "lua", _alternar_tema),
               ("lembretes", lambda: setattr(il, "pagina", 9)),
               ("engrenagem", lambda: il.abrir_central("inicio"))]
-    bx = area.right() - len(botoes) * 34
+    bx = area.right() - len(botoes) * 40
     for nome_ic, fn in botoes:
-        rect = QRectF(bx, area.top(), 30, 24)
-        m.desenhar_icone(p, nome_ic, rect.center().x(), cy, 6.6, txt2)
+        rect = QRectF(bx, area.top(), 36, 24)
+        m.desenhar_icone_svg(p, nome_ic, rect.center().x(), cy, 20, txt2)
         il.alvos.append((rect, fn))
-        bx += 34
+        bx += 40
     # --- 4 colunas inteiras dentro da largura
     topo = area.top() + 32
     alt = max(60.0, area.bottom() - topo)

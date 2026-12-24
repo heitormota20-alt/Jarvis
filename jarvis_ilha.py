@@ -30,7 +30,7 @@ import time
 import urllib.parse
 import webbrowser
 
-from PySide6.QtCore import QFileInfo, QMimeData, QObject, QPointF, QRect, QRectF, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QByteArray, QFileInfo, QMimeData, QObject, QPointF, QRect, QRectF, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (QAction, QBrush, QColor, QCursor, QDrag, QFont, QFontMetrics, QGuiApplication, QIcon, QImage,
                            QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QRadialGradient)
 try:
@@ -1039,6 +1039,43 @@ def _sair_limpo() -> None:
 
 _ILHA = [None]
 
+
+# Icones SVG reais da internet (regra do Heitor 21/12: nada desenhado a mao na barra/topo).
+# Linha: Lucide (lucide-static, ISC) via jsDelivr; WhatsApp: Simple Icons (oficial).
+# currentColor e trocado pela cor pedida no desenho (claro/escuro/destaque).
+_ICONES_SVG = {
+    'busca': '<svg data-l="search" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /> </svg>',
+    'mic': '<svg data-l="mic" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" /> </svg>',
+    'inicio': '<svg data-l="house" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /> <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /> </svg>',
+    'musica': '<svg data-l="music" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19" /> <circle cx="18" cy="16" r="3" /> <circle cx="6" cy="19" r="3" /> </svg>',
+    'calendario': '<svg data-l="calendar" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M8 2v3" /> <path d="M16 2v3" /> <rect x="3" y="3" width="18" height="18" rx="2" /> <path d="M3 9h18" /> </svg>',
+    'whatsapp': '<svg role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path fill="currentColor" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>',
+    'tarefas': '<svg data-l="list-checks" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M13 5h8" /> <path d="M13 12h8" /> <path d="M13 19h8" /> <path d="m3 17 2 2 4-4" /> <path d="m3 7 2 2 4-4" /> </svg>',
+    'pasta': '<svg data-l="folder" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /> </svg>',
+    'wifi': '<svg data-l="wifi" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M12 20h.01" /> <path d="M2 8.82a15 15 0 0 1 20 0" /> <path d="M5 12.859a10 10 0 0 1 14 0" /> <path d="M8.5 16.429a5 5 0 0 1 7 0" /> </svg>',
+    'bluetooth': '<svg data-l="bluetooth" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="m7 7 10 10-5 5V2l5 5L7 17" /> </svg>',
+    'audio': '<svg data-l="volume-2" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" /> <path d="M16 9a5 5 0 0 1 0 6" /> <path d="M19.364 18.364a9 9 0 0 0 0-12.728" /> </svg>',
+    'bateria': '<svg data-l="battery-medium" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M10 14v-4" /> <path d="M22 14v-4" /> <path d="M6 14v-4" /> <rect x="2" y="6" width="16" height="12" rx="2" /> </svg>',
+    'lua': '<svg data-l="moon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" /> </svg>',
+    'sol': '<svg data-l="sun" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <circle cx="12" cy="12" r="4" /> <path d="M12 2v2" /> <path d="M12 20v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="m17.66 17.66 1.41 1.41" /> <path d="M2 12h2" /> <path d="M20 12h2" /> <path d="m6.34 17.66-1.41 1.41" /> <path d="m19.07 4.93-1.41 1.41" /> </svg>',
+    'sino': '<svg data-l="bell" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M10.268 21a2 2 0 0 0 3.464 0" /> <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" /> </svg>',
+    'engrenagem': '<svg data-l="settings" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /> </svg>',
+}
+_ICONES_SVG['dispositivos'] = _ICONES_SVG['bluetooth']
+_ICONES_SVG['lembretes'] = _ICONES_SVG['sino']
+_SVG_CACHE = {}
+
+def desenhar_icone_svg(p, nome, cx, cy, tam, cor):
+    """Icone SVG real centrado em (cx, cy), tam = lado em px. Fallback: desenho antigo."""
+    svg = _ICONES_SVG.get(nome)
+    if svg is None or QSvgRenderer is None:
+        return desenhar_icone(p, nome, cx, cy, tam / 2.6, cor)
+    chave = (nome, cor.name())
+    rend = _SVG_CACHE.get(chave)
+    if rend is None:
+        rend = QSvgRenderer(QByteArray(svg.replace('currentColor', cor.name()).encode()))
+        _SVG_CACHE[chave] = rend
+    rend.render(p, QRectF(cx - tam / 2, cy - tam / 2, tam, tam))
 
 def desenhar_icone(p, nome, cx, cy, s, cor):
     """Icones simples das paginas do painel (tracos, sem arquivos de imagem)."""
@@ -4331,9 +4368,9 @@ class Ilha(QWidget):
             p.drawRoundedRect(rect, h / 2, h / 2)
 
         # direita: Inicio (destacado, com rotulo) + musica, agenda, WhatsApp, tarefas, arquivos (ordem do Kobi)
-        abas = [(1, "letra"), (9, "calendario"), (12, "whatsapp"), (19, "todoist"), (3, "pasta")]
-        larg_dir = 96 + len(abas) * 40 + 10
-        larg_esq = 104.0
+        abas = [(1, "musica"), (9, "calendario"), (12, "whatsapp"), (19, "tarefas"), (3, "pasta")]
+        larg_dir = 104 + len(abas) * 48 + 10
+        larg_esq = 116.0
         total = larg_esq + 10 + larg_dir
         x = r.center().x() - total / 2
         esq = QRectF(x, y, larg_esq, h)
@@ -4341,32 +4378,32 @@ class Ilha(QWidget):
         pilula(esq)
         pilula(dir_)
         # esquerda: lupa (pergunta rapida) + microfone (escuta)
-        busca = QRectF(esq.left() + 6, y + 4, 44, h - 8)
-        cx, cy = busca.center().x() - 2, busca.center().y() - 2
-        p.setPen(QPen(icone, 1.8, Qt.SolidLine, Qt.RoundCap))
-        p.setBrush(Qt.NoBrush)
-        p.drawEllipse(QPointF(cx, cy), 6.5, 6.5)
-        p.drawLine(QPointF(cx + 5, cy + 5), QPointF(cx + 10, cy + 10))
+        busca = QRectF(esq.left() + 6, y + 4, 50, h - 8)
+        desenhar_icone_svg(p, "busca", busca.center().x(), busca.center().y(), 23, icone)
         self.alvos.append((busca, self.abrir_rapida))
-        mic = QRectF(esq.left() + 54, y + 4, 44, h - 8)
-        self._icone_mic(p, mic.center().x(), mic.center().y(), 15.0,
-                        acento if self.estado == "ouvindo" else icone, self.mudo)
+        mic = QRectF(esq.left() + 60, y + 4, 50, h - 8)
+        desenhar_icone_svg(p, "mic", mic.center().x(), mic.center().y(), 23,
+                           acento if self.estado == "ouvindo" else icone)
+        if self.mudo:
+            p.setPen(QPen(icone, 2.2, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(QPointF(mic.center().x() - 9, mic.center().y() - 10),
+                       QPointF(mic.center().x() + 9, mic.center().y() + 10))
         self.alvos.append((mic, self._flutuante_mic))
         # direita: abas clicaveis (alvos, nao self.abas: sem arrastar/reordenar aqui)
-        ini = QRectF(dir_.left() + 5, y + 4, 92, h - 8)
+        ini = QRectF(dir_.left() + 5, y + 4, 98, h - 8)
         p.setPen(Qt.NoPen)
         p.setBrush(com_alfa(acento, 0.92))
         p.drawRoundedRect(ini, ini.height() / 2, ini.height() / 2)
-        desenhar_icone(p, "inicio", ini.left() + 20, ini.center().y(), 7.4, QColor(10, 14, 8))
+        desenhar_icone_svg(p, "inicio", ini.left() + 22, ini.center().y(), 22, QColor(10, 14, 8))
         p.setPen(QColor(10, 14, 8))
         p.setFont(fonte(9.5, QFont.DemiBold))
-        p.drawText(QRectF(ini.left() + 32, ini.top(), ini.width() - 36, ini.height()),
+        p.drawText(QRectF(ini.left() + 38, ini.top(), ini.width() - 42, ini.height()),
                    Qt.AlignVCenter | Qt.AlignLeft, "Início")
         self.alvos.append((ini, lambda: setattr(self, "pagina", 0)))
         x = ini.right() + 2
         for idx, nome_ic in abas:
-            item = QRectF(x, y + 4, 38, h - 8)
-            desenhar_icone(p, nome_ic, item.center().x(), item.center().y(), 8.0, icone)
+            item = QRectF(x, y + 4, 46, h - 8)
+            desenhar_icone_svg(p, nome_ic, item.center().x(), item.center().y(), 24, icone)
             selo = self._selo_menu(idx)
             if idx == 12:
                 try:
@@ -4389,7 +4426,7 @@ class Ilha(QWidget):
             else:
                 self.alvos.append((item, lambda idx=idx: (setattr(self, "pagina", idx),
                                                           setattr(self, "ultimo_dentro", time.time()))))
-            x += 40
+            x += 48
 
     def _flutuante_zap(self):
         """Botao WhatsApp da barra flutuante: com mensagem recente, abre a resposta a ultima;
