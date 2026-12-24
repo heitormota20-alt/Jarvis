@@ -7955,7 +7955,10 @@ class ChatJanela(QWidget):
         self.sob = None             # botao com o mouse em cima
         self.bolhas = []            # (retangulo, texto) das bolhas na tela, para copiar com duplo clique
         self.copiado_t = 0.0
-        self.msgs = []
+        self.msgs = []              # o que aparece: so a conversa de agora (compacto) ou o historico todo (expandido)
+        self.todas = []             # historico inteiro
+        self.expandido = False      # abre sempre compacto; o botao de expandir mostra o historico
+        self.aberto_em = time.time()
         self._cache_alt = (None, 0)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update)      # mascote piscando e "digitando…" (so com a janela aberta)
@@ -8017,11 +8020,22 @@ class ChatJanela(QWidget):
             except Exception:  # noqa: BLE001
                 pass
         self.rolagem = 0.0
+        if not self.isVisible():        # cada vez que abre: compacto, sem o historico (como a Lume)
+            self.expandido = False
+            self.aberto_em = time.time()
+            self.atualizar()
         self.show()
         self.raise_()
         self.activateWindow()
         self.campo.setFocus()
         self.timer.start(66)
+
+    def _alternar_expandido(self):
+        self.expandido = not self.expandido
+        base = self.geometry().bottom()
+        self.atualizar()
+        g = self.geometry()
+        self.setGeometry(g.x(), base - g.height() + 1, g.width(), g.height())
 
     def hideEvent(self, e):
         self.timer.stop()
@@ -8029,7 +8043,12 @@ class ChatJanela(QWidget):
 
     # ---------------------------------------------------------------- dados
     def atualizar(self):
-        self.msgs = list(getattr(_jv(), "_CHAT", []))[-60:]
+        self.todas = list(getattr(_jv(), "_CHAT", []))[-60:]
+        if self.expandido:
+            self.msgs = self.todas
+        else:       # compacto: so o que foi dito desde que a janela abriu, e no maximo a ultima troca
+            agora = [m for m in self.todas if float(m.get("quando") or 0) >= self.aberto_em - 1]
+            self.msgs = agora[-2:]
         self.rolagem = 0.0
         self._cache_alt = (None, 0)
         self._redimensionar()
@@ -8209,6 +8228,22 @@ class ChatJanela(QWidget):
         p.drawLine(QPointF(fx.center().x() - k, fx.center().y() - k), QPointF(fx.center().x() + k, fx.center().y() + k))
         p.drawLine(QPointF(fx.center().x() + k, fx.center().y() - k), QPointF(fx.center().x() - k, fx.center().y() + k))
         self.alvos.append((fx, self.hide))
+        if self.todas:      # expandir / recolher o historico (setas para fora / para dentro)
+            ex = QRectF(fx.left() - 40, fx.top(), 32, 32)
+            self._botao_redondo(p, ex, QColor(255, 255, 255, 34 if self._hover(ex) else 22))
+            p.setPen(QPen(self.TEXTO, 1.9, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.setBrush(Qt.NoBrush)
+            cx, cy0, a, b = ex.center().x(), ex.center().y(), 6.0, 2.6
+            for sx, sy in ((1, -1), (-1, 1)):
+                if self.expandido:     # recolher: setas apontando para o centro
+                    q = QPointF(cx + sx * b, cy0 + sy * b)
+                    p.drawLine(q, QPointF(cx + sx * a, cy0 + sy * a))
+                    p.drawPolyline(QPolygonF([QPointF(q.x() + sx * 3.4, q.y()), q, QPointF(q.x(), q.y() + sy * 3.4)]))
+                else:                  # expandir: setas apontando para fora
+                    q = QPointF(cx + sx * a, cy0 + sy * a)
+                    p.drawLine(QPointF(cx + sx * b, cy0 + sy * b), q)
+                    p.drawPolyline(QPolygonF([QPointF(q.x() - sx * 3.4, q.y()), q, QPointF(q.x(), q.y() - sy * 3.4)]))
+            self.alvos.append((ex, self._alternar_expandido))
         # linha de baixo: + (anexar) | microfone | enviar
         cy = c.bottom() - 33
         mais = QRectF(c.left() + 20, cy - 17, 34, 34)
