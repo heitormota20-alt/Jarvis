@@ -385,7 +385,7 @@ def aparar_memoria() -> None:
 # =============================================================== utilitarios de desenho
 def _barra(p, rect, frac, cor, alt=6.0):
     p.setPen(Qt.NoPen)
-    p.setBrush(QColor(255, 255, 255, 28))
+    p.setBrush(QColor(0, 0, 0, 36) if _tema_claro() else QColor(255, 255, 255, 28))
     p.drawRoundedRect(QRectF(rect.left(), rect.center().y() - alt / 2, rect.width(), alt), alt / 2, alt / 2)
     p.setBrush(cor)
     p.drawRoundedRect(QRectF(rect.left(), rect.center().y() - alt / 2, max(alt, rect.width() * max(0.0, min(1.0, frac))), alt), alt / 2, alt / 2)
@@ -979,24 +979,75 @@ def pagina_inicio(il, p, area, t) -> None:
     txt, txt2, borda = _cores()
     claro = _tema_claro()
     gap = 10.0
-    # --- topo: hora/data + volume do sistema
+    # --- topo (modelo Kobi): hora data Wi-Fi Bluetooth volume bateria | lua sino engrenagem
     agora = dt.datetime.now()
-    dias = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
-    _texto(p, il, QRectF(area.left(), area.top(), 72, 24), agora.strftime("%H:%M"), 17, txt, QFont.Light)
-    _texto(p, il, QRectF(area.left() + 74, area.top() + 4, max(80.0, area.width() - 74 - 250), 18),
-           f"{dias[agora.weekday()]}, {agora.day} de {('janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro')[agora.month-1]}",
-           9, txt2)
+    dias = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
+    meses_curto = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
+    cy = area.top() + 12
+    x = area.left()
+
+    def _item(texto, tam=9, cor=None, peso=QFont.Normal, folga=14):
+        nonlocal x
+        w = QFontMetrics(m.fonte(tam, peso)).horizontalAdvance(texto)
+        _texto(p, il, QRectF(x, area.top(), w + 2, 24), texto, tam, cor or txt2, peso, elide=False)
+        x += w + folga
+        return w
+
+    _item(agora.strftime("%H:%M"), 13, txt, QFont.DemiBold, 10)
+    _item(f"{dias[agora.weekday()]}, {agora.day} de {meses_curto[agora.month - 1]}", 9, txt2, folga=16)
+    # Wi-Fi: sem SSID coletado no repo; mostra estado pela velocidade de rede ja amostrada (amostra)
+    try:
+        am = amostra()
+    except Exception:  # noqa: BLE001
+        am = {}
+    m.desenhar_icone(p, "wifi", x + 7, cy, 6.2, txt2)
+    x += 18
+    wifi_x = x
+    _item("Wi-Fi" + (f"  ↓ {_vel(am.get('baixa', 0))}" if am.get("baixa") else ""), 9, txt2, folga=16)
+    il.alvos.append((QRectF(wifi_x - 18, area.top(), x - wifi_x, 24), lambda: setattr(il, "pagina", 17)))
+    # Bluetooth: dispositivos ja coletados em il.dados["bluetooth"]
+    bt = [d for d in (il.dados.get("bluetooth") or []) if d.get("conectado")]
+    m.desenhar_icone(p, "dispositivos", x + 6, cy, 6.2, acento if bt else txt2)
+    x += 16
+    bt_x = x
+    bats = [d["bateria"] for d in bt if d.get("bateria") is not None]
+    _item(f"{len(bt)}" + (f" · {min(bats)}%" if bats else "") if bt else "—", 9, txt2, folga=16)
+    il.alvos.append((QRectF(bt_x - 16, area.top(), x - bt_x, 24), lambda: setattr(il, "pagina", 16)))
+    # volume compacto junto das infos (slider pequeno clicavel, nao gigante a direita)
     vol = volume_sistema()
-    vr = QRectF(area.right() - 176, area.top() + 9, 120, 5)
+    m.desenhar_icone(p, "audio", x + 7, cy, 6.2, txt2 if (vol or 0) > 0 else txt2)
+    x += 18
+    vr = QRectF(x, cy - 2.5, 64, 5)
     il.vol_sis_rect = vr
-    _texto(p, il, QRectF(vr.left() - 58, area.top(), 50, 22), "Volume", 8.5, txt2, QFont.DemiBold, Qt.AlignRight | Qt.AlignVCenter)
     _barra(p, vr, (vol or 0) / 100.0, acento, 5)
     if vol is not None:
         p.setPen(Qt.NoPen); p.setBrush(acento)
-        p.drawEllipse(QPointF(vr.left() + vr.width() * vol / 100.0, vr.center().y()), 5, 5)
-        _texto(p, il, QRectF(vr.right() + 8, area.top(), 40, 22), f"{vol:.0f}%", 8.5, txt, QFont.DemiBold)
-    else:
-        _texto(p, il, QRectF(vr.right() + 8, area.top(), 40, 22), "—", 8.5, txt2)
+        p.drawEllipse(QPointF(vr.left() + vr.width() * vol / 100.0, vr.center().y()), 4.5, 4.5)
+    x = vr.right() + 8
+    _item(f"{vol:.0f}%" if vol is not None else "—", 9, txt, QFont.DemiBold, folga=16)
+    # bateria do PC (amostra/GetSystemPowerStatus); some em PC de mesa
+    if am.get("bat") is not None:
+        m.desenhar_icone(p, "bateria", x + 8, cy, 6.2, txt2)
+        x += 20
+        _item(f"{am['bat']}%", 9, txt2, folga=8)
+    # direita: tema claro/escuro, sino (lembretes), engrenagem (Central)
+    def _alternar_tema():
+        _salvar("tema_claro", not _tema_claro())
+        try:
+            m._CFG["t"] = 0.0          # ilha relê a config na hora
+        except Exception:  # noqa: BLE001
+            pass
+        il.update()
+
+    botoes = [("sol" if claro else "lua", _alternar_tema),
+              ("lembretes", lambda: setattr(il, "pagina", 9)),
+              ("engrenagem", lambda: il.abrir_central("inicio"))]
+    bx = area.right() - len(botoes) * 34
+    for nome_ic, fn in botoes:
+        rect = QRectF(bx, area.top(), 30, 24)
+        m.desenhar_icone(p, nome_ic, rect.center().x(), cy, 6.6, txt2)
+        il.alvos.append((rect, fn))
+        bx += 34
     # --- 4 colunas inteiras dentro da largura
     topo = area.top() + 32
     alt = max(60.0, area.bottom() - topo)

@@ -1165,6 +1165,64 @@ def desenhar_icone(p, nome, cx, cy, s, cor):
         for gx in (-0.55, 0.55):
             for gy in (-0.55, 0.55):
                 p.drawRoundedRect(QRectF((gx - 0.38) * s, (gy - 0.38) * s, 0.76 * s, 0.76 * s), 1.6, 1.6)
+    elif nome == "calendario":
+        p.drawRoundedRect(QRectF(-s, -0.85 * s, 2 * s, 1.85 * s), 0.25 * s, 0.25 * s)
+        p.drawLine(QPointF(-s, -0.3 * s), QPointF(s, -0.3 * s))
+        p.drawLine(QPointF(-0.45 * s, -s), QPointF(-0.45 * s, -0.55 * s))
+        p.drawLine(QPointF(0.45 * s, -s), QPointF(0.45 * s, -0.55 * s))
+        p.setBrush(cor); p.setPen(Qt.NoPen)
+        for gx in (-0.45, 0.0, 0.45):
+            for gy in (0.15, 0.6):
+                p.drawEllipse(QPointF(gx * s, gy * s), 0.11 * s, 0.11 * s)
+        p.setBrush(Qt.NoBrush)
+    elif nome == "whatsapp":
+        c = QPainterPath()
+        c.addEllipse(QRectF(-0.95 * s, -0.95 * s, 1.9 * s, 1.9 * s))
+        c.moveTo(-0.62 * s, 0.72 * s)
+        c.lineTo(-0.95 * s, 1.05 * s)
+        c.lineTo(-0.28 * s, 0.88 * s)
+        p.drawPath(c)
+        p.setBrush(cor); p.setPen(Qt.NoPen)          # fonezinho simplificado dentro do balao
+        p.drawEllipse(QPointF(0, 0), 0.34 * s, 0.34 * s)
+        p.setBrush(Qt.NoBrush)
+    elif nome == "pasta":
+        c = QPainterPath()
+        c.moveTo(-s, 0.8 * s)
+        c.lineTo(-s, -0.55 * s)
+        c.lineTo(-0.25 * s, -0.55 * s)
+        c.lineTo(0.05 * s, -0.25 * s)
+        c.lineTo(s, -0.25 * s)
+        c.lineTo(s, 0.8 * s)
+        c.closeSubpath()
+        p.drawPath(c)
+    elif nome == "lua":
+        c = QPainterPath()
+        c.arcMoveTo(QRectF(-s, -s, 2 * s, 2 * s), 115)
+        c.arcTo(QRectF(-s, -s, 2 * s, 2 * s), 115, 290)
+        c.arcTo(QRectF(-0.35 * s, -0.95 * s, 1.7 * s, 1.9 * s), 65, -230)
+        c.closeSubpath()
+        p.drawPath(c)
+    elif nome == "sol":
+        p.drawEllipse(QPointF(0, 0), 0.5 * s, 0.5 * s)
+        for k in range(8):
+            a = k * math.pi / 4
+            p.drawLine(QPointF(math.cos(a) * 0.72 * s, math.sin(a) * 0.72 * s),
+                       QPointF(math.cos(a) * s, math.sin(a) * s))
+    elif nome == "wifi":
+        for r_ in (1.05, 0.72, 0.4):
+            p.drawArc(QRectF(-r_ * s, 0.55 * s - r_ * s, 2 * r_ * s, 2 * r_ * s), 40 * 16, 100 * 16)
+        p.setBrush(cor); p.setPen(Qt.NoPen)
+        p.drawEllipse(QPointF(0, 0.62 * s), 0.14 * s, 0.14 * s)
+        p.setBrush(Qt.NoBrush)
+    elif nome == "engrenagem":
+        p.drawEllipse(QPointF(0, 0), 0.38 * s, 0.38 * s)
+        for k in range(8):
+            a = k * math.pi / 4
+            p.drawLine(QPointF(math.cos(a) * 0.62 * s, math.sin(a) * 0.62 * s),
+                       QPointF(math.cos(a) * 0.95 * s, math.sin(a) * 0.95 * s))
+    elif nome == "bateria":
+        p.drawRoundedRect(QRectF(-s, -0.5 * s, 1.75 * s, s), 0.22 * s, 0.22 * s)
+        p.drawLine(QPointF(0.9 * s, -0.2 * s), QPointF(0.9 * s, 0.2 * s))
     elif nome == "prev" or nome == "next":
         lado = -1 if nome == "prev" else 1
         p.setPen(Qt.NoPen)
@@ -4218,8 +4276,8 @@ class Ilha(QWidget):
             p.setBrush(fundo)
             p.drawRoundedRect(rect, h / 2, h / 2)
 
-        # direita: Inicio (destacado, com rotulo) + musica, agenda, conversas, tarefas, arquivos, ajustes
-        abas = [(1, "letra"), (9, "lembretes"), (12, "chat"), (19, "todoist"), (3, "shelf"), (10, "ajustes")]
+        # direita: Inicio (destacado, com rotulo) + musica, agenda, WhatsApp, tarefas, arquivos (ordem do Kobi)
+        abas = [(1, "letra"), (9, "calendario"), (12, "whatsapp"), (19, "todoist"), (3, "pasta")]
         larg_dir = 96 + len(abas) * 40 + 10
         larg_esq = 104.0
         total = larg_esq + 10 + larg_dir
@@ -4256,6 +4314,12 @@ class Ilha(QWidget):
             item = QRectF(x, y + 4, 38, h - 8)
             desenhar_icone(p, nome_ic, item.center().x(), item.center().y(), 6.6, icone)
             selo = self._selo_menu(idx)
+            if idx == 12:
+                try:
+                    import jarvis_whatsapp as _zap
+                    selo = str(len(_zap.CAIXA)) if _zap.CAIXA else ""
+                except Exception:  # noqa: BLE001
+                    selo = ""
             if selo and selo != "0%":
                 fm = QFontMetrics(fonte(7, QFont.DemiBold))
                 w = max(13.0, fm.horizontalAdvance(selo) + 7)
