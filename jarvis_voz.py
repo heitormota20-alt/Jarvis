@@ -102,6 +102,11 @@ except Exception as _e:  # noqa: BLE001
     CALC = None
     print("(calculadora indisponivel:", _e, ")")
 try:
+    import jarvis_video as VIDEO
+except Exception as _e:  # noqa: BLE001
+    VIDEO = None
+    print("(baixar video indisponivel:", _e, ")")
+try:
     import jarvis_busca as BUSCA    # busca web em dois modos: rapido (API) e avancado (navegador/pop-up)
 except Exception as _e:  # noqa: BLE001
     BUSCA = None
@@ -122,7 +127,7 @@ except Exception as _e:  # noqa: BLE001
     HAB = None
     print("(habitos indisponiveis:", _e, ")")
 
-VERSAO = "v37 (voz ElevenLabs)"
+VERSAO = "v37"
 # Ajustes da escuta (se ainda cortar a fala, aumente SILENCIO_FIM; se pegar barulho demais, aumente SENSIBILIDADE)
 SILENCIO_FIM = 1.1    # segundos de silencio para considerar que voce terminou
 FALA_MAXIMA = 30      # segundos maximos de uma fala
@@ -564,9 +569,9 @@ Quando o usuario pedir algo que uma acao resolve, preencha "acao". As acoes poss
 10. {"tipo":"audio_trocar","destino":"fone" ou "caixas" ou parte do nome do dispositivo} - troca a saida de audio do computador (use "entrada":true para o microfone). {"tipo":"audio_status"} diz qual saida esta ativa e quais existem.
 
 13. {"tipo":"arquivo","pergunta":"...","nome":"parte do nome (opcional)"} - le o arquivo que o @NOME@ soltou na ilha e responde sobre ele (sem pergunta = resume). Use para "resume esse arquivo/pdf", "o que diz nesse documento", "qual o prazo no contrato".
-14. {"tipo":"gmail","op":"resumo" ou "ler" ou "buscar","de":"nome do remetente (opcional)","texto":"palavra a buscar (opcional)"} - e-mails do Gmail: "tenho e-mail novo?" = resumo; "le o e-mail do Fulano" = ler com de. Para RESPONDER: {"tipo":"gmail","op":"rascunho","de":"remetente (opcional)","texto":"o que o @NOME@ quer dizer"} so escreve um rascunho (NUNCA envia); {"tipo":"gmail","op":"enviar"} so quando ele disser enviar/manda/pode enviar; {"tipo":"gmail","op":"ajustar","texto":"o ajuste"} muda o rascunho; {"tipo":"gmail","op":"descartar"}.
+14. {"tipo":"gmail","op":"resumo" ou "ler" ou "buscar","de":"nome do remetente (opcional)","texto":"palavra a buscar (opcional)"} - e-mails do Gmail: "tenho e-mail novo?" = resumo; "le o e-mail do Fulano" = ler com de. Por padrao so entram e-mails de pessoas e empresas (aba Principal, sem no-reply); se ele pedir TODOS, inclusive promocoes/notificacoes/redes sociais, ponha "todos":true. Para RESPONDER: {"tipo":"gmail","op":"rascunho","de":"remetente (opcional)","texto":"o que o @NOME@ quer dizer"} so escreve um rascunho (NUNCA envia); {"tipo":"gmail","op":"enviar"} so quando ele disser enviar/manda/pode enviar; {"tipo":"gmail","op":"ajustar","texto":"o ajuste"} muda o rascunho; {"tipo":"gmail","op":"descartar"}.
 15. {"tipo":"chat"} - abre a janelinha de chat com o historico das conversas ("abre o chat", "mostra nossas conversas").
-16. {"tipo":"habito","op":"agua_add"(ml)|"agua_status"|"foco_iniciar"(min)|"foco_parar"|"lembrete_criar"(fala)|"lembretes"|"tomei"} - agua (copos/litros), modo foco (25 min), lembretes em horario fixo (remedios) e confirmar remedio tomado.
+16. {"tipo":"habito","op":"agua_add"(ml)|"agua_status"|"foco_iniciar"(min)|"foco_parar"|"lembrete_criar"(fala: a frase inteira como a pessoa disse, inclusive "prioridade maxima"/"urgente")|"lembretes"|"tomei"} - agua (copos/litros), modo foco (25 min), lembretes em horario fixo (remedios) e confirmar remedio tomado.
 12. {"tipo":"trocar_voz","modo":"nome","nome":"dora ciborgue" ou "alex" ou "feminina" ou "padrao"...} - troca a VOZ do Jarvis pelo nome (Dora, Alex, Santa, Thalita, Antonio, Francisca; efeitos ciborgue, jarvis, natural). {"tipo":"trocar_voz","modo":"listar"} diz quais vozes existem.
 11b. {"tipo":"todoist","op":"ver","quando":"hoje" ou "amanha" ou "semana" ou "atrasadas"} / {"tipo":"todoist","op":"criar","titulo":"...","prazo":"amanha","urgente":false} / {"tipo":"todoist","op":"concluir","nome":"..."} - quando ele disser a palavra Todoist OU 'minha lista' (ex.: 'adiciona na minha lista comprar leite para amanha'); 'urgente' vira urgente:true.
 17. {"tipo":"whatsapp","contato":"nome de quem recebe (vazio = quem mandou a ultima mensagem)","texto":"a mensagem a enviar"} - manda/responde mensagem no WhatsApp: o Jarvis mostra o rascunho na ilha e so envia depois do "sim". Use para "manda mensagem pro Fulano dizendo ...", "responde dizendo ...", "avisa o Fulano que ...". Mandar para o PROPRIO @NOME@ ("pra mim", "me manda") FUNCIONA: use "contato":"eu" (vai para a conversa "Voce" do WhatsApp dele); nunca diga que nao da. Sem o texto da mensagem, use "texto":"" (o Jarvis pergunta o que escrever). Em "fala" diga so "Beleza.".
@@ -578,7 +583,7 @@ Fechar programas e apertar atalhos de teclado sao feitos fora de voce (com confi
 13. {"tipo":"ocr","op":"tela"} - ler o texto que esta na tela (OCR) e copiar. {"tipo":"ocr","op":"arquivo"} - OCR da imagem solta na Shelf.
 14. {"tipo":"shelf","op":"converter","formato":"pdf|png|jpg|webp|zip"} - converter/comprimir o arquivo solto na Shelf.
 
-VARIOS PEDIDOS NA MESMA FRASE: se o usuario pedir mais de uma coisa ("abre o Claude e toca Iron Man no Spotify", "abre o Chrome e depois pesquisa receita de bolo"), use "acao" como uma LISTA com uma acao para cada pedido, na ordem em que ele falou (no maximo 4). Ex.: {"fala":"Abrindo o Claude e tocando Iron Man.","acao":[{"tipo":"abrir_app","alvo":"Claude"},{"tipo":"tocar_spotify","busca":"musica","consulta":"Iron Man"}]}. Nunca deixe um dos pedidos de fora.
+VARIOS PEDIDOS NA MESMA FRASE: se o usuario pedir mais de uma coisa ("abre o Claude e toca Iron Man no Spotify", "abre o Chrome e depois pesquisa receita de bolo"), use "acao" como uma LISTA com uma acao para cada pedido, na ordem em que ele falou (no maximo 6). Ex.: {"fala":"Abrindo o Claude e tocando Iron Man.","acao":[{"tipo":"abrir_app","alvo":"Claude"},{"tipo":"tocar_spotify","busca":"musica","consulta":"Iron Man"}]}. Nunca deixe um dos pedidos de fora.
 
 Exemplos:
 @EXEMPLOS@
@@ -734,6 +739,7 @@ SITES_BUSCA = {
     "bing": "https://www.bing.com/search?q=",
     "grok": "https://grok.com/?q=",
     "perplexity": "https://www.perplexity.ai/search?q=",
+    "chatgpt": "https://chatgpt.com/?q=",
 }
 
 
@@ -1173,6 +1179,8 @@ def ler_noticias_ricas(xml_bytes: bytes, quantas: int):
             m = re.search(r"<img[^>]+src=[\"']([^\"']+)", html.unescape(bruto), re.I)
             if m:
                 img = m.group(1)
+        if titulo and _noticia_lixo(titulo, itens):
+            continue
         if titulo:
             if resumo.lower().startswith(titulo.lower()):
                 resumo = resumo[len(titulo):].strip(" -:.")
@@ -1180,6 +1188,15 @@ def ler_noticias_ricas(xml_bytes: bytes, quantas: int):
         if len(itens) >= quantas:
             break
     return itens, nome_fonte
+
+
+def _noticia_lixo(titulo: str, ja: list) -> bool:
+    """Itens automaticos do feed (previsao do tempo cidade por cidade, loterias, horoscopo) e titulos quase iguais."""
+    t = _sem_acento(titulo.lower())
+    if re.match(r"^(previsao do tempo|resultado da (mega|lotofacil|quina|lotomania|timemania)|horoscopo do dia)", t):
+        return True
+    comeco = " ".join(t.split()[:5])
+    return any(" ".join(_sem_acento(i["t"].lower()).split()[:5]) == comeco for i in ja)
 
 
 def _buscar_noticias_ricas(chave: str, quantas: int):
@@ -1202,6 +1219,8 @@ def _buscar_noticias_ricas(chave: str, quantas: int):
     return [], "", ultimo_erro
 
 
+_CORTE_FALA = threading.Event()    # pular/fechar noticia: interrompe a fala atual por inteiro
+
 # card de noticias da ilha: o estado fica aqui e a ilha so desenha (botoes chamam as funcoes abaixo)
 NOTICIAS = {"ativo": False, "itens": [], "idx": 0, "salto": None, "lidas": set(), "fonte": "", "assunto": "", "gen": 0,
             "pular": threading.Event()}
@@ -1211,6 +1230,7 @@ def noticias_proxima() -> None:
     n = NOTICIAS
     if n["ativo"]:
         n["pular"].set()
+        _CORTE_FALA.set()             # a noticia vem em 2 pedacos (titulo + resumo): sem isso o 2o pedaco ainda tocava
         try:
             sd.stop()
         except Exception:  # noqa: BLE001
@@ -1229,6 +1249,7 @@ def noticias_fechar() -> None:
     n["gen"] += 1
     n["ativo"] = False
     n["pular"].set()
+    _CORTE_FALA.set()
     try:
         sd.stop()
     except Exception:  # noqa: BLE001
@@ -1681,17 +1702,97 @@ def _titulo_bonito(consulta: str) -> str:
     return (t[:1].upper() + t[1:])[:60] if t else consulta[:60]
 
 
+def _trecho_portugues(rapida: dict) -> str:
+    """Melhor trecho em portugues (sites de texto vem primeiro), cortado em 2 frases inteiras.
+    Do Google Noticias vem so a manchete ("ge (data): titulo"): ela mesma e a resposta."""
+    if rapida.get("nomes"):
+        t = (rapida.get("trechos") or [""])[0]
+        nome, _, titulo = t.partition(": ")
+        return f"{titulo.strip()} ({nome.split(' (')[0]})." if titulo else ""
+    for t in rapida.get("trechos") or []:
+        corpo = t.split(": ", 1)[-1].strip()
+        if re.search(r"\b(de|do|da|que|nao|não|com|para|uma|foi|ontem|é)\b", corpo.lower()) and len(corpo) > 40:
+            frases = [f for f in re.split(r"(?<=[.!?])\s+", corpo) if len(f) > 15]
+            return " ".join(frases[:2])[:320]
+    return ""
+
+
+def _resposta_em_portugues(consulta: str, rapida: dict) -> str:
+    """Uma IA so, uma tentativa: o Groq (o mais rapido; o Gemini se nao houver chave do Groq) le os resultados e
+    responde em portugues. Sem troca de IA e sem Gemma: se nao responder em 4 s, vale o melhor trecho em portugues."""
+    trechos = "\n".join(f"- {t}" for t in (rapida.get("trechos") or [])[:4])
+    prov = "jarvis" if (ia_jarvis_disponivel() and _DESCANSO.get("jarvis", 0) < time.time()) else ""
+    prov = prov or next((p for p in ("groq", "gemini") if _chave_prov(p) and not _chave_recusada(p)
+                         and _DESCANSO.get(p, 0) < time.time()), "")
+    saida = [""]
+    if prov and trechos:
+        pedido = ("Responda a pergunta em portugues do Brasil, em 1 ou 2 frases curtas e naturais, usando SOMENTE os "
+                  "trechos abaixo. Numeros, nomes e datas exatamente como estao. Se forem manchetes com data, responda pela "
+                  "mais recente e diga de que site veio. Se eles nao responderem, diga que nao "
+                  'encontrou. Responda em JSON: {"fala":"..."}\n'
+                  f"Pergunta: {consulta}\nTrechos:\n{trechos}")
+        msgs = [{"role": "system", "content": 'Voce resume resultados de busca. Responda so em JSON {"fala":"..."}.'},
+                {"role": "user", "content": pedido}]
+
+        def pedir():
+            try:
+                saida[0] = (interpretar(_chamar_nuvem(prov, msgs, 200, True))[0] or "").strip()
+            except Exception as e:  # noqa: BLE001
+                print(f"[busca] {prov} nao respondeu:", str(e)[:100])
+                _por_de_descanso(prov, e)
+        th = threading.Thread(target=pedir, daemon=True)
+        th.start()
+        th.join(4.0)
+    return saida[0] or _trecho_portugues(rapida) or (rapida.get("resposta") or "")
+
+
+_RE_PEDIDO_BUSCA = re.compile(
+    r"^(?:jarvis,?\s+)?(?:(?:me\s+)?(?:busca|busque|pesquisa|pesquise|procura|procure|ve|veja|descobre|descubra|"
+    r"diz|diga|fala|fale|conta|conte)\s+)?(?:(?:para|pra|pro)\s+mim\s+)?(?:a[ií]\s+)?(?:na\s+(?:web|internet)\s+)?",
+    re.I)
+
+
+def _consulta_limpa(consulta: str) -> str:
+    """"busca para mim qual foi o ultimo jogo do X" -> "qual foi o ultimo jogo do X" (o pedido atrapalha a busca e a foto)."""
+    c = _RE_PEDIDO_BUSCA.sub("", (consulta or "").strip(), count=1).strip(" ,?!.")
+    return c if len(c) >= 3 else (consulta or "").strip()
+
+
 def responder_pergunta(consulta: str):
     """Busca na web, resume em poucas frases (falada) e mostra o texto na ilha."""
     consulta = (consulta or "").strip()
     if not consulta:
         return False, "Nao entendi o que pesquisar."
+    consulta = _consulta_limpa(consulta)
     # modo rapido: resposta curta e concreta via API, se houver chave configurada
     _ASSUNTO.update(titulo="", img="", url="")
     pergunta = consulta.strip(" ?!.")[:70]          # o cartao mostra a pergunta (caixa alta), como no layout aprovado
     if BUSCA is not None:
-        rapida = BUSCA.resposta_rapida(consulta)
-        if rapida.get("resposta"):
+        # coisa atual (jogo, placar, noticia...): Google Noticias primeiro (portugues, sites do Brasil, gratis);
+        # pergunta geral: Tavily (web toda). Se o primeiro nao achar nada, tenta o outro.
+        atual = bool(_RE_ATUAL.search(_sem_acento(consulta.lower())))
+        buscas = [BUSCA.resposta_rapida]
+        if hasattr(BUSCA, "noticias_google"):
+            buscas = [BUSCA.noticias_google, BUSCA.resposta_rapida] if atual else [BUSCA.resposta_rapida, BUSCA.noticias_google]
+        # o Google Noticias nao manda foto: o Tavily roda junto (ao mesmo tempo) so para trazer a miniatura
+        foto = {}
+        th_foto = None
+        t0 = time.time()
+        if atual and len(buscas) > 1:
+            th_foto = threading.Thread(target=lambda: foto.update(BUSCA.resposta_rapida(consulta)), daemon=True)
+            th_foto.start()
+        rapida = {}
+        for b in buscas:
+            rapida = foto if (b is BUSCA.resposta_rapida and th_foto is not None) else b(consulta)
+            if b is BUSCA.resposta_rapida and th_foto is not None:
+                th_foto.join(8.0)
+                rapida = foto
+            if rapida.get("trechos") or rapida.get("resposta"):
+                break
+        if th_foto is not None and not rapida.get("imagens"):
+            th_foto.join(max(0.5, 6.0 - (time.time() - t0)))   # ate 6 s desde o inicio; sem foto, o cartao usa o robo
+            rapida = {**rapida, "imagens": foto.get("imagens") or []}
+        if rapida.get("trechos") or rapida.get("resposta"):
             img = (rapida.get("imagens") or [""])[0]
             url = (rapida.get("fontes") or [""])[0]
             if not img:
@@ -1699,9 +1800,13 @@ def responder_pergunta(consulta: str):
                     img = _wiki_assunto(consulta).get("img", "")
                 except Exception:  # noqa: BLE001
                     pass
-            dominio = urllib.parse.urlparse(url).hostname or "a web"
-            _ui("resposta", f"{pergunta}|||{rapida['resposta']}|||Fonte: {dominio.removeprefix('www.')}|||{img}|||{url}")
-            return True, rapida["resposta"]
+            print(f"[busca] foto: {'ok' if img else 'sem foto'} ({time.time() - t0:.1f} s)", flush=True)
+            dominio = (rapida.get("nomes") or [""])[0] or urllib.parse.urlparse(url).hostname or "a web"
+            texto_pt = _resposta_em_portugues(consulta, rapida)
+            if not texto_pt:
+                texto_pt = "Achei resultados, mas nada que responda direto. Abre a fonte para ver."
+            _ui("resposta", f"{pergunta}|||{texto_pt}|||Fonte: {dominio.removeprefix('www.')}|||{img}|||{url}")
+            return True, texto_pt
     definicao = bool(re.match(r"^(o que (e|sao|significa)|quem (e|foi|sao)|qual o significado)", _sem_acento(consulta)))
     fontes = []
     try:
@@ -1751,7 +1856,7 @@ def responder_pergunta(consulta: str):
 
 # ------------------------------------------------ conversar sobre um arquivo solto na ilha
 ARQUIVO_ATUAL = [""]          # caminho do arquivo em foco (a ilha preenche quando voce solta um arquivo)
-_ARQ_CONVERSA = {"caminho": "", "texto": "", "imagem": "", "hist": [], "quando": 0.0}
+_ARQ_CONVERSA = {"caminho": "", "texto": "", "imagem": "", "imagens": [], "hist": [], "quando": 0.0}
 _EXT_TEXTO = {".txt", ".md", ".csv", ".json", ".py", ".js", ".ts", ".html", ".htm", ".css", ".log", ".xml", ".yml", ".yaml",
               ".ini", ".cfg", ".srt", ".vtt", ".tsv", ".bat", ".ps1", ".sql", ".tex", ".rtf"}
 _EXT_IMG = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
@@ -1771,6 +1876,57 @@ def _instalar_pacote(nome: str) -> None:
                 return
         except Exception:  # noqa: BLE001
             continue
+
+
+def _mime_b64(b64: str) -> str:
+    """Tipo da imagem pelo comeco do base64 (PNG, JPEG, WEBP, GIF)."""
+    return ("image/png" if b64.startswith("iVBOR") else "image/webp" if b64.startswith("UklGR")
+            else "image/gif" if b64.startswith("R0lGOD") else "image/jpeg")
+
+
+def _tem_imagens(mensagens) -> bool:
+    return any(m.get("images") for m in mensagens if isinstance(m, dict))
+
+
+def _jpeg_b64_qt(bmp, lado: int) -> str:
+    """Pagina do pdfium (BGRA) -> JPEG base64 pelo Qt, que ja vem com o Jarvis (o Pillow nem sempre esta instalado)."""
+    import base64
+    from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt as _Qt
+    from PySide6.QtGui import QImage
+    img = QImage(bmp.buffer, bmp.width, bmp.height, bmp.stride, QImage.Format_ARGB32).copy()
+    if max(img.width(), img.height()) > lado:
+        img = img.scaled(lado, lado, _Qt.KeepAspectRatio, _Qt.SmoothTransformation)
+    img = img.convertToFormat(QImage.Format_RGB888)
+    dados = QByteArray()
+    buf = QBuffer(dados)
+    buf.open(QIODevice.WriteOnly)
+    img.save(buf, "JPEG", 78)
+    buf.close()
+    return base64.b64encode(bytes(dados)).decode("ascii")
+
+
+def paginas_pdf_imagens(caminho: str, maximo: int = 12, lado: int = 1100) -> list:
+    """Paginas do PDF como JPEG em base64, para a IA "ver" o PDF. Serve para PDF sem texto de verdade:
+    letras convertidas em contorno (manual de marca, arte final) ou escaneado."""
+    try:
+        import pypdfium2 as pdfium
+        import pypdfium2.raw as pdfium_c
+    except ImportError:
+        _instalar_pacote("pypdfium2")
+        import pypdfium2 as pdfium
+        import pypdfium2.raw as pdfium_c
+    doc = pdfium.PdfDocument(caminho)
+    saida = []
+    try:
+        for i in range(min(len(doc), maximo)):
+            pg = doc[i]
+            w, h = pg.get_size()
+            escala = max(0.3, min(3.0, lado / max(w, h, 1)))
+            bmp = pg.render(scale=escala, force_bitmap_format=pdfium_c.FPDFBitmap_BGRA)
+            saida.append(_jpeg_b64_qt(bmp, lado))
+    finally:
+        doc.close()
+    return saida
 
 
 def _ler_arquivo(caminho: str):
@@ -1863,17 +2019,34 @@ def arquivo_acao(acao):
     try:
         if _ARQ_CONVERSA["caminho"] != caminho:
             texto, img = _ler_arquivo(caminho)
-            if not texto.strip() and not img:
-                return False, f"Nao achei texto para ler em {nome}. Se for um PDF escaneado, nao consigo ler ainda."
-            _ARQ_CONVERSA.update(caminho=caminho, texto=texto[:14000], imagem=img, hist=[])
+            imgs = [img] if img else []
+            if caminho.lower().endswith(".pdf") and len(re.sub(r"\s+", "", texto)) < 200:
+                # PDF sem texto de verdade (letras em contorno ou escaneado): a IA olha as paginas
+                _ui("pensando", "Olhando as páginas do PDF...")
+                try:
+                    imgs = paginas_pdf_imagens(caminho)
+                except Exception as e:  # noqa: BLE001
+                    print("[arquivo] nao consegui abrir as paginas do PDF:", str(e)[:120], flush=True)
+                print(f"[arquivo] PDF sem texto: {len(imgs)} pagina(s) como imagem", flush=True)
+            if not texto.strip() and not imgs:
+                return False, (f"{nome} nao tem texto que eu consiga ler e nao consegui abrir as paginas como imagem."
+                               if nome.lower().endswith(".pdf") else f"Nao achei texto para ler em {nome}.")
+            _ARQ_CONVERSA.update(caminho=caminho, texto=texto[:14000], imagem=img, imagens=imgs, hist=[])
         _ARQ_CONVERSA["quando"] = time.time()
         sistema = (f"Voce e o Jarvis, assistente do {NOME}. Responda em portugues do Brasil, de forma direta"
                    + (" e papo de amigo, sem formalidade," if _tom() == "amigo" else ",") + " em ate 4 frases curtas, "
                    "usando SOMENTE o conteudo do arquivo. Se o arquivo nao tiver a resposta, diga isso. Sem markdown, sem listas, sem asteriscos.")
         pedido = pergunta or "Resuma o arquivo: do que se trata e quais os pontos principais."
-        if _ARQ_CONVERSA["imagem"]:
+        imgs = _ARQ_CONVERSA.get("imagens") or ([_ARQ_CONVERSA["imagem"]] if _ARQ_CONVERSA["imagem"] else [])
+        if imgs:
+            if nome.lower().endswith(".pdf"):
+                sistema += (f" O arquivo e o PDF {nome}; as imagens sao as paginas dele, em ordem. Leia o texto que aparece"
+                            " nelas e repare nas cores, no logo e no layout.")
+                pedido_img = pedido
+            else:
+                pedido_img = pedido if pergunta else "Descreva essa imagem."
             msgs = [{"role": "system", "content": sistema}] + _ARQ_CONVERSA["hist"] + [
-                {"role": "user", "content": pedido if pergunta else "Descreva essa imagem.", "images": [_ARQ_CONVERSA["imagem"]]}]
+                {"role": "user", "content": pedido_img, "images": imgs}]
         else:
             msgs = [{"role": "system", "content": sistema + f"\n\nARQUIVO ({nome}):\n{_ARQ_CONVERSA['texto']}"}] + \
                    _ARQ_CONVERSA["hist"] + [{"role": "user", "content": pedido}]
@@ -2130,11 +2303,32 @@ def _remetente(de: str) -> str:
     return (nome or ende.split("@")[0]).strip().strip('"')
 
 
+# Remetentes automaticos (avisos de sistema, lojas, newsletters) que o filtro "so pessoas" pula
+_GMAIL_AUTOMATICOS = ("noreply", "no-reply", "donotreply", "do-not-reply", "naoresponda", "nao-responda",
+                      "notifications", "notification", "notificacao", "notificacoes", "mailer-daemon", "newsletter")
+
+
+def _gmail_nao_lidos(todos: bool = False) -> list:
+    """Criterio IMAP dos nao lidos. Por padrao so a aba Principal e sem remetentes automaticos
+    (config gmail_so_pessoas; "todos" ou a chave desligada voltam a ler tudo)."""
+    if todos or _config().get("gmail_so_pessoas", True) is False:
+        return ["UNSEEN"]
+    fora = " ".join(f"-from:{x}" for x in _GMAIL_AUTOMATICOS)
+    return ["X-GM-RAW", f'"is:unread in:inbox category:primary {fora}"']
+
+
 def _gmail_buscar(criterio, n=5):
     """Devolve os n e-mails mais recentes que casam com o criterio IMAP: [{uid, de, assunto, data, lido}]."""
     m = _gmail_conn()
     try:
-        tipo, dados = m.uid("search", None, *criterio)
+        try:
+            tipo, dados = m.uid("search", None, *criterio)
+            if tipo != "OK":
+                raise imaplib.IMAP4.error(str(dados))
+        except imaplib.IMAP4.error:
+            if criterio[:1] != ["X-GM-RAW"]:
+                raise
+            tipo, dados = m.uid("search", None, "UNSEEN")   # servidor sem a busca do Gmail: le tudo
         uids = (dados[0] or b"").split()[-n:][::-1]
         saida = []
         for u in uids:
@@ -2179,7 +2373,7 @@ def gmail_novos():
     """Para o laco da ilha: devolve notificacoes de e-mails chegados desde a ultima checagem (ou None se nao conectado)."""
     if not gmail_conectado():
         return None
-    lista, _ = _gmail_buscar(["UNSEEN"], n=5)
+    lista, _ = _gmail_buscar(_gmail_nao_lidos(), n=5)
     if _GMAIL_ULTIMO[0] == 0:                    # primeira vez: so marca o ponto de partida
         _GMAIL_ULTIMO[0] = max([x["uid"] for x in lista] + [1])
         return []
@@ -2366,7 +2560,7 @@ def gmail_acao(acao):
         if op == "descartar":
             return gmail_descartar()
         if op == "resumo":
-            lista, total = _gmail_buscar(["UNSEEN"], n=4)
+            lista, total = _gmail_buscar(_gmail_nao_lidos(bool(acao.get("todos"))), n=4)
             if total == 0:
                 return True, "Sua caixa de entrada esta em dia. Nenhum e-mail nao lido."
             partes = [f"Voce tem {total} e-mail{'s' if total > 1 else ''} nao lido{'s' if total > 1 else ''}."]
@@ -2376,7 +2570,7 @@ def gmail_acao(acao):
             _ui("resposta", "E-mails nao lidos|||" + "\n".join(f"{x['de']} - {x['assunto']}" for x in lista) + "|||Gmail")
             return True, " ".join(partes)
         if op in ("ler", "buscar"):
-            crit = ["FROM", f'"{quem}"'] if quem else ["UNSEEN"]
+            crit = ["FROM", f'"{quem}"'] if quem else _gmail_nao_lidos(bool(acao.get("todos")))
             if op == "buscar" and acao.get("texto"):
                 crit = ["TEXT", f'"{str(acao["texto"])[:60]}"']
             lista, _ = _gmail_buscar(crit, n=1)
@@ -2477,10 +2671,26 @@ def duracao_falada(seg: int) -> str:
     return " e ".join(partes) or "0 segundos"
 
 
+_ULTIMO_TIMER = {"id": None, "quando": 0.0}    # para "nao pedi timer, quero lembrete": vira lembrete com o mesmo tempo
+
+
+def _timer_recente_vira_lembrete():
+    """Tira o timer criado ha menos de 3 min e devolve quantos segundos faltavam nele (ou 0)."""
+    if _ULTIMO_TIMER["id"] is None or time.time() - _ULTIMO_TIMER["quando"] > 180:
+        return 0
+    for tm in list(TIMERS):
+        if tm["id"] == _ULTIMO_TIMER["id"]:
+            TIMERS.remove(tm)
+            _ULTIMO_TIMER["id"] = None
+            return max(1, int(tm["fim"] - time.time()))
+    return 0
+
+
 def criar_timer(seg: int, rotulo: str = ""):
     if seg < 1 or seg > 24 * 3600:
         return False, "Escolha um tempo entre 1 segundo e 24 horas."
     TIMERS.append({"id": _prox_timer_id[0], "fim": time.time() + seg, "dur": seg, "rotulo": rotulo.strip()})
+    _ULTIMO_TIMER.update(id=_prox_timer_id[0], quando=time.time())
     _prox_timer_id[0] += 1
     extra = f" para {rotulo.strip()}" if rotulo.strip() else ""
     return True, f"Combinado. Timer de {duracao_falada(seg)}{extra}."
@@ -3205,13 +3415,50 @@ def ata_trello_acao(acao: dict):
         return False, f"Nao consegui ler a ata: {str(e)[:80]}"
     if not texto.strip():
         return False, "A ata veio sem texto legivel."
-    ata = REUNIAO.montar_ata([("ata", texto[:12000])], perguntar)
+    ata = REUNIAO.montar_ata([], perguntar_longo, texto=texto[:12000], limite=_limite_ata())
     n = len(ata.get("tarefas", []))
     if not n:
         return True, "Li a ata, mas nao achei tarefa nenhuma para virar card."
     criados = REUNIAO.tarefas_para_trello(ata, lambda t, p, d: trello_criar(t, "", p, d), caminho)
     ok_n = sum(1 for c, _ in criados if c)
     return ok_n > 0, f"Criei {ok_n} de {n} cards no Trello a partir da ata."
+
+
+_CTX_ATA = 8192
+
+
+def _limite_ata() -> int:
+    """Quanto da transcricao cabe no pedido: o Gemma no PC tem pouco contexto (num_ctx), a nuvem aguenta mais."""
+    try:
+        if cerebro_atual() == "local":
+            return max(3000, (_CTX_ATA - 3200) * 3)
+    except Exception:  # noqa: BLE001
+        pass
+    return 60000
+
+
+def ata_definir_cliente(resposta: str) -> str:
+    """Resposta a "qual e o nome do cliente?": regrava a ata com o cliente no nome do arquivo."""
+    ata, trechos, md_ant, pdf_ant = _ATA_PENDENTE[0]
+    _ATA_PENDENTE[0] = None
+    nome = re.sub(r"^\s*(o\s+)?(nome\s+do\s+)?cliente\s+(e|é|eh|se chama)\s+", "", resposta.strip(), flags=re.I).strip(" .!")
+    if not nome or re.fullmatch(r"(nenhum|sem cliente|nao sei|não sei|pula|deixa)", nome, re.I):
+        return f"Beleza, a ata ficou sem cliente: {pdf_ant}"
+    ata["cliente"] = nome[:1].upper() + nome[1:]
+    md, pdf = REUNIAO.salvar_ata(ata, trechos)
+    for antigo, novo in ((md_ant, md), (pdf_ant, pdf)):   # a versao sem cliente (feita por nos agora ha pouco) sai
+        try:
+            if antigo != novo and os.path.exists(antigo):
+                os.remove(antigo)
+        except OSError:
+            pass
+    _REUNIAO_ATA[0] = (ata, pdf)
+    _ponte_enfileirar("ata", str(ata.get("titulo", "Ata de reuniao")),
+                      {"cliente": ata.get("cliente", ""), "pdf": pdf, "md": md,
+                       "data": ata.get("data", ""), "duracao": ata.get("duracao", ""),
+                       "tarefas": ata.get("tarefas", [])})
+    return (f"Ata do cliente {ata['cliente']} salva em Downloads: {pdf}. "
+            "Quando quiser os cards, me pede para criar no Trello.")
 
 
 def reuniao_acao(acao: dict):
@@ -3240,15 +3487,21 @@ def reuniao_acao(acao: dict):
             trechos = REUNIAO.transcrever(mic, sistema)
             if not trechos:
                 return False, "Nao ouvi nada na gravacao, entao nao montei ata."
-            ata = REUNIAO.montar_ata(trechos, perguntar)
+            ata = REUNIAO.montar_ata(trechos, perguntar_longo, limite=_limite_ata())
             ata["data"] = time.strftime("%d/%m/%Y %H:%M")
-            dur = max(0, time.time() - getattr(g, "inicio", time.time()))
+            dur = g.duracao() if hasattr(g, "duracao") else max(0, time.time() - getattr(g, "inicio", time.time()))
             ata["duracao"] = f"{int(dur // 60)}min {int(dur % 60)}s"
-            _ATA_PENDENTE[0] = (ata, trechos)
-            registrar_chat("jarvis", "Reuniao encerrada. Qual e o nome do cliente?", "reuniao")
+            # salva ja (sem cliente): a ata nunca mais se perde se ninguem responder a pergunta do cliente
+            md, pdf = REUNIAO.salvar_ata(ata, trechos)
+            _ATA_PENDENTE[0] = (ata, trechos, md, pdf)
+            _REUNIAO_ATA[0] = (ata, pdf)
+            n = len(ata.get("tarefas", []))
+            pergunta = (f"Ata pronta e salva em Downloads, com {n} tarefa(s). Qual e o nome do cliente? "
+                        "Responde no chat ou fala: Jarvis, o cliente e tal.")
+            registrar_chat("jarvis", pergunta, "reuniao")
             if ABRIR_CHAT[0]:
                 ABRIR_CHAT[0]()
-            return True, "Reuniao encerrada. Qual e o nome do cliente?"
+            return True, pergunta
         if op == "entrar":
             link = str(acao.get("link", ""))
             if not link:
@@ -3285,6 +3538,8 @@ def _copiar_texto(texto: str) -> bool:
         import ctypes
         u, k = ctypes.windll.user32, ctypes.windll.kernel32
         k.GlobalAlloc.restype = ctypes.c_void_p
+        k.GlobalAlloc.argtypes = [ctypes.c_uint, ctypes.c_size_t]
+        k.GlobalUnlock.argtypes = [ctypes.c_void_p]
         k.GlobalLock.restype = ctypes.c_void_p
         k.GlobalLock.argtypes = [ctypes.c_void_p]
         u.SetClipboardData.restype = ctypes.c_void_p
@@ -3309,6 +3564,67 @@ def _copiar_texto(texto: str) -> bool:
         return False
 
 
+_JANELA_ALVO = [0]   # onde o cursor de texto estava antes do OCR (para colar la depois)
+
+
+def lembrar_janela() -> None:
+    """Guarda a janela em foco agora, se nao for o proprio Jarvis (ilha, recorte, chat)."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+        u = ctypes.windll.user32
+        u.GetForegroundWindow.restype = wintypes.HWND
+        h = u.GetForegroundWindow()
+        if not h:
+            return
+        pid = wintypes.DWORD()
+        u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        if pid.value == os.getpid():
+            return
+        cls = ctypes.create_unicode_buffer(64)
+        u.GetClassNameW(h, cls, 64)
+        if cls.value in ("Progman", "WorkerW", "Shell_TrayWnd"):   # area de trabalho / barra: nao tem onde colar
+            _JANELA_ALVO[0] = 0
+            return
+        _JANELA_ALVO[0] = h
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def colar_na_janela() -> bool:
+    """Volta para a janela guardada e aperta Ctrl+V. False quando nao ha onde colar (ou o ajuste esta desligado)."""
+    h = _JANELA_ALVO[0]
+    _JANELA_ALVO[0] = 0
+    if not h or sys.platform != "win32" or _config().get("ocr_colar", True) is False:
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+        u = ctypes.windll.user32
+        u.IsWindow.argtypes = [wintypes.HWND]
+        u.SetForegroundWindow.argtypes = [wintypes.HWND]
+        u.IsIconic.argtypes = [wintypes.HWND]
+        u.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+        if not u.IsWindow(h):
+            return False
+        if u.IsIconic(h):
+            u.ShowWindow(h, 9)                          # SW_RESTORE
+        u.keybd_event(0x12, 0, 0, 0)                     # Alt solto: o Windows deixa trocar o foco
+        u.keybd_event(0x12, 0, 2, 0)
+        u.SetForegroundWindow(h)
+        time.sleep(0.25)
+        u.GetForegroundWindow.restype = wintypes.HWND
+        if u.GetForegroundWindow() != h:
+            return False
+        import jarvis_teclas
+        return jarvis_teclas.apertar("ctrl+v")
+    except Exception as e:  # noqa: BLE001
+        print("[ocr] nao consegui colar:", str(e)[:100])
+        return False
+
+
 def ocr_acao(acao: dict):
     try:
         import jarvis_ocr as OCR
@@ -3320,11 +3636,14 @@ def ocr_acao(acao: dict):
             return False, "Solta uma imagem na ilha primeiro, ai eu leio ela."
         texto = OCR.ocr_imagem(caminho)
     else:
+        lembrar_janela()
         _ui("pensando", "Lendo a tela...")
         texto = OCR.ocr_tela()
     if not texto:
         return False, "Nao achei texto legivel ai. Confere se o OCR do Windows tem o portugues instalado."
-    copiado = " Ja copiei para voce colar onde quiser." if _copiar_texto(texto) else ""
+    copiado = ""
+    if _copiar_texto(texto):
+        copiado = " Ja colei onde voce estava." if colar_na_janela() else " Ja copiei, e so colar onde quiser."
     _ui("resposta", f"Texto lido|||{texto[:1500]}|||OCR")
     return True, f"Li {len(texto.split())} palavras.{copiado}"
 
@@ -3407,7 +3726,7 @@ def _emails_novos() -> str:
     if not gmail_conectado():
         return ""
     try:
-        lista, total = _gmail_buscar(["UNSEEN"], 2)
+        lista, total = _gmail_buscar(_gmail_nao_lidos(), 2)
     except Exception:  # noqa: BLE001
         return ""
     if not total:
@@ -3973,7 +4292,7 @@ def todoist_acao(acao: dict):
 
 _PALAVRA_OK = {"timer": "Timer ligado", "timer_cancelar": "Cancelado", "nota": "Anotado", "trocar_voz": "Voz trocada",
                "audio_trocar": "Áudio trocado", "letra_notch": "Pronto", "tocar_spotify": "Tocando", "tocar_youtube": "Tocando",
-               "abrir_app": "Abrindo", "memoria": "Guardado", "rotina": {"executar": "Rotina ligada", "criar": "Rotina salva", "apagar": "Apagada"}, "habito": {"agua_add": "Anotado", "agua_meta": "Meta salva", "foco_iniciar": "Foco ligado", "foco_parar": "Foco encerrado", "lembrete_criar": "Lembrete salvo", "lembrete_em": "Lembrete salvo", "lembrete_apagar": "Apagado", "tomei": "Confirmado"}, "abrir_site": "Abrindo", "gmail": {"enviar": "Enviado", "rascunho": "Rascunho pronto", "ajustar": "Rascunho ajustado", "descartar": "Descartado"}, "midia": "Feito", "claude_perm": "Feito",
+               "abrir_app": "Abrindo", "memoria": "Guardado", "video": "Vídeo", "rotina": {"executar": "Rotina ligada", "criar": "Rotina salva", "apagar": "Apagada"}, "habito": {"agua_add": "Anotado", "agua_meta": "Meta salva", "agua_intervalo": "Lembrete de água", "foco_iniciar": "Foco ligado", "foco_parar": "Foco encerrado", "lembrete_criar": "Lembrete salvo", "lembrete_em": "Lembrete salvo", "lembrete_apagar": "Apagado", "tomei": "Confirmado"}, "abrir_site": "Abrindo", "gmail": {"enviar": "Enviado", "rascunho": "Rascunho pronto", "ajustar": "Rascunho ajustado", "descartar": "Descartado"}, "midia": "Feito", "claude_perm": "Feito",
                "trello": {"arquivo": "Enviado", "criar": "Anotado", "mover": "Movido", "concluir": "Concluída"}}
 
 
@@ -4132,7 +4451,7 @@ def _rotulo_original(fala: str, rotulo: str) -> str:
 def _lemb_rotulo(resto: str) -> str:
     """O que lembrar, depois de tirar o comando e o tempo: 'me lembra de ligar pro joao' -> 'ligar pro joao'."""
     s = re.sub(r"\s+", " ", resto).strip(" .,;:!?-")
-    soltos = r"(?:jarvis|por favor|pfv|me|eu|cria\w*|crie|pon\w+|poe|faz|fazer|agenda\w*|anota\w*|um|uma|o|lembrete\w*|lembrar|lembra\w*|lembre|avisar|avisa\w*|avise|chamar|chama\w*|chame|cutuc\w*|que|de|do|para|pra|ai|entao|e|a|as)"
+    soltos = r"(?:jarvis|por favor|pfv|me|eu|quero|queria|preciso|gostaria|cria\w*|crie|pon\w+|poe|faz|fazer|agenda\w*|anota\w*|um|uma|o|lembrete\w*|lembrar|lembra\w*|lembre|avisar|avisa\w*|avise|chamar|chama\w*|chame|cutuc\w*|que|de|do|para|pra|ai|entao|e|a|as)"
     for _ in range(8):
         novo = re.sub(rf"^\W*{soltos}\b\W*", "", s)
         if novo == s:
@@ -4160,7 +4479,15 @@ def _lembrete_atalho(fala: str, t: str, ok: str):
             if horas or HAB.parse_data(fala):
                 return f"{ok}", {"tipo": "habito", "op": "lembrete_criar", "fala": f"me lembra de {texto} {fala}"}
         return None
-    if not _RE_LEMB_QUER.search(t) or _RE_LEMB_TIMER.search(t):
+    # "eu nao pedi timer, quero lembrete de...": a reclamacao do timer nao conta como pedido de timer
+    corrigiu_timer = bool(re.search(r"\bnao\s+(pedi|solicitei|quero|queria|falei|mandei)\s+(um\s+|o\s+|de\s+)?(timer|temporizador|cronometro)\b", t))
+    if corrigiu_timer:
+        t = re.sub(r"\b(eu\s+)?nao\s+(pedi|solicitei|quero|queria|falei|mandei)\s+(um\s+|o\s+|de\s+)?(timer|temporizador|cronometro)\b,?", " ", t)
+        fala = re.sub(r"(?i)\b(eu\s+)?n[aã]o\s+(pedi|solicitei|quero|queria|falei|mandei)\s+(um\s+|o\s+|de\s+)?(timer|temporizador|cron[oô]metro)\b,?", " ", fala)
+    # "alarme de prioridade maxima as 15h", "coloca um alarme urgente daqui a 10 minutos": alarme que apita ate clicar
+    prio = bool(HAB is not None and getattr(HAB, "_RE_PRIORIDADE", None) and HAB._RE_PRIORIDADE.search(t))
+    alarme_forte = prio and bool(re.search(r"\b(alarme|alarmes|despertador|desperta)\b", t))
+    if not alarme_forte and (not _RE_LEMB_QUER.search(t) or _RE_LEMB_TIMER.search(t)):
         return None
     # "manda uma mensagem pra mim no WhatsApp com o lembrete de ...": e mensagem, nao lembrete do Jarvis
     # ("me lembra de mandar mensagem pro Ze" continua lembrete)
@@ -4170,14 +4497,28 @@ def _lembrete_atalho(fala: str, t: str, ok: str):
     if re.search(r"\b(voce|tu|vc)\s+(me\s+)?(lembra|lembrou)\b|\bse lembra\b", t):
         return None
     seg, resto = _lemb_relativo(t)
+    if prio:      # "de urgencia", "com prioridade maxima" saem do rotulo (a marca volta no fim, padronizada)
+        resto = HAB._RE_PRIORIDADE.sub(" ", resto)
+    if alarme_forte:
+        resto = re.sub(r"\b(coloca|coloque|colocar|cria|crie|criar|poe|bota|liga|ativa|programa|programar|marca|marcar)\b|\b(um|o)?\s*(alarme|despertador)\b", " ", resto)
     rotulo = _lemb_rotulo(resto)
+    if prio and rotulo and not HAB._RE_PRIORIDADE.search(_sem_acento(rotulo).lower()):
+        rotulo += " com prioridade maxima"   # o rotulo leva a marca: e por ela que o alarme forte e ligado
     if seg and rotulo:
         return f"{ok}", {"tipo": "habito", "op": "lembrete_em", "texto": _rotulo_original(fala, rotulo), "seg": seg}
+    if seg and prio:                         # "alarme urgente daqui a 10 minutos" sem dizer do que
+        return f"{ok}", {"tipo": "habito", "op": "lembrete_em", "texto": "Alarme com prioridade maxima", "seg": seg}
     if seg:                                  # "me avisa em 5 minutos": sem o que lembrar, vira um timer comum
         return f"{ok}", {"tipo": "timer", "segundos": seg, "rotulo": ""}
     horas, _sp = HAB.parse_horas(fala)
     data = HAB.parse_data(fala)
     recorr = re.search(r"\b(todo dia|todos os dias|diariamente|toda|todas|todo)\b", t)
+    if not (horas or data or recorr) and rotulo and (corrigiu_timer or prio):
+        # sem horario, logo depois de um timer ("nao pedi timer, quero lembrete de tirar o refri"):
+        # o timer vira esse lembrete, com o tempo que faltava
+        falta = _timer_recente_vira_lembrete()
+        if falta:
+            return f"{ok}", {"tipo": "habito", "op": "lembrete_em", "texto": _rotulo_original(fala, rotulo), "seg": falta}
     if horas or data or recorr:
         return f"{ok}", {"tipo": "habito", "op": "lembrete_criar", "fala": fala}
     if re.search(r"\b(me lembr\w*|lembrete\w*)\b", t):
@@ -4471,6 +4812,12 @@ def rotina_executar(nome: str) -> str:
                             if not zap_esperar(acao, str(det or texto)):
                                 return
                             continue
+                        if tipo == "noticias" and ok:
+                            fim = time.time() + 300
+                            time.sleep(1.0)
+                            while NOTICIAS["ativo"] and time.time() < fim:
+                                time.sleep(0.3)
+                            continue
                         falar_isto = (not ok) or tipo in _ROT_INFO_TIPOS or (
                             tipo in ("trello", "todoist") and acao.get("op") in ("resumo", "lista", "ver")) or (
                             tipo == "habito" and acao.get("op") in ("agua_status", "foco_status", "lembretes"))
@@ -4643,7 +4990,7 @@ def _agenda_quando(t: str) -> str:
     return "amanha" if re.search(r"\b(amanha|pra manha|pramanha)\b", t) else "hoje"
 
 
-_VERBO_PEDIDO = (r"(abre|abra|abrir|toca|toque|tocar|coloca|coloque|bota|bote|poe|ponha|reproduz\w*|pesquisa|pesquise|"
+_VERBO_PEDIDO = (r"(abre|abra|abrir|toca|toque|tocar|coloca|coloque|bota|bote|poe|ponha|reproduz\w*|pesquisa|pesquise|faz|faca|"
                  r"procura|busca|pausa|pausar|liga|desliga|manda|mande|envia|aumenta|abaixa|diminui|sobe|muda|troca|"
                  r"cria|crie|adiciona|anota|marca|inicia|comeca|pula|passa|mostra|le|lê|fala|diz|me (?:lembra|fala|diz|mostra))")
 _RE_COMPOSTO = re.compile(r"\b(?:e|e depois|depois|e tambem|e ja|e ai|ai|entao)\s+(?:me\s+|ja\s+|tambem\s+)?"
@@ -4653,8 +5000,117 @@ _RE_COMECA_PEDIDO = re.compile(r"^\s*(?:jarvis\W*\s*)?(?:por favor\s*)?" + _VERB
 
 def _pedido_composto(t: str) -> bool:
     """'abre o claude e toca iron man' = dois pedidos; 'toca chitaozinho e xororo' = um (depois do 'e' nao vem verbo)."""
-    t = _sem_acento(t)
-    return bool(_RE_COMECA_PEDIDO.search(t) and _RE_COMPOSTO.search(t))
+    t = _sem_acento(t).lower()
+    if _RE_COMECA_PEDIDO.search(t) and _RE_COMPOSTO.search(t):
+        return True
+    # "Spotify, toque minha playlist, depois abra o YouTube": comeca pelo app, mas tem um pedido antes do "depois"
+    m = re.search(r"(?:,\s*|\b)(?:e depois|depois|em seguida|e tambem|e ai|entao|tambem)\s*,?\s*(?:me\s+|ja\s+)?"
+                  + _VERBO_PEDIDO + r"\b", t)
+    if m and re.search(r"\b" + _VERBO_PEDIDO + r"\b", t[:m.start()]):
+        return True
+    return False
+
+
+# perguntas sobre coisas que mudam (jogo, placar, noticia, preco): a busca responde; o cerebro sozinho nao sabe
+_RE_ATUAL = re.compile(r"\b(placar|resultado do jogo|ultimo jogo|proximo jogo|jogo d[oa]s? |quanto (foi|ficou|esta|ta) o jogo|"
+                       r"quem ganhou|quem venceu|quem joga|quando joga|que horas joga|tabela do|classificacao do|"
+                       r"noticias? (sobre|de|do|da)|o que aconteceu (com|no|na)|lancamento d[oa]|quanto custa|preco d[oa]|"
+                       r"cotacao d[oa]|quem morreu|quem e o (atual|novo)|ultimas noticias)")
+
+
+def _sem_acesso(texto: str) -> bool:
+    """O cerebro respondeu que nao sabe coisa atual? Entao a busca tenta."""
+    t = _sem_acento((texto or "").lower())
+    return bool(re.search(r"(nao tenho acesso|tempo real|nao consigo acessar|nao tenho informac|pesquis\w* no google|"
+                          r"nao sei (o|qual) (resultado|placar)|meu conhecimento|nao posso ver)", t))
+
+
+def _partes_pedido(fala: str) -> list:
+    """'abra o Spotify, toque minha playlist, depois abre o YouTube e abre o Claude' -> uma parte por pedido.
+    So corta antes de um verbo de pedido que vem depois de virgula ou de 'e / depois / em seguida / entao'."""
+    if not _pedido_composto(fala):
+        return [fala]
+    corte = re.compile(r"(?:\s*,\s*|\s+)(?:(?:e\s+)?depois\s+|em seguida\s+|e\s+tambem\s+|e\s+ai\s+|entao\s+|e\s+)?"
+                       r"(?=" + _VERBO_PEDIDO + r"\b)", re.I)
+    base = _sem_acento(fala).lower()
+    pos = [m.start() for m in corte.finditer(base) if m.start() > 0 and (m.group(0).strip() or "")]
+    partes, ini = [], 0
+    for p in pos:
+        pedaco = fala[ini:p].strip(" ,.;")
+        if pedaco:
+            partes.append(pedaco)
+        ini = p
+    resto = re.sub(r"^\s*,?\s*(?:e\s+)?(?:depois|em seguida|tambem|ai|entao|e)?\s+", "", fala[ini:]).strip(" ,.;")
+    if resto:
+        partes.append(resto)
+    # "Spotify, toque minha playlist": a primeira parte e so o app; vai junto com o pedido seguinte
+    if len(partes) >= 2 and not re.search(r"\b" + _VERBO_PEDIDO + r"\b", _sem_acento(partes[0]).lower()):
+        partes = [partes[1] + " no " + partes[0]] + partes[2:]
+    limpas = []
+    for pt in partes:
+        pt = re.sub(r"^(?:e\s+)?(?:depois|em seguida|e tambem|e ai|entao|e)\s+", "", pt, flags=re.I).strip(" ,.;")
+        if pt:
+            limpas.append(pt)
+    return limpas if len(limpas) >= 2 else [fala]
+
+
+# ------------------------------------------------------------------ baixar video por link
+VIDEO_ESTADO: dict = {}
+
+
+def _video_ui() -> None:
+    _ui("video", json.dumps(VIDEO_ESTADO, ensure_ascii=False))
+
+
+def video_link(url: str, modo: str = "perguntar"):
+    """Link de video colado: mostra o cartao com titulo e miniatura; 'video'/'audio' ja comeca a baixar."""
+    if VIDEO is None or not url:
+        return False, "Nao consigo baixar videos agora."
+    VIDEO_ESTADO.clear()
+    VIDEO_ESTADO.update(url=url, titulo="Carregando…", plataforma=VIDEO.plataforma(url), duracao="", img="",
+                        fase="escolher", pct=0.0, arquivo="", erro="", audio=False)
+    _video_ui()
+
+    def info():
+        try:
+            d = VIDEO.informacoes(url)
+            if VIDEO_ESTADO.get("url") == url:
+                VIDEO_ESTADO.update(d)
+        except Exception as e:  # noqa: BLE001
+            if VIDEO_ESTADO.get("url") == url and VIDEO_ESTADO.get("fase") == "escolher":
+                VIDEO_ESTADO.update(titulo="Vídeo do " + (VIDEO_ESTADO.get("plataforma") or "link"))
+            print("[video] sem informacoes:", str(e)[:120])
+        _video_ui()
+    threading.Thread(target=info, daemon=True).start()
+    if modo in ("video", "audio"):
+        video_baixar(modo == "audio")
+        return True, "Baixando " + ("o audio." if modo == "audio" else "o video.")
+    return True, "Quer o video ou so o audio?"
+
+
+def video_baixar(so_audio: bool = False) -> None:
+    """Chamado pelos botoes do cartao. Baixa em segundo plano e atualiza a barra de progresso."""
+    url = VIDEO_ESTADO.get("url")
+    if VIDEO is None or not url or VIDEO_ESTADO.get("fase") == "baixando":
+        return
+    VIDEO_ESTADO.update(fase="baixando", pct=0.0, audio=bool(so_audio), erro="")
+    _video_ui()
+
+    def prog(pct):
+        if pct - VIDEO_ESTADO.get("pct", 0) >= 1 or pct >= 100:
+            VIDEO_ESTADO["pct"] = pct
+            _video_ui()
+
+    def rodar():
+        try:
+            caminho = VIDEO.baixar(url, so_audio, prog)
+            VIDEO_ESTADO.update(fase="pronto", pct=100.0, arquivo=caminho)
+            print("[video] salvo em", caminho)
+        except Exception as e:  # noqa: BLE001
+            VIDEO_ESTADO.update(fase="erro", erro=str(e)[:140])
+            print("[video] erro:", str(e)[:160])
+        _video_ui()
+    threading.Thread(target=rodar, daemon=True).start()
 
 
 def atalho_direto(fala: str):
@@ -4668,6 +5124,14 @@ def atalho_direto(fala: str):
             if ROT.frase_bate(r, t):
                 return f"{ok}", {"tipo": "rotina", "op": "executar", "nome": r["nome"]}
 
+    # link de video colado (YouTube, Instagram, TikTok, X...): cartao "Baixar video / So o audio"
+    if VIDEO is not None:
+        link = VIDEO.achar_link(fala)
+        if link:
+            modo = "audio" if re.search(r"\b(audio|mp3|musica|som)\b", t) else (
+                "video" if re.search(r"\b(baix\w*|download|salv\w*)\b", t) else "perguntar")
+            return f"{ok}", {"tipo": "video", "url": link, "modo": modo}
+
     # varios pedidos na mesma frase ("abre o Claude e toca Iron Man no Spotify"): os atalhos so entendem um,
     # entao o cerebro monta a lista de acoes
     if _pedido_composto(t):
@@ -4680,6 +5144,15 @@ def atalho_direto(fala: str):
             r_calc = CALC.responder(t)
         except Exception:  # noqa: BLE001
             r_calc = None
+        try:     # cartao da calculadora com o resultado (o mesmo que foi aparecendo enquanto voce falava)
+            viva = CALC.conta_ao_vivo(t) if hasattr(CALC, "conta_ao_vivo") else None
+        except Exception:  # noqa: BLE001
+            viva = None
+        if viva and viva.get("pronta"):
+            CALC_MODO[0] = 0.0
+            _ui("calc_vivo", json.dumps({**viva, "final": True}, ensure_ascii=False))
+            v = viva["valor"]
+            r_calc = "Essa conta não dá: divisão por zero." if v == "divisão por zero" else f"Dá {v}."
         if r_calc:
             _ui("ok", "Calculado")
             return r_calc, {"tipo": "nada"}
@@ -4713,6 +5186,21 @@ def atalho_direto(fala: str):
     if re.search(r"\b(comprime|compacta|zipa)\b", t) and ARQUIVO_ATUAL[0]:
         return f"{ok}", {"tipo": "shelf", "op": "converter", "formato": "zip"}
     if re.match(r"^(o que (e|sao|significa)|quem (e|foi|sao|ganhou|descobriu|inventou)|quando (foi|aconteceu|nasceu)|onde (fica|nasceu)|quanto (custa|vale|e)|qual (e|foi|era) (a|o) |como (se )?(faz|funciona|fazer)|me explica|explica|por que|me fala sobre|fala sobre|conta sobre)", t) and not re.search(r"\b(voce|jarvis|seu nome|minha|meu)\b", t):
+        return f"{ok} Um instante.", {"tipo": "responder", "consulta": t}
+    # "pergunta pro ChatGPT X": abre o ChatGPT numa janelinha com a pergunta (gratis; a resposta fica la)
+    _verbo = r"(?:pergunta|pergunte|perguntar|pesquisa|pesquise|pesquisar|busca|busque|buscar|procura|procure|procurar|ve|veja|ver|abre|abra)"
+    _gpt = r"(?:o\s+)?(?:t?chat\s?(?:g\s?p?\s?t|j\s?p\s?t|gp)|gpt)"   # a voz escreve "chat GT", "chat GPT", "chatgpt"...
+    m = (re.match(rf"^{_verbo}\s+(?:(?:pro|para o|pra|ao|no|com o|la no)\s+)?{_gpt}\s*(?:sobre\s+|se\s+|por\s+)?(.+)$", t)
+         or re.match(rf"^(?:{_verbo}\s+)?(.+?)\s+(?:no|pro|com o|pelo|ao)\s+{_gpt}$", t))
+    if m and m.group(1).strip():
+        termo = m.group(1).strip()
+        orig = unicodedata.normalize("NFC", fala).lower().strip(" .!?,;")
+        if len(orig) == len(t):                      # devolve os acentos ("pão", "França") para o ChatGPT
+            termo = orig[m.start(1):m.end(1)].strip()
+        return f"{ok} Abrindo o ChatGPT.", {"tipo": "pesquisar", "site": "chatgpt", "termo": termo, "popup": True}
+    if re.match(rf"^{_verbo}\s+(?:o\s+)?{_gpt}$", t):             # "abre o ChatGPT" sem pergunta
+        return f"{ok} Abrindo o ChatGPT.", {"tipo": "abrir_site", "alvo": "https://chatgpt.com"}
+    if _RE_ATUAL.search(t) and not re.search(r"\b(voce|jarvis|minha|meu|meus|minhas|lembrete|alarme|timer)\b", t):
         return f"{ok} Um instante.", {"tipo": "responder", "consulta": t}
     m = re.match(r"^(?:pesquisa|pesquisar|busca|buscar|procura|procurar)\s+(.+)$", t)
     if m:
@@ -5019,6 +5507,21 @@ def atalho_direto(fala: str):
                 return f"{ok}", {"tipo": "habito", "op": "alarme_ok"}
         if re.search(r"\b(tomei|ja tomei|acabei de tomar)\b.*\b(remedio|remedios|comprimido|medicacao|vitamina|pilula|insulina|antibiotico)\b", t):
             return f"{ok}", {"tipo": "habito", "op": "tomei"}
+        if re.search(r"\bagua\b", t) and re.search(r"\b(lembr\w*|avis\w*)\b", t):
+            if re.search(r"\b(para|pare|parar|desliga|desligar|nao precisa|chega|sem)\b", t):
+                return f"{ok}", {"tipo": "habito", "op": "agua_intervalo", "min": 0}
+            td = _num_digitos(t)
+            m = re.search(r"\ba cada\s+(\d+|uma|meia)?\s*(min\w*|hora\w*)", td)
+            faixa = re.search(r"\bd[ao]s?\s+(\d{1,2})(?:\s*h\w*)?\s+(?:as|ate|a)\s+(\d{1,2})\b", td)
+            if m or faixa or not re.search(r"\b(as|amanha|hoje|daqui|em)\s+\d", td):
+                acao = {"tipo": "habito", "op": "agua_intervalo", "min": -1}     # -1 = mantem o intervalo de hoje (ou 1 h)
+                if m:
+                    q = m.group(1) or "1"
+                    n = 1 if q == "uma" else 0.5 if q == "meia" else int(q)
+                    acao["min"] = int(n * 60) if m.group(2).startswith("hora") else int(n)
+                if faixa and int(faixa.group(1)) < int(faixa.group(2)) <= 24:
+                    acao["inicio"], acao["fim"] = int(faixa.group(1)), int(faixa.group(2))
+                return f"{ok}", acao
         if re.search(r"\b(agua|copo|copos|garrafa|litro|litros|ml|mililitros)\b", t) or re.search(r"\b(bebi|tomei)\b", t):
             if re.search(r"\b(meta|objetivo)\b", t) and re.search(r"\b(agua|bebida)\b", t):
                 ml = HAB.parse_ml(t)
@@ -5120,9 +5623,10 @@ def atalho_direto(fala: str):
         if re.search(r"\b(fecha|fechar|para|parar|chega|encerra|encerrar|cancela)\b", t) and re.search(r"\b(noticia|noticias|leitura)\b", t):
             noticias_fechar()
             return f"{ok}", {"tipo": "nada"}
-        if re.search(r"\b(proxima|proximo|pula|pular|avanca|seguinte)\b", t) and re.search(r"\b(noticia|noticias|essa|esse|essa ai)\b", t):
+        if re.search(r"\b(proxima|proximo|pula|pular|pule|passa|avanca|seguinte)\b", t) and not re.search(
+                r"\b(musica|faixa|som|spotify|video)\b", t) and len(t.split()) <= 5:
             noticias_proxima()
-            return f"{ok}", {"tipo": "nada"}
+            return "", {"tipo": "nada"}           # sem "ta na mao": a proxima noticia ja comeca
     # resumo do dia, clima e noticias
     if re.search(r"\b(resumo do dia|resumo da manha|resumo de hoje|briefing|como esta meu dia|o que tem pra hoje)\b", t):
         return f"{ok} Um instante.", {"tipo": "resumo_dia"}
@@ -5467,6 +5971,10 @@ def _executar_varias(acoes: list):
     """Varios pedidos na mesma frase, um depois do outro, na ordem falada. Devolve (tudo_ok, texto): o texto junta
     as respostas que precisam ser faladas (clima, conta...) e diz com honestidade o que falhou."""
     falas, falhas, feitas = [], [], 0
+    acoes = [a for a in acoes if isinstance(a, dict)]
+    # "abre o Spotify" + "toca minha playlist": o tocar ja abre o Spotify e da o play; abrir antes so atrapalhava
+    if any(a.get("tipo") == "tocar_spotify" for a in acoes):
+        acoes = [a for a in acoes if not (a.get("tipo") == "abrir_app" and "spotify" in str(a.get("alvo", "")).lower())]
     for i, sub in enumerate(acoes[:MAX_ACOES_SEGUIDAS]):
         if not isinstance(sub, dict) or sub.get("tipo") == "varias":
             continue
@@ -5481,8 +5989,8 @@ def _executar_varias(acoes: list):
         feitas += 1
         if sub.get("tipo") in ACOES_COM_RESPOSTA and det:
             falas.append(str(det).strip())
-        if sub.get("tipo") == "abrir_app" and i < len(acoes) - 1:
-            time.sleep(1.5)                          # da tempo do programa abrir antes do proximo passo
+        if sub.get("tipo") in ("abrir_app", "tocar_spotify", "abrir_site") and i < len(acoes) - 1:
+            time.sleep(2.0)                          # da tempo do programa abrir antes do proximo passo
     if falhas:
         inicio = "Fiz parte do que você pediu. " if feitas else ""
         return False, (inicio + " ".join(falas + falhas)).strip()
@@ -5554,6 +6062,8 @@ def executar_acao(acao):
             if r and r[0]:
                 _cartao_musica_depois()
             return r
+        if tipo == "video":
+            return video_link(str(acao.get("url", "")), str(acao.get("modo", "perguntar")))
         if tipo == "tocar_youtube":
             return tocar_youtube(acao)
         if tipo == "timer":
@@ -5594,6 +6104,8 @@ def executar_acao(acao):
                 return HAB.agua_add(int(acao.get("ml", 0)))
             if op == "agua_status":
                 return HAB.agua_status()
+            if op == "agua_intervalo":
+                return HAB.agua_intervalo(int(acao.get("min", 60)), acao.get("inicio"), acao.get("fim"))
             if op == "agua_meta":
                 return HAB.agua_meta(int(acao.get("ml", 0)))
             if op == "foco_iniciar":
@@ -5682,7 +6194,7 @@ def executar_acao(acao):
     return False, "Nao sei fazer essa acao ainda."
 
 
-MAX_ACOES_SEGUIDAS = 4
+MAX_ACOES_SEGUIDAS = 6
 
 
 def _juntar_acoes(acao):
@@ -5786,6 +6298,14 @@ def microfones():
         return []
 
 
+CALC_MODO = [0.0]     # ate quando qualquer fala vale como conta ("Jarvis, calcule" abre a calculadora)
+_RE_SO_CALCULE = re.compile(
+    r"(?:(?:me\s+)?(?:ajuda|ajude)\s+(?:a|com)\s+)?(?:(?:abre|abrir|abra|mostra|liga|usa|quero|preciso)\s+(?:de\s+)?(?:a\s+|uma\s+)?)?"
+    r"(?:(?:um|uma)\s+)?(?:calcule|calcula|calcular|calculadora|calculo|conta|continha|"
+    r"(?:faz|faca|fazer|faça|resolve|resolva)\s+(?:um|uma|uns|umas|essa|esse|a|o)?\s*(?:calculo|calculos|conta|contas|continha|continhas))"
+    r"(?:\s+(?:ai|ae|pra mim|para mim|por favor|rapidinho|rapido|ai pra mim))*")
+
+
 class Ouvinte:
     """Microfone sempre aberto: nada do que voce fala se perde entre uma resposta e outra."""
 
@@ -5794,6 +6314,7 @@ class Ouvinte:
         self.mostrar = lambda: True     # a ilha so reage quando isto devolve True (depois de ouvir o nome)
         self.ruido = VOLUME_MINIMO
         self._t_reabriu = 0.0
+        self._reaberturas = 0        # reaberturas seguidas sem som (a espera entre elas dobra)
         self._mudos = 0              # quantas vezes seguidas o microfone voltou mudo depois de reabrir
         self.dispositivo = _mic_escolhido()  # config "microfone": parte do nome; None = padrao do Windows
         self.stream = self._novo_stream()
@@ -5828,27 +6349,33 @@ class Ouvinte:
 
     def reabrir(self, motivo: str = "") -> None:
         """Fecha e abre o microfone de novo (dispositivo travou, trocou ou ficou mudo). No maximo 1 vez por minuto."""
-        if time.time() - self._t_reabriu < 60:
+        # Microfone mudo de verdade (desligado, headset fora) fazia o Jarvis reabrir o audio a cada minuto por horas;
+        # reiniciar o PortAudio tantas vezes derrubava o programa (erro 0xC0000374). Agora espera cada vez mais:
+        # 1, 2, 4, 8 min... ate 15 min entre as tentativas, e so reinicia o PortAudio se abrir o microfone falhar.
+        espera = min(60 * (2 ** min(self._reaberturas, 4)), 900)
+        if time.time() - self._t_reabriu < espera:
             return
         self._t_reabriu = time.time()
+        self._reaberturas += 1
         print(f"\n   (microfone sem sinal{': ' + motivo if motivo else ''}; reabrindo)")
         try:
             self.stream.stop()
             self.stream.close()
         except Exception:  # noqa: BLE001
             pass
-        try:   # atualiza a lista de dispositivos do Windows (microfone USB que caiu e voltou)
-            sd._terminate()
-            sd._initialize()
-        except Exception:  # noqa: BLE001
-            pass
-        try:
-            self.stream = self._novo_stream()
-            self.stream.start()
-            self.limpar()
-            print("   (microfone reaberto)")
-        except Exception as e:  # noqa: BLE001
-            print("   (nao consegui reabrir o microfone:", str(e)[:100], ")")
+        for reiniciar in (False, True):
+            try:
+                if reiniciar:   # atualiza a lista de dispositivos do Windows (microfone USB que caiu e voltou)
+                    sd._terminate()
+                    sd._initialize()
+                self.stream = self._novo_stream()
+                self.stream.start()
+                self.limpar()
+                print("   (microfone reaberto)")
+                return
+            except Exception as e:  # noqa: BLE001
+                if reiniciar:
+                    print("   (nao consegui reabrir o microfone:", str(e)[:100], ")")
 
     def _callback(self, indata, frames, tempo, status):
         if MUDO[0] or DITANDO[0]:
@@ -5858,8 +6385,14 @@ class Ouvinte:
     def iniciar(self):
         self.stream.start()
         print("Calibrando o ruido do ambiente: fique em silencio por 1 segundo...")
-        vols = [float(np.sqrt(np.mean(self.fila.get() ** 2))) for _ in range(10)]
-        self.ruido = max(float(np.mean(vols)), 0.001)
+        vols = []
+        for _ in range(10):       # microfone que nao manda audio nao trava a abertura: espera 3 s e segue
+            try:
+                vols.append(float(np.sqrt(np.mean(self.fila.get(timeout=3) ** 2))))
+            except queue.Empty:
+                print("   (o microfone nao mandou som na abertura; sigo e ajusto depois)")
+                break
+        self.ruido = max(float(np.mean(vols)), 0.001) if vols else 0.001
 
     def parar(self):
         try:
@@ -5876,8 +6409,48 @@ class Ouvinte:
         except queue.Empty:
             pass
 
+    def _parcial(self, fala: list, est: dict) -> None:
+        """Calculadora ao vivo: enquanto voce fala, rele o audio a cada ~0,6 s com o Parakeet (no PC) e, se for
+        uma conta, manda para a ilha. So com o Parakeet (o Groq gastaria um pedido por pedaco) e so quando
+        voce chamou o Jarvis: conversa em volta nao gasta CPU."""
+        if est["parar"] or est["ocupado"] or CALC is None or STT is None or not STT.usar_parakeet():
+            return
+        if len(fala) < 8 or len(fala) > 150 or time.time() - est["t"] < 0.6:     # de 0,8 s a 15 s de fala
+            return
+        if _config().get("calc_ao_vivo", True) is False:
+            est["parar"] = True
+            return
+        est["ocupado"], est["t"] = True, time.time()
+        audio = np.concatenate(fala).copy()
+
+        def run():
+            try:
+                texto = STT.transcrever_parakeet(audio) or ""
+                ouviu, resto = tirar_chamado(texto)
+                if not est["acordado"] and not ouviu:
+                    if len(fala) >= 14:          # 1,4 s sem o nome: nao e com o Jarvis, para de reler
+                        est["parar"] = True
+                    return
+                modo = time.time() < CALC_MODO[0]
+                r = CALC.conta_ao_vivo(resto if ouviu else texto, modo_calc=modo)
+                if r and r.get("expr"):
+                    est["conta"] = True
+                    if r["expr"] != est.get("ultima"):
+                        est["ultima"] = r["expr"]
+                        print(f"   [calc] ao vivo: {r['expr']}" + (f" = {r['valor']}" if r.get("valor") else ""))
+                        _ui("calc_vivo", json.dumps({**r, "final": False}, ensure_ascii=False))
+                elif est.get("conta") is None and len(fala) >= 25 and not modo:
+                    est["parar"] = True          # 2,5 s e nada de conta: e outro pedido (com a calculadora aberta, segue tentando)
+            except Exception:  # noqa: BLE001
+                est["parar"] = True
+            finally:
+                est["ocupado"] = False
+
+        threading.Thread(target=run, daemon=True).start()
+
     def frase(self) -> np.ndarray:
         """Espera voce falar e devolve a fala inteira quando voce faz uma pausa longa."""
+        parcial = {"t": 0.0, "ocupado": False, "parar": True, "acordado": False}
         antes = []
         fala = []
         silencio = 0
@@ -5910,10 +6483,11 @@ class Ouvinte:
             if volume > 3e-4:
                 t_vivo = time.time()
                 self._mudos = 0
+                self._reaberturas = 0
             elif time.time() - t_vivo > 25 and not MUDO[0] and not DITANDO[0]:
                 self._mudos += 1
                 achado = None
-                if self._mudos >= 2 and volume < 2e-5 and _config().get("trocar_microfone_sozinho", True) is not False:
+                if self._mudos == 2 and volume < 2e-5 and _config().get("trocar_microfone_sozinho", True) is not False:
                     try:                       # mudo de novo depois de reabrir: procura outro microfone que esteja captando
                         self.stream.stop()
                         self.stream.close()
@@ -5926,7 +6500,10 @@ class Ouvinte:
                     self._mudos = 0
                     print(f"   (troquei para o microfone: {achado[1]})")
                     _ui("resposta", f"Troquei de microfone|||O anterior estava mudo; agora uso: {achado[1]}.|||Jarvis")
-                self._t_reabriu = 0.0 if self._mudos >= 2 else self._t_reabriu
+                if achado:
+                    self._reaberturas = 0
+                if self._mudos == 2:
+                    self._t_reabriu = 0.0     # a procura acima fechou o microfone: reabre ja
                 self.reabrir("microfone mudo ha 25 s")
                 t_vivo = time.time()
             _medidor(volume, limite, falando)
@@ -5941,9 +6518,11 @@ class Ouvinte:
                         _ui("ouvindo")
                     fala = list(antes)
                     silencio = 0
+                    parcial = {"t": 0.0, "ocupado": False, "parar": False, "acordado": bool(ativo_ui)}
             else:
                 fala.append(b)
                 silencio = silencio + 1 if volume < limite * 0.6 else 0
+                self._parcial(fala, parcial)
                 # fala curta (ex.: so "Jarvis"): termina mais rapido, assim ele responde sem demora
                 fim = 6 if (len(fala) <= 22 and not ativo_ui) else int(SILENCIO_FIM * 10)
                 if silencio >= fim or len(fala) >= FALA_MAXIMA * 10:
@@ -6251,9 +6830,20 @@ GRATIS = ("groq", "gemini")       # "Automatico gratis": as IAs com plano gratis
 
 def cerebro_modo() -> str:
     """O que a pessoa escolheu: 'auto' (Automatico gratis) ou o mesmo que cerebro_atual()."""
+    atual = cerebro_atual()
+    if atual == "jarvis":
+        return "jarvis"
     if "--local" not in sys.argv and _config().get("cerebro") == "auto":
         return "auto"
-    return cerebro_atual()
+    return atual
+
+
+def cerebro_escolher(prov: str) -> None:
+    """Central/primeiro uso: a pessoa escolheu este cerebro. 'jarvis' = IA do Jarvis (sem chave)."""
+    c = _config()
+    c["cerebro"] = prov
+    c["ia_jarvis_escolha"] = prov != "jarvis"
+    _salvar_config(c)
 
 
 def cerebro_atual() -> str:
@@ -6262,6 +6852,10 @@ def cerebro_atual() -> str:
     if "--local" in sys.argv:
         return "local"
     c = _config().get("cerebro")
+    if c == "jarvis" or (c in (None, "", "auto", "groq", "gemini") and not _config().get("ia_jarvis_escolha")):
+        # IA do Jarvis (sem chave) e o padrao; quem escolher outra IA na Central marca "ia_jarvis_escolha"
+        if ia_jarvis_disponivel():
+            return "jarvis"
     if c == "local":
         return "local"
     if c == "auto":
@@ -6312,6 +6906,7 @@ def _registrar_limite(url: str, cab, status: int) -> None:
                 d.clear()
                 d["dia"] = hoje
             d["pedidos"] = int(d.get("pedidos", 0)) + 1
+            d["status"], d["status_t"] = int(status or 0), time.time()   # a Central mostra se a ultima resposta deu certo
             if status == 429:
                 d["erros_limite"] = int(d.get("erros_limite", 0)) + 1
                 d["ultimo_limite"] = time.time()
@@ -6359,7 +6954,9 @@ def limite_conferir(prov: str) -> None:
 
 def _http_json(url, corpo=None, cab=None, timeout=45):
     req = urllib.request.Request(url, data=json.dumps(corpo).encode("utf-8") if corpo is not None else None,
-                                 headers={"content-type": "application/json", **(cab or {})})
+                                 # sem User-Agent o urllib se apresenta como "Python-urllib" e a protecao do Groq
+                                 # (Cloudflare) devolve 403 mesmo com a chave certa; o teste da chave tinha, por isso passava
+                                 headers={"content-type": "application/json", "User-Agent": "Jarvis-desktop/1.0", **(cab or {})})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             if corpo is not None:
@@ -6429,14 +7026,16 @@ def _modelo_nuvem(prov: str) -> str:
     return m
 
 
-_GEMINI_ESPERA = 15                       # s; o Gemini normal responde em 1-3 s
+_GEMINI_ESPERA = 7                        # s; o Gemini normal responde em 1-3 s (15 s deixava a resposta em ~17 s)
 _GEMINI_LEVE = "gemini-flash-lite-latest"  # reserva quando o modelo principal esta lotado
 _GEMINI_LOTADO_ATE = [0.0]                 # ate quando pular o principal (lotou ha menos de 10 min)
 
 
 def _chamar_gemini(mensagens, tokens=400, json_modo=True) -> str:
     sistema = "\n".join(m["content"] for m in mensagens if m["role"] == "system")
-    conteudo = [{"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]}
+    conteudo = [{"role": "model" if m["role"] == "assistant" else "user",
+                 "parts": [{"text": m["content"]}] + [{"inline_data": {"mime_type": _mime_b64(b), "data": b}}
+                                                     for b in (m.get("images") or [])]}
                 for m in mensagens if m["role"] != "system"]
     ger = {"maxOutputTokens": tokens + 1024, "temperature": 0.3}
     if json_modo:
@@ -6445,17 +7044,18 @@ def _chamar_gemini(mensagens, tokens=400, json_modo=True) -> str:
     if sistema:
         corpo["system_instruction"] = {"parts": [{"text": sistema}]}
     cab = {"x-goog-api-key": _chave_prov("gemini")}
+    espera = 60 if _tem_imagens(mensagens) else _GEMINI_ESPERA     # paginas de PDF demoram mais que um "oi"
 
     def pedir(modelo):
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
         ger["thinkingConfig"] = {"thinkingBudget": 0}
         try:   # tenta sem "pensar" (rapido); se o modelo nao aceitar, repete normal
-            return _http_json(url, corpo, cab, timeout=_GEMINI_ESPERA)
+            return _http_json(url, corpo, cab, timeout=espera)
         except RuntimeError as e:
             if "HTTP 400" not in str(e):
                 raise
             ger.pop("thinkingConfig", None)
-            return _http_json(url, corpo, cab, timeout=_GEMINI_ESPERA)
+            return _http_json(url, corpo, cab, timeout=espera)
 
     principal = _modelo_nuvem("gemini")
     if time.time() < _GEMINI_LOTADO_ATE[0] and principal != _GEMINI_LEVE:
@@ -6483,6 +7083,9 @@ def _chamar_gemini(mensagens, tokens=400, json_modo=True) -> str:
 
 def _chamar_openai(mensagens, tokens=400, json_modo=True) -> str:
     modelo = _modelo_nuvem("openai")
+    mensagens = [{"role": m["role"], "content": [{"type": "text", "text": m["content"]}] + [
+                     {"type": "image_url", "image_url": {"url": f"data:{_mime_b64(b)};base64,{b}"}} for b in m["images"]]}
+                 if m.get("images") else m for m in mensagens]
     corpo = {"model": modelo, "messages": mensagens, "max_completion_tokens": tokens + 600}
     if json_modo:
         corpo["response_format"] = {"type": "json_object"}
@@ -6511,17 +7114,68 @@ def _chamar_groq(mensagens, tokens=400, json_modo=True) -> str:
 _AVISO_TROCA = [0.0]
 
 
+_DESCANSO: dict = {}   # prov -> ate quando pular (chave recusada: 30 min; lotada/limite: 2 min)
+
+
+def _fim_chave(prov: str) -> str:
+    return (_chave_prov(prov) or "")[-6:]
+
+
+def _chave_recusada(prov: str) -> bool:
+    """A chave salva dessa IA ja foi recusada (401/403)? Fica de fora ate a pessoa trocar a chave."""
+    fim = _fim_chave(prov)
+    return bool(fim) and (_config().get("ia_chave_recusada") or {}).get(prov) == fim
+
+
+def _por_de_descanso(prov: str, e: BaseException) -> None:
+    if prov == "jarvis":           # a IA do Jarvis cuida da propria fila (cota/login em _chamar_jarvis)
+        return
+    t = str(e).lower()
+    cod = getattr(e, "code", None)
+    if (cod in (401, 403) or " 401" in t or " 403" in t) and ("invalid" in t or "key" in t or cod == 401 or " 401" in t):
+        _DESCANSO[prov] = time.time() + 1800
+        try:     # lembra entre aberturas: nao tenta de novo a cada pedido (cada tentativa atrasava a resposta)
+            c = _config()
+            rec = dict(c.get("ia_chave_recusada") or {})
+            if rec.get(prov) != _fim_chave(prov):
+                rec[prov] = _fim_chave(prov)
+                c["ia_chave_recusada"] = rec
+                _salvar_config(c)
+                nome = _PROVS.get(prov, {}).get("nome", prov)
+                _ui("resposta", f"Chave do {nome} recusada|||O {nome} não aceitou a chave salva. Gere uma nova e troque em "
+                                f"Central > Cérebro. Enquanto isso, uso as outras IAs.|||Cérebro")
+        except Exception:  # noqa: BLE001
+            pass
+    elif cod in (401, 403) or " 401" in t or " 403" in t:
+        _DESCANSO[prov] = time.time() + 1800
+    elif cod in (429, 503) or " 429" in t or " 503" in t or "high demand" in t:
+        _DESCANSO[prov] = time.time() + 120
+
+
 def _nuvens_em_ordem(principal: str) -> list:
-    """O cerebro escolhido primeiro; se ele falhar, as outras IAs com chave salva (troca automatica)."""
-    ordem = [principal] if principal in _PROVS else []
+    """O cerebro escolhido primeiro; se ele falhar, as outras IAs com chave salva (troca automatica).
+    Quem acabou de recusar a chave ou estava lotado fica de fora por um tempo, para nao atrasar cada pedido."""
+    ordem = [principal] if (principal in _PROVS or principal == "jarvis") else []
+    if principal != "jarvis" and ia_jarvis_disponivel() and _config().get("trocar_ia_sozinho", True) is not False:
+        ordem.append("jarvis")          # quem usa a propria chave tem a IA do Jarvis de reserva
     if _config().get("trocar_ia_sozinho", True) is not False:
         ordem += [p for p in ("gemini", "groq", "openai", "claude") if p not in ordem and _chave_prov(p)]
-    return ordem
+    ordem = [p for p in ordem if not _chave_recusada(p)] or ordem
+    agora = time.time()
+    livres = [p for p in ordem if _DESCANSO.get(p, 0) < agora]
+    return livres or ordem
 
 
 def _nuvem_com_reserva(mensagens, tokens, json_modo, principal: str) -> str:
     """Tenta as nuvens em ordem; devolve "" se nenhuma respondeu (quem chama cai no Gemma local)."""
-    for p in _nuvens_em_ordem(principal):
+    ordem = _nuvens_em_ordem(principal)
+    if _tem_imagens(mensagens):          # com imagem, so as que enxergam (o Groq e o Claude daqui nao recebem imagem)
+        ordem = [p for p in ordem if p in ("jarvis", "gemini", "openai")]
+        if principal in ("jarvis", "gemini", "openai") and principal not in ordem:
+            ordem.insert(0, principal)
+        if not ordem and ia_jarvis_disponivel():
+            ordem = ["jarvis"]
+    for p in ordem:
         try:
             if p == "claude":
                 r = _chamar_claude(mensagens, tokens, None if json_modo else "\n\nResponda em portugues do Brasil, direto ao ponto.")
@@ -6530,13 +7184,15 @@ def _nuvem_com_reserva(mensagens, tokens, json_modo, principal: str) -> str:
             if r:
                 if p != principal and time.time() - _AVISO_TROCA[0] > 600:
                     _AVISO_TROCA[0] = time.time()
-                    nome = _PROVS.get(principal, {}).get("nome", "Gemma local") if principal else "Gemma local"
-                    print(f"({nome} falhou: respondi com o {_PROVS[p]['nome']})")
-                    _ui("resposta", f"Troquei de IA|||{nome} não respondeu; usei o {_PROVS[p]['nome']}.|||Cérebro")
+                    print(f"({_nome_prov(principal)} falhou: respondi com o {_nome_prov(p)})")
                 return r
         except Exception as e:  # noqa: BLE001
-            print(f"({_PROVS[p]['nome']} indisponivel: {str(e)[:80]})")
-            _ERROS_CEREBRO.append(f"{_PROVS[p]['nome']}: {_motivo_curto(e)}")
+            print(f"({_nome_prov(p)} indisponivel: {str(e)[:80]})")
+            _ERROS_CEREBRO.append(f"{_nome_prov(p)}: {_motivo_curto(e)}")
+            if p != "jarvis":
+                _por_de_descanso(p, e)
+            elif "cota" not in str(e):
+                _DESCANSO["jarvis"] = time.time() + 60     # servidor fora: tenta de novo em 1 min
     return ""
 
 
@@ -6567,7 +7223,127 @@ def aviso_cerebro_falhou() -> str:
     return base + ". Tente de novo daqui a pouco ou confira a chave na Central, em Cerebro."
 
 
+# ------------------------------------------------ IA do Jarvis (22/12/2026): sem chave, pelo servidor do Jarvis
+IA_JARVIS = {"usados": None, "limite": None, "t": 0.0, "estado": "", "provedor": ""}
+_AVISOS_IA = {}            # aviso -> dia ja mostrado (cota acabou / sem login): uma vez por dia
+
+
+def _conta_mod():
+    try:
+        import jarvis_conta
+        return jarvis_conta
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def ia_jarvis_disponivel() -> bool:
+    """A IA do Jarvis vale para quem entrou na conta do Jarvis (e nao desligou "ia_jarvis" no config)."""
+    if _config().get("ia_jarvis", True) is False:
+        return False
+    c = _conta_mod()
+    try:
+        return bool(c and c.logado())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _aviso_ia_uma_vez(chave: str, titulo: str, texto: str) -> None:
+    hoje = dt.date.today().isoformat()
+    if _AVISOS_IA.get(chave) == hoje:
+        return
+    _AVISOS_IA[chave] = hoje
+    _ui("resposta", f"{titulo}|||{texto}|||Cérebro")
+
+
+def _amanha_meia_noite() -> float:
+    a = dt.datetime.combine(dt.date.today() + dt.timedelta(days=1), dt.time(0, 1))
+    return a.timestamp()
+
+
+_TIPO_PEDIDO = threading.local()   # "rapido" | "pensar" | "longo": o servidor escolhe a IA por isso
+
+
+def tipo_pedido(tipo: str):
+    """Marca o tipo do proximo pedido ao cerebro nesta thread (o servidor manda cada tipo para a IA certa)."""
+    _TIPO_PEDIDO.v = tipo
+
+
+def _chamar_jarvis(mensagens, tokens=400, json_modo=True) -> str:
+    """Pede ao servidor do Jarvis (Supabase, funcao "cerebro"). Ele confere o login e a cota do dia e usa as IAs
+    gratis do dono (Groq, Gemini, OpenRouter), trocando sozinho se uma estiver lotada."""
+    c = _conta_mod()
+    if c is None:
+        raise RuntimeError("conta indisponivel")
+    try:
+        tok = c.token()
+    except Exception as e:  # noqa: BLE001
+        IA_JARVIS["estado"] = "login"
+        _aviso_ia_uma_vez("login", "Entre na sua conta", "A IA do Jarvis precisa do login do Jarvis. Abra a Central > Conta.")
+        raise RuntimeError("HTTP 401 sem login") from e
+    req = urllib.request.Request(
+        c.URL + "/functions/v1/cerebro",
+        data=json.dumps({"mensagens": mensagens, "tokens": int(tokens), "json": bool(json_modo),
+                         "tipo": "imagem" if _tem_imagens(mensagens) else
+                                 "longo" if int(tokens) >= 1500 else (getattr(_TIPO_PEDIDO, "v", "") or "rapido")}
+                        ).encode("utf-8"),
+        headers={"Content-Type": "application/json", "apikey": c.CHAVE_PUBLICA, "Authorization": "Bearer " + tok,
+                 "User-Agent": "Jarvis-desktop/1.0"},
+        method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=90 if _tem_imagens(mensagens) else 40) as r:
+            d = json.loads(r.read().decode("utf-8", "replace") or "{}")
+    except urllib.error.HTTPError as e:
+        try:
+            d = json.loads(e.read().decode("utf-8", "replace") or "{}")
+        except ValueError:
+            d = {}
+        if e.code == 429 and d.get("erro") == "cota":
+            IA_JARVIS.update(usados=d.get("limite"), limite=d.get("limite"), t=time.time(), estado="cota")
+            _DESCANSO["jarvis"] = _amanha_meia_noite()
+            _aviso_ia_uma_vez("cota", "IA do Jarvis volta amanhã",
+                              f"Você usou os {d.get('limite')} pedidos de hoje. Amanhã a IA do Jarvis volta sozinha.")
+        elif e.code == 401:
+            IA_JARVIS["estado"] = "login"
+            _aviso_ia_uma_vez("login", "Entre na sua conta", "A IA do Jarvis precisa do login do Jarvis. Abra a Central > Conta.")
+        else:
+            IA_JARVIS["estado"] = "fora"
+        raise RuntimeError(f"HTTP {e.code} IA do Jarvis: {d.get('erro', '')}") from None
+    texto = str(d.get("texto") or "").strip()
+    IA_JARVIS.update(usados=d.get("usados"), limite=d.get("limite"), t=time.time(),
+                     estado="ok" if texto else "fora", provedor=str(d.get("provedor") or ""))
+    if not texto:
+        raise RuntimeError("IA do Jarvis sem resposta")
+    return texto
+
+
+def ia_jarvis_cota(atualizar: bool = False) -> dict:
+    """{"usados", "limite", "estado"} para a Central. atualizar=True pergunta ao servidor (sem gastar pedido)."""
+    if atualizar and ia_jarvis_disponivel():
+        c = _conta_mod()
+        try:
+            req = urllib.request.Request(
+                c.URL + "/functions/v1/cerebro", data=json.dumps({"so_cota": True}).encode("utf-8"), method="POST",
+                headers={"Content-Type": "application/json", "apikey": c.CHAVE_PUBLICA,
+                         "Authorization": "Bearer " + c.token(), "User-Agent": "Jarvis-desktop/1.0"})
+            with urllib.request.urlopen(req, timeout=15) as r:
+                d = json.loads(r.read().decode("utf-8", "replace") or "{}")
+            IA_JARVIS.update(usados=d.get("usados"), limite=d.get("limite"), t=time.time())
+            if IA_JARVIS.get("estado") in (None, "", "fora"):    # o servidor respondeu: nao esta fora do ar
+                IA_JARVIS["estado"] = "ok"
+        except Exception:  # noqa: BLE001
+            pass
+    return dict(IA_JARVIS)
+
+
+def _nome_prov(p: str) -> str:
+    if p == "jarvis":
+        return "IA do Jarvis"
+    return _PROVS.get(p, {}).get("nome", "Gemma local") if p else "Gemma local"
+
+
 def _chamar_nuvem(prov, mensagens, tokens=400, json_modo=True) -> str:
+    if prov == "jarvis":
+        return _chamar_jarvis(mensagens, tokens, json_modo)
     if prov == "groq":
         return _chamar_groq(mensagens, tokens, json_modo)
     if prov == "gemini":
@@ -6622,6 +7398,7 @@ def cerebro_conectar(prov: str, chave: str) -> str:
     cfg = _config()
     if not (cfg.get("cerebro") == "auto" and prov in GRATIS):      # no Automatico gratis a chave nova so entra no rodizio
         cfg["cerebro"] = prov
+        cfg["ia_jarvis_escolha"] = True        # escolheu a propria chave: a IA do Jarvis vira reserva
     _salvar_config(cfg)
     CEREBRO_ESTADO[:] = ["", ""]
     ganhar_xp(10, "cerebro")
@@ -6632,13 +7409,17 @@ def cerebro_conectar(prov: str, chave: str) -> str:
 
 def cerebro_usar(prov: str) -> str:
     """Troca o cerebro ativo ('local' sempre pode; as nuvens precisam de chave salva; 'auto' precisa de uma gratis)."""
-    if prov == "auto":
+    if prov == "jarvis":
+        if not ia_jarvis_disponivel():
+            return "Entre na sua conta do Jarvis para usar a IA do Jarvis."
+    elif prov == "auto":
         if not any(_chave_prov(p) for p in GRATIS):
             return "Falta a chave do Groq ou do Gemini."
     elif prov != "local" and not _chave_prov(prov):
         return "Falta a chave desse cérebro."
     cfg = _config()
     cfg["cerebro"] = prov
+    cfg["ia_jarvis_escolha"] = prov != "jarvis"
     _salvar_config(cfg)
     CEREBRO_ESTADO[:] = ["", ""]
     return "Cérebro trocado."
@@ -6869,13 +7650,13 @@ def _llm_ctx() -> int:
         return 4096
 
 
-def _chamar_ollama(mensagens, com_think: bool) -> str:
+def _chamar_ollama(mensagens, com_think: bool, tokens: int = 140, ctx: int = 0) -> str:
     corpo = {
         "model": MODELO_LLM, "messages": mensagens, "stream": False, "format": "json",
         "keep_alive": _keep_alive(),
         # contexto folgado: com o prompt (~2000 tokens) + historico + notas, 3072 estourava e o Ollama
         # reprocessava tudo a cada pedido (perdia o cache do inicio do prompt)
-        "options": {"num_ctx": _llm_ctx(), "num_predict": 140, "temperature": 0.3},
+        "options": {"num_ctx": ctx or _llm_ctx(), "num_predict": tokens, "temperature": 0.3},
     }
     if com_think:
         corpo["think"] = False  # nao gastar tempo "pensando" em conversa por voz
@@ -6894,6 +7675,89 @@ def _chamar_ollama(mensagens, com_think: bool) -> str:
             d = json.load(r)
     _stats_ollama(d)
     return d["message"]["content"].strip()
+
+
+def perguntar_longo(mensagens, tokens: int = 2500) -> str:
+    """Igual ao perguntar, mas deixa a resposta ser longa (ata de reuniao). O perguntar normal corta em 400
+    tokens na nuvem e 140 no Gemma, o que partia o JSON da ata no meio e a ata nunca saia."""
+    _ERROS_CEREBRO.clear()
+    _prov = cerebro_atual()
+    if _prov != "local":
+        r = _nuvem_com_reserva(mensagens, tokens, True, _prov)
+        if r:
+            return r
+    try:
+        # contexto maior so para a ata (o Ollama recarrega uma vez; a conversa normal continua com o de sempre)
+        return _chamar_ollama(mensagens, com_think=True, tokens=tokens, ctx=_CTX_ATA)
+    except Exception:  # noqa: BLE001
+        if _prov == "local":
+            r = _nuvem_com_reserva(mensagens, tokens, True, "")
+            if r:
+                return r
+        raise
+
+
+def _texto_de_json(resp: str, chaves=("traducao", "translation", "texto", "text", "resposta")) -> str:
+    """O cerebro responde em JSON (modo dos comandos). Tira o texto de dentro: {"traducao": "..."} -> "..."."""
+    r = (resp or "").strip()
+    r = re.sub(r"^```(?:json)?\s*|\s*```$", "", r).strip()
+    try:
+        d = json.loads(r)
+    except Exception:  # noqa: BLE001
+        m = re.search(r'"(?:%s)"\s*:\s*"((?:[^"\\]|\\.)*)' % "|".join(chaves), r, re.S)
+        if not m:
+            return r
+        try:
+            return json.loads('"' + m.group(1) + '"').strip()
+        except Exception:  # noqa: BLE001
+            return m.group(1).replace("\\n", "\n").replace('\\"', '"').strip()
+    if isinstance(d, str):
+        return d.strip()
+    if isinstance(d, dict):
+        for k in chaves:
+            if isinstance(d.get(k), str):
+                return d[k].strip()
+        for v in d.values():
+            if isinstance(v, str) and v.strip():
+                return v.strip()
+    return r
+
+
+def traduzir_texto(texto: str, idioma: str = "portugues do Brasil") -> str:
+    """Traducao limpa (sem o JSON do cerebro) e sem cortar texto longo."""
+    msgs = [{"role": "system", "content": f"Traduza o texto do usuario para {idioma}. Mantenha as quebras de linha. "
+                                          'Responda so em JSON: {"traducao": "<o texto traduzido>"}'},
+            {"role": "user", "content": texto}]
+    return _texto_de_json(perguntar_longo(msgs, tokens=min(3000, 200 + len(texto))))
+
+
+_IDIOMAS = {"pt": "portugues do Brasil", "en": "ingles", "es": "espanhol"}
+_IDIOMA_NOME = {"pt": "Português", "en": "Inglês", "es": "Espanhol"}
+
+
+def traduzir_detectar(texto: str, destino: str = "pt") -> dict:
+    """Caixa de traducao lado a lado: descobre o idioma do texto e traduz para o destino (pt, en ou es).
+    Se o texto ja estiver no idioma de destino, traduz para o ingles (ou para o portugues, se o destino for ingles).
+    Devolve {"origem": "Inglês", "destino": "pt", "traducao": "..."}."""
+    destino = destino if destino in _IDIOMAS else "pt"
+    reserva = "en" if destino != "en" else "pt"
+    msgs = [{"role": "system", "content":
+             f"Voce e um tradutor. Descubra o idioma do texto do usuario e traduza para {_IDIOMAS[destino]}. "
+             f"Se o texto ja estiver em {_IDIOMAS[destino]}, traduza para {_IDIOMAS[reserva]}. "
+             "Mantenha as quebras de linha e o tom. Responda so em JSON: "
+             '{"origem": "<nome do idioma do texto, em portugues>", "destino": "<pt, en ou es>", "traducao": "<texto traduzido>"}'},
+            {"role": "user", "content": texto}]
+    bruto = perguntar_longo(msgs, tokens=min(3000, 200 + len(texto)))
+    saida = {"origem": "", "destino": destino, "traducao": _texto_de_json(bruto)}
+    try:
+        d = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", (bruto or "").strip()))
+        if isinstance(d, dict):
+            saida["origem"] = str(d.get("origem", "")).strip().capitalize()[:20]
+            if str(d.get("destino", "")).lower() in _IDIOMAS:
+                saida["destino"] = str(d["destino"]).lower()
+    except Exception:  # noqa: BLE001 - JSON cortado: fica so com a traducao
+        pass
+    return saida
 
 
 def perguntar(mensagens) -> str:
@@ -6979,6 +7843,7 @@ def limpar_para_fala(texto: str) -> str:
 
 _edge_ok = True
 ULTIMA_GERACAO = [0.0]
+ESPERA_VOZ = [0.0]          # do pedido de fala ate o som comecar (o que a pessoa sente)
 ARQ_CACHE_EDGE = os.path.join(PASTA, "cache_voz_edge")
 
 
@@ -7015,12 +7880,21 @@ def _gerar_edge(texto: str):
             except Exception:  # noqa: BLE001
                 pass
 
+    primeiro = [0.0]
+
     async def gerar():
-        await edge_tts.Communicate(texto, voz, rate=vel, pitch=tom).save(caminho)
+        with open(caminho, "wb") as f:
+            async for c in edge_tts.Communicate(texto, voz, rate=vel, pitch=tom).stream():
+                if c.get("type") == "audio":
+                    if not primeiro[0]:
+                        primeiro[0] = time.time() - t0
+                    f.write(c["data"])
 
     t0 = time.time()
     asyncio.run(gerar())
     ULTIMA_GERACAO[0] = time.time() - t0
+    if threading.current_thread().name != "voz_pre":
+        print(f"   [voz] Microsoft: 1o pedaco em {primeiro[0]:.1f}s, frase inteira em {ULTIMA_GERACAO[0]:.1f}s ({len(texto)} letras)")
     dados, taxa = sf.read(caminho, dtype="float32")
     if arq:
         try:
@@ -7189,8 +8063,44 @@ def conectar_elevenlabs() -> None:
     input("\nEnter para fechar.")
 
 
+_VOZ_ANDAMENTO = {}            # texto -> Event: a mesma frase ja esta sendo gerada em outra thread
+_VOZ_TRAVA = threading.Lock()
+
+
 def gerar_voz(texto: str):
-    """Como _gerar_voz_real, mas lembra as frases curtas (ex.: 'Sim, Heitor?') para responder na hora."""
+    """Como _gerar_voz_real, mas lembra as frases curtas e nao pede a mesma frase duas vezes ao mesmo tempo
+    (a fala adiantada durante a acao e a fala de verdade): a segunda espera a primeira e pega do cache."""
+    with _VOZ_TRAVA:
+        ev = _VOZ_ANDAMENTO.get(texto)
+        dono = ev is None
+        if dono:
+            ev = _VOZ_ANDAMENTO[texto] = threading.Event()
+    if not dono:
+        ev.wait(15)
+    try:
+        return _gerar_voz_cache(texto)
+    finally:
+        if dono:
+            with _VOZ_TRAVA:
+                _VOZ_ANDAMENTO.pop(texto, None)
+            ev.set()
+
+
+def adiantar_voz(texto: str) -> None:
+    """Comeca a gerar a fala enquanto a acao roda; quando falar() pedir a mesma frase, ela ja esta pronta."""
+    t = acentuar(limpar_para_fala(texto or ""))
+    if t and not MUDO[0] and len(t) <= 220:
+        threading.Thread(target=lambda: _silencioso(gerar_voz, t), daemon=True, name="voz_adiantada").start()
+
+
+def _silencioso(f, *a):
+    try:
+        f(*a)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _gerar_voz_cache(texto: str):
     cfg = _config()
     chave = None
     if len(texto) <= 40:
@@ -7487,12 +8397,16 @@ def _tocar_gerada(gerada, texto: str) -> None:
 
 
 def _falar_sem_trava(texto: str) -> None:
+    _CORTE_FALA.clear()
+    t_fala = time.time()
     _ui("pensando", texto)  # enquanto a voz e gerada
     partes = _dividir_fala(texto) if len(texto) > 120 else [texto]
     if len(partes) <= 1:
         gerada = gerar_voz(texto)
-        _ui("falando", texto)
-        _tocar_gerada(gerada, texto)
+        ESPERA_VOZ[0] = time.time() - t_fala
+        if not _CORTE_FALA.is_set():
+            _ui("falando", texto)
+            _tocar_gerada(gerada, texto)
     else:
         # texto longo: gera a proxima frase enquanto a anterior toca (a 1a sai em ~1 s, nao depois de gerar tudo)
         fila = queue.Queue(maxsize=2)
@@ -7524,10 +8438,11 @@ def _falar_sem_trava(texto: str) -> None:
             if item is None:
                 break
             p, g = item
-            if MUDO[0]:
+            if MUDO[0] or _CORTE_FALA.is_set():
                 parar.set()
                 break
             if primeira:
+                ESPERA_VOZ[0] = time.time() - t_fala
                 _ui("falando", texto)
                 primeira = False
             _tocar_gerada(g, p)
@@ -7594,6 +8509,9 @@ def _reagir(fala: str) -> None:
         _ui("humor", "piscadinha")
 
 
+_ANEXO_MOSTRADO = [""]     # arquivo que ja apareceu numa mensagem (a etiqueta de baixo some depois de enviar)
+
+
 def registrar_chat(papel: str, texto: str, origem: str = "voz") -> None:
     """papel: 'voce' ou 'jarvis'. Guarda no historico (ultimas 200 mensagens) e avisa a janela."""
     texto = (texto or "").strip()
@@ -7602,7 +8520,12 @@ def registrar_chat(papel: str, texto: str, origem: str = "voz") -> None:
     if papel == "voce":
         _reagir(texto)
         ganhar_xp(2, "conversa")
-    _CHAT.append({"papel": papel, "texto": texto, "origem": origem, "quando": time.time()})
+    msg = {"papel": papel, "texto": texto, "origem": origem, "quando": time.time()}
+    arq = str(ARQUIVO_ATUAL[0] or "") if papel == "voce" else ""
+    if arq and arq != _ANEXO_MOSTRADO[0] and os.path.isfile(arq):
+        msg["arquivo"] = arq           # a 1a mensagem depois de soltar o arquivo leva a previa dele
+        _ANEXO_MOSTRADO[0] = arq
+    _CHAT.append(msg)
     del _CHAT[:-200]
     try:
         with open(ARQ_CHAT, "w", encoding="utf-8") as f:
@@ -7635,18 +8558,7 @@ def processar_texto(fala: str, rapido: bool = False) -> None:
     with _PROC_LOCK:
         registrar_chat("voce", fala, "texto")
         if _ATA_PENDENTE[0] is not None:
-            ata, trechos = _ATA_PENDENTE[0]
-            _ATA_PENDENTE[0] = None
-            ata["cliente"] = fala.strip()
-            md, pdf = REUNIAO.salvar_ata(ata, trechos)
-            _REUNIAO_ATA[0] = (ata, pdf)
-            _ponte_enfileirar("ata", str(ata.get("titulo", "Ata de reuniao")),
-                              {"cliente": ata.get("cliente", ""), "pdf": pdf, "md": md,
-                               "data": ata.get("data", ""), "duracao": ata.get("duracao", ""),
-                               "tarefas": ata.get("tarefas", [])})
-            n = len(ata.get("tarefas", []))
-            msg = (f"Ata pronta e salva em Downloads: {pdf}. {n} tarefa(s) detectada(s). "
-                   "Quando quiser os cards, me manda a ata no chat pedindo para criar no Trello.")
+            msg = ata_definir_cliente(fala)
             registrar_chat("jarvis", msg, "reuniao")
             falar(msg)
             return
@@ -7656,8 +8568,16 @@ def processar_texto(fala: str, rapido: bool = False) -> None:
             if direto:
                 texto_fala, acao = direto
             else:
-                resposta = perguntar(_HIST[:1] + _HIST[1:][-6:] + [{"role": "user", "content": fala}])
+                partes = _partes_pedido(fala)
+                tipo_pedido("pensar" if len(partes) >= 2 or len(fala) > 160 else "rapido")
+                conteudo = fala
+                if len(partes) >= 2:
+                    conteudo += ("\n\n(Este pedido tem " + str(len(partes)) + " partes. Responda com \"acao\" como LISTA, "
+                                 "uma acao para cada parte, nesta ordem: " + " | ".join(f"{i + 1}) {pt}" for i, pt in enumerate(partes)) + ")")
+                resposta = perguntar(_HIST[:1] + _HIST[1:][-6:] + [{"role": "user", "content": conteudo}])
                 texto_fala, acao = interpretar(resposta)
+                if not acao and _sem_acesso(texto_fala):
+                    acao = {"tipo": "responder", "consulta": fala}
                 _HIST.extend([{"role": "user", "content": fala}, {"role": "assistant", "content": resposta}])
             if acao:
                 ok, detalhe = executar_acao(acao)
@@ -7812,9 +8732,27 @@ def main() -> None:
     global OUVINTE
     modo_enter = "--enter" in sys.argv
     if not modo_enter:
-        OUVINTE = Ouvinte()
-        OUVINTE.iniciar()
-    print(f"Jarvis {VERSAO}")
+        # O Jarvis nao depende do microfone para abrir: se ele nao abrir agora (headset desligado, sem permissao),
+        # a ilha, os atalhos e o chat seguem funcionando e a escuta tenta de novo a cada 30 s, sem travar nada.
+        avisou = False
+        while True:
+            try:
+                OUVINTE = Ouvinte()
+                OUVINTE.iniciar()
+                if avisou:
+                    _ui("resposta", "Microfone de volta|||Pode falar comigo: diga 'Jarvis'.|||Jarvis")
+                break
+            except Exception as e:  # noqa: BLE001
+                print("Microfone nao abriu agora:", str(e)[:120])
+                if not avisou:
+                    _ui("resposta", "Sem microfone por enquanto|||O resto do Jarvis funciona normal. Quando o microfone "
+                        "voltar, eu volto a ouvir sozinho.|||Jarvis")
+                    avisou = True
+                time.sleep(30)
+    _cfgv = _config()
+    _motor = ("ElevenLabs" if _eleven_ativo() else "VoiceStudio" if _vs_ativo()
+              else "Kokoro (no PC)" if _cfgv.get("voz_kokoro") else f"Microsoft {_cfgv.get('voz_edge') or VOZ_EDGE}")
+    print(f"Jarvis {VERSAO} (voz: {_motor})")
     if modo_enter:
         print("Pronto. Modo Enter: Enter para falar, Enter para parar.")
     else:
@@ -7822,7 +8760,7 @@ def main() -> None:
         print("Depois de uma resposta, voce pode continuar falando por alguns segundos sem repetir o nome.")
 
     if cerebro_atual() != "local":
-        print(f"Cerebro: {_PROVS[cerebro_atual()]['nome']} - Gemma local como reserva")
+        print(f"Cerebro: {_nome_prov(cerebro_atual())} - Gemma local como reserva")
     else:
         print("Cerebro: Gemma local. Aquecendo (so na inicializacao)...")
         def _aquecer():
@@ -7877,6 +8815,12 @@ def main() -> None:
                   "Beleza.", "Fechou.", "Boa.", "Pode deixar.", "Tá na mão.", "Um instante.", "Falou! Até mais.",
                   f"Bom dia, {NOME}! Bora ver como tá o dia.", f"Boa tarde, {NOME}! Bora ver como tá o dia.",
                   f"Boa noite, {NOME}! Bora ver como tá o dia."]
+        # respostas dos comandos diretos ("toca minhas favoritas", "abre o Chrome"...): "<ok> <o que faz>"
+        oks = ["Beleza.", "Fechou.", "Boa.", "Pode deixar.", "Tá na mão."] if _tom() == "amigo" else [f"Pois nao, {NOME}."]
+        for fim in ("Um instante.", "Pesquisando.", "Tocando suas favoritas.", "Tocando no YouTube.", "Abrindo.",
+                    "Abrindo o ChatGPT."):
+            frases += [f"{ok} {fim}" for ok in oks]
+        threading.current_thread().name = "voz_pre"
         for f in frases:
             try:
                 gerar_voz(acentuar(limpar_para_fala(f)))
@@ -7930,11 +8874,27 @@ def main() -> None:
                 fala = resto if ouviu else fala
             fala = _refinar_pedido(audio, fala)
 
+            # "Jarvis, calcule" / "abre a calculadora": abre o cartao vazio e o microfone para voce ditar a conta
+            if CALC is not None and _RE_SO_CALCULE.fullmatch(_sem_acento(fala.lower()).strip(" .!?,")):
+                print(f"Voce: {fala}")
+                CALC_MODO[0] = time.time() + 20
+                _ui("calc_vivo", json.dumps({"expr": "", "valor": "", "pronta": False, "final": False}))
+                falar(random.choice(["Pode falar a conta.", "Manda a conta.", "Fala os números."]))
+                esperando_ate = time.time() + 15
+                _ui("ouvindo")
+                continue
+
             print(f"Voce: {fala}")
             registrar_chat("voce", fala, "voz")
             if re.sub(r"[^\w]", "", fala.lower()) in {"sair", "tchau", "encerrar"}:
                 falar(random.choice(["Falou! Até mais.", "Valeu, até mais!"]) if _tom() == "amigo" else f"Ate logo, {NOME}.")
                 break
+
+            if _ATA_PENDENTE[0] is not None and re.search(r"\bcliente\b", fala, re.I):
+                msg = ata_definir_cliente(fala)
+                registrar_chat("jarvis", msg, "reuniao")
+                falar(msg)
+                continue
 
             direto = atalho_direto(fala)
             if direto:
@@ -7943,6 +8903,7 @@ def main() -> None:
                 t_stt_llm = 0.0
                 if acao.get("tipo") in ACOES_COM_RESPOSTA and acao.get("tipo") not in SEM_ESPERA and acao.get("op") != "perguntar_titulo":
                     falar(texto_fala)  # "Um instante." enquanto busca na internet
+                adiantar_voz(texto_fala)
                 ok, detalhe = executar_acao(acao)
                 if not ok:
                     print(f"(falhou: {detalhe})")
@@ -7952,7 +8913,7 @@ def main() -> None:
                 print(f"Jarvis: {acentuar(texto_fala)}")
                 registrar_chat("jarvis", acentuar(texto_fala), "voz")
                 falar(texto_fala)
-                print(f"   (tempos: transcrever {t_stt:.1f}s | sem modelo | gerar voz {ULTIMA_GERACAO[0]:.1f}s)")
+                print(f"   (tempos: transcrever {t_stt:.1f}s | sem modelo | voz comecou em {ESPERA_VOZ[0]:.1f}s)")
                 conversa_ate = time.time() + _janela_sem_nome()
                 continue
 
@@ -7964,6 +8925,11 @@ def main() -> None:
                 conteudo = f"{fala}\n\nNotas do Obsidian (use so se forem relevantes):\n{notas}"
             else:
                 conteudo = fala
+            partes = _partes_pedido(fala)
+            tipo_pedido("pensar" if len(partes) >= 2 or len(fala) > 160 else "rapido")
+            if len(partes) >= 2:   # o cerebro costumava fazer so o primeiro: lista as partes para ele nao pular nenhuma
+                conteudo += ("\n\n(Este pedido tem " + str(len(partes)) + " partes. Responda com \"acao\" como LISTA, "
+                             "uma acao para cada parte, nesta ordem: " + " | ".join(f"{i + 1}) {pt}" for i, pt in enumerate(partes)) + ")")
 
             # No historico fica so a fala; as notas vao apenas na pergunta atual.
             t_ini = time.time()
@@ -7982,9 +8948,12 @@ def main() -> None:
                 continue
             t_llm = time.time() - t_ini
             texto_fala, acao = interpretar(resposta)
+            if not acao and _sem_acesso(texto_fala):
+                acao = {"tipo": "responder", "consulta": fala}
             t_ini = time.time()
             if acao:
                 print(f"(acao: {acao})")
+                adiantar_voz(texto_fala)
                 ok, detalhe = executar_acao(acao)
                 if not ok:
                     print(f"(falhou: {detalhe})")
@@ -7998,7 +8967,7 @@ def main() -> None:
             registrar_chat("jarvis", acentuar(texto_fala), "voz")
             falar(texto_fala)
             print(f"   (tempos: transcrever {t_stt:.1f}s | notas {t_notas:.1f}s | pensar {t_llm:.1f}s | acao {t_acao:.1f}s | "
-                  f"gerar voz {ULTIMA_GERACAO[0]:.1f}s)")
+                  f"voz comecou em {ESPERA_VOZ[0]:.1f}s)")
             if LLM_STATS and cerebro_atual() == "local":
                 print("   (gemma: carga {carga:.1f}s | prompt {p_tok} tok em {p_seg:.1f}s | resposta {g_tok} tok em {g_seg:.1f}s)".format(**LLM_STATS))
             conversa_ate = time.time() + _janela_sem_nome()  # janela para continuar sem dizer "Jarvis"

@@ -475,3 +475,16 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   (miniatura da 1ª página ou da imagem, nome, "PDF · N páginas · tamanho", x para tirar) fica dentro da caixa, acima do campo
   (`_anexo_pendente`, `_desenhar_anexo`); a etiqueta pequena de baixo saiu. Ao enviar, `registrar_chat` grava `arquivo` na
   1ª mensagem (`_ANEXO_MOSTRADO`) e o cartão aparece embaixo da sua mensagem; clicar abre o arquivo. Falta validar no PC.
+
+### Incidente de 24/12 (Lume) e conserto (25/12, Claude)
+
+- O commit `6674892` ("Ponte Lume opcional", Lume, 24/12 17:47) foi feito sobre uma cópia **antiga** de `jarvis_voz.py` e
+  `jarvis_central.py` (versões de 21/12 à noite, `0ee0c7e`/`2573bfc`). Ao subir, apagou tudo de 22 a 24/12 nesses dois arquivos:
+  IA do Jarvis sem chave, microfone sem crash (espera crescente), alarme de urgência, água, vídeo, PDF como imagem, prévia do
+  arquivo, Central nova etc. Com o microfone voltando a reabrir a cada 25 s, o Jarvis caiu com `-1073740940` (0xC0000374) em 25/12.
+- Conserto (branch `conserta-lume`): os dois arquivos voltaram à versão de `d8fc1fc` (a última antes do estrago) e as mudanças
+  reais da Lume foram reaplicadas por cima: `jarvis_ponte.py`, `_ponte_enfileirar` (tarefa, nota, lembrete, ata) e o
+  cartão "Lume (ponte)" nas Conexões (Ligar/Desligar). As mudanças dela na ilha e nos painéis (robô do KV, Início novo,
+  tema claro, ícones) não foram mexidas.
+- **Regra para as duas IAs:** antes de commitar, `git pull` e confira o `git diff --stat`. Um arquivo com milhares de linhas
+  a menos é sinal de cópia velha: pare e avise o dono.
