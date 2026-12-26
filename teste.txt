@@ -1,0 +1,190 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261226142547
+Username: runnervm8z2it\runneradmin
+RunAs User: runnervm8z2it\runneradmin
+Configuration Name: 
+Machine: runnervm8z2it (Microsoft Windows NT 10.0.26100.0)
+Host Application: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File instalador\testar_instalacao.ps1
+Process ID: 3656
+PSVersion: 5.1.26100.34029
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.34029
+BuildVersion: 10.0.26100.34029
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+== 1) Simulando uma versao antiga em C:\Users\runneradmin\Documents\jarvis-voz
+== 2) Instalando (silencioso, com atalho e cerebro local)
+   [0.3 min] > C:\Users\runneradmin\AppData\Local\Programs\Jarvis\uv.exe pip install --python "C:\Users\runneradmin\AppData\Local\Programs\Jarvis\.venv\Scripts\python.exe" -r "C:\Users\runneradmin\AppData\Local\Programs\Jarvis\requirements.txt"
+   [0.7 min] > curl.exe -L --fail --retry 3 -o "C:\Users\RUNNER~1\AppData\Local\Temp\ollama-jarvis.zip" https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip
+   [1.3 min] > tar.exe -xf "C:\Users\RUNNER~1\AppData\Local\Temp\ollama-jarvis.zip" -C "C:\Users\runneradmin\AppData\Local\Programs\Jarvis\ollama"
+   instalador terminou com codigo 0 em 96 s
+  OK    instalador terminou sem erro
+  OK    pasta do Jarvis criada
+  OK    Python proprio do Jarvis instalado
+  OK    preparacao concluida (instalacao_log)
+  OK    marca de bibliotecas completas (.deps_ok)
+  OK    uv.exe e lancador presentes
+== 3) Bibliotecas
+
+  FALHA todas as bibliotecas importam
+== 4) Codigo do Jarvis abre sem erro
+importou jarvis_voz
+SAIDA=0
+  OK    importa jarvis_voz
+importou jarvis_ilha
+SAIDA=0
+  OK    importa jarvis_ilha
+importou jarvis_setup
+SAIDA=0
+  OK    importa jarvis_setup
+importou jarvis_habitos
+SAIDA=0
+  OK    importa jarvis_habitos
+importou jarvis_teclas
+SAIDA=0
+  OK    importa jarvis_teclas
+importou jarvis_disco
+SAIDA=0
+  OK    importa jarvis_disco
+importou jarvis_vozstudio
+SAIDA=0
+  OK    importa jarvis_vozstudio
+importou jarvis_volapp
+SAIDA=0
+  OK    importa jarvis_volapp
+importou jarvis_paineis
+SAIDA=0
+  OK    importa jarvis_paineis
+importou jarvis_barra
+SAIDA=0
+  OK    importa jarvis_barra
+importou jarvis_conexoes
+SAIDA=0
+  OK    importa jarvis_conexoes
+
+  OK    autoteste jarvis_teclas.py
+
+  OK    autoteste jarvis_disco.py
+
+  OK    autoteste jarvis_vozstudio.py
+
+  OK    autoteste jarvis_conexoes.py
+== 4a) Fluxo com telas antes do download (-SoBase, depois -Resto como a tela 'Preparando seu espaco' faz)
+  OK    etapa base (-SoBase) terminou
+   progresso: {"passo":"Baixar voz, ilha e reconhecimento de fala","det":"Tudo pronto","pct":100,"erro":"","fim":true}
+  OK    etapa resto (-Resto) terminou e avisou a tela
+  OK    tela de boas-vindas reconhece as bibliotecas completas
+== 4b) Abrindo o Jarvis de verdade (25 s), como o atalho faz
+[Sat 12/26/2026 14:27:46.86] iniciando --ilha --sem-setup 
+[atualizador] nao consegui baixar a atualizacao: HTTP Error 503: Backend.max_conn reached
+Nao encontrei microfone: Error querying device -1
+Audio: nao consegui listar os dispositivos: nao consegui listar os dispositivos:
+  OK    Jarvis abriu sem erro fatal
+
+== 5) Migracao da versao antiga
+  OK    configuracoes trazidas da versao antiga
+  OK    dados (habitos) trazidos
+  AVISO a pasta antiga ainda existe (a Lixeira do Windows deste servidor pode nao funcionar)
+== 6) Atalhos e cerebro local
+  OK    atalho no Menu Iniciar
+  OK    atalho na Area de Trabalho
+  OK    Ollama instalado (portatil na pasta do Jarvis ou o do Windows)
+  OK    servidor do Ollama ligado pelo instalador
+  OK    diagnostico do Jarvis rodou no fim da instalacao
+== 7) Desinstalando
+  OK    desinstalador registrado
+  OK    pasta do Jarvis removida
+  OK    atalho do Menu Iniciar removido
+
+== Log do instalador
+2026-12-26 14:25:53.093   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.093   Installing the file.
+2026-12-26 14:25:53.094   Successfully installed the file.
+2026-12-26 14:25:53.094   -- File entry --
+2026-12-26 14:25:53.094   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\Jarvis.vbs
+2026-12-26 14:25:53.094   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.094   Installing the file.
+2026-12-26 14:25:53.094   Successfully installed the file.
+2026-12-26 14:25:53.094   -- File entry --
+2026-12-26 14:25:53.094   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_silencioso.cmd
+2026-12-26 14:25:53.094   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.094   Installing the file.
+2026-12-26 14:25:53.096   Successfully installed the file.
+2026-12-26 14:25:53.096   -- File entry --
+2026-12-26 14:25:53.096   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis.ico
+2026-12-26 14:25:53.096   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.096   Installing the file.
+2026-12-26 14:25:53.100   Successfully installed the file.
+2026-12-26 14:25:53.100   -- File entry --
+2026-12-26 14:25:53.100   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_icone.png
+2026-12-26 14:25:53.102   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.102   Installing the file.
+2026-12-26 14:25:53.103   Successfully installed the file.
+2026-12-26 14:25:53.103   -- File entry --
+2026-12-26 14:25:53.103   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\requirements.txt
+2026-12-26 14:25:53.103   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.103   Installing the file.
+2026-12-26 14:25:53.105   Successfully installed the file.
+2026-12-26 14:25:53.105   -- File entry --
+2026-12-26 14:25:53.105   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\README.md
+2026-12-26 14:25:53.105   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.105   Installing the file.
+2026-12-26 14:25:53.105   Successfully installed the file.
+2026-12-26 14:25:53.105   -- File entry --
+2026-12-26 14:25:53.105   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\LICENSE
+2026-12-26 14:25:53.106   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.106   Installing the file.
+2026-12-26 14:25:53.107   Successfully installed the file.
+2026-12-26 14:25:53.107   -- File entry --
+2026-12-26 14:25:53.107   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_config.exemplo.json
+2026-12-26 14:25:53.107   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.107   Installing the file.
+2026-12-26 14:25:53.107   Successfully installed the file.
+2026-12-26 14:25:53.107   -- File entry --
+2026-12-26 14:25:53.108   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\instalar_dependencias.ps1
+2026-12-26 14:25:53.108   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.108   Installing the file.
+2026-12-26 14:25:53.109   Successfully installed the file.
+2026-12-26 14:25:53.109   -- File entry --
+2026-12-26 14:25:53.109   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\.jarvis_versao_instalador
+2026-12-26 14:25:53.109   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.109   Installing the file.
+2026-12-26 14:25:53.111   Successfully installed the file.
+2026-12-26 14:25:53.111   -- File entry --
+2026-12-26 14:25:53.111   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\fechar_jarvis.ps1
+2026-12-26 14:25:53.111   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.111   Installing the file.
+2026-12-26 14:25:53.111   Successfully installed the file.
+2026-12-26 14:25:53.111   -- File entry --
+2026-12-26 14:25:53.111   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\uv.exe
+2026-12-26 14:25:53.111   Time stamp of our file: 2026-12-17 22:41:28.000
+2026-12-26 14:25:53.111   Installing the file.
+2026-12-26 14:25:54.069   Successfully installed the file.
+2026-12-26 14:25:54.069   -- Icon entry --
+2026-12-26 14:25:54.069   Dest filename: C:\Users\runneradmin\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Jarvis.lnk
+2026-12-26 14:25:54.069   Creating the icon.
+2026-12-26 14:25:54.099   Successfully created the icon.
+2026-12-26 14:25:54.105   -- Icon entry --
+2026-12-26 14:25:54.105   Dest filename: C:\Users\runneradmin\Desktop\Jarvis.lnk
+2026-12-26 14:25:54.105   Creating the icon.
+2026-12-26 14:25:54.107   Successfully created the icon.
+2026-12-26 14:25:54.111   Saving uninstall information.
+2026-12-26 14:25:54.111   Creating new uninstall key: HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8E5C2B7A-4D1F-4C3E-9A6B-2F7D1E0C9A51}_is1
+2026-12-26 14:25:54.111   Writing uninstall key values.
+2026-12-26 14:25:54.111   Detected previous administrative 64-bit install? No
+2026-12-26 14:25:54.111   Detected previous administrative 32-bit install? No
+2026-12-26 14:25:54.125   Installation process succeeded.
+2026-12-26 14:27:23.468   Need to restart Windows? No
+2026-12-26 14:27:23.471   Deinitializing Setup.
+2026-12-26 14:27:23.476   Log closed.
+== Log da preparacao
+
+1 falha(s): todas as bibliotecas importam
+**********************
+Windows PowerShell transcript end
+End time: 20261226142823
+**********************

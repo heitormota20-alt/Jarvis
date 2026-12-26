@@ -1,0 +1,60 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261226142235
+Username: runnervm8z2it\runneradmin
+RunAs User: runnervm8z2it\runneradmin
+Configuration Name: 
+Machine: runnervm8z2it (Microsoft Windows NT 10.0.26100.0)
+Host Application: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File instalador\testar_telas.ps1
+Process ID: 5884
+PSVersion: 5.1.26100.34029
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.34029
+BuildVersion: 10.0.26100.34029
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+== Assinatura do instalador
+   JarvisSetup-1.0.30.exe: NotSigned
+== Instalando num PC sem Jarvis
+   codigo 0 em 34 s
+  OK    instalou
+  OK    Python do Jarvis
+== Tela de boas-vindas
+  OK    tela de boas-vindas continua aberta
+  OK    tela de boas-vindas sem erro
+
+  Id ProcessName     MainWindowTitle                                                            
+  -- -----------     ---------------                                                            
+7036 python          Jarvis                                                                     
+7276 WindowsTerminal C:\Users\runneradmin\AppData\Local\Programs\Jarvis\.venv\Scripts\python.exe
+  foto 1_boas_vindas (1024x768)
+
+== Ilha, pelo mesmo caminho do atalho
+
+  Id ProcessName     MainWindowTitle                                              
+  -- -----------     ---------------                                              
+6160 python          python                                                       
+7276 WindowsTerminal C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent
+  foto 2_ilha (1024x768)
+  foto 3_ilha_mouse (1024x768)
+  OK    Jarvis continua aberto depois de 2 minutos
+[Sat 12/26/2026 14:23:33.81] iniciando --ilha --sem-setup 
+[atualizador] nao consegui baixar a atualizacao: HTTP Error 503: Backend.max_conn reached
+Nao encontrei microfone: Error querying device -1
+Atalhos antigos do Jarvis corrigidos: Inicio com o Windows criado
+   nao achei o Ollama instalado neste PC
+Instalando o modulo de audio do Windows (so na primeira vez)...
+Audio: nao consegui listar os dispositivos: nao consegui listar os dispositivos: 
+[atualizador] nao consegui baixar a atualizacao: HTTP Error 503: Backend.max_conn reached
+  OK    log sem erro
+
+== Desinstalando
+  OK    pasta removida
+Tudo certo.
+**********************
+Windows PowerShell transcript end
+End time: 20261226142547
+**********************

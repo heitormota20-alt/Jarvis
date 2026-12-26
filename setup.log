@@ -1,0 +1,280 @@
+﻿2026-12-26 14:25:48.248   Log opened. (Time zone: UTC+00:00)
+2026-12-26 14:25:48.248   Setup version: Inno Setup version 6.7.1
+2026-12-26 14:25:48.248   Original Setup EXE: D:\a\Jarvis\Jarvis\instalador\saida\JarvisSetup-1.0.30.exe
+2026-12-26 14:25:48.248   Setup command line: /SL5="$3022C,12081884,937984,D:\a\Jarvis\Jarvis\instalador\saida\JarvisSetup-1.0.30.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS="atalho,cerebrolocal" /LOG="D:\a\_temp\setup.log" 
+2026-12-26 14:25:48.248   Windows version: 10.0.26100
+2026-12-26 14:25:48.248   Windows architecture: x64 (64-bit)
+2026-12-26 14:25:48.248   Machine types supported by system: x86 x64
+2026-12-26 14:25:48.248   User privileges: Administrative
+2026-12-26 14:25:48.251   Administrative install mode: No
+2026-12-26 14:25:48.251   Install mode root key: HKEY_CURRENT_USER
+2026-12-26 14:25:48.251   64-bit install mode: Yes
+2026-12-26 14:25:48.251   RedirectionGuard status for current process: Enabled in enforcing mode
+2026-12-26 14:25:48.253   Created protected temporary directory: C:\Users\RUNNER~1\AppData\Local\Temp\is-AQCOTSD81Y.tmp
+2026-12-26 14:25:48.741   Found 1 files to register with RestartManager.
+2026-12-26 14:25:48.741   Calling RestartManager's RmGetList.
+2026-12-26 14:25:48.745   RmGetList finished successfully.
+2026-12-26 14:25:48.745   RestartManager found no applications using one of our files.
+2026-12-26 14:25:48.747   Extracting temporary file: C:\Users\RUNNER~1\AppData\Local\Temp\is-AQCOTSD81Y.tmp\Limpar_instalacao_antiga.ps1
+2026-12-26 14:25:52.992   limpeza da versao antiga: codigo 0
+2026-12-26 14:25:52.992   Starting the installation process.
+2026-12-26 14:25:52.992   Directory for uninstall files: C:\Users\runneradmin\AppData\Local\Programs\Jarvis
+2026-12-26 14:25:52.992   Creating new uninstall log: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\unins000.dat
+2026-12-26 14:25:52.996   -- File entry --
+2026-12-26 14:25:52.996   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\unins000.exe
+2026-12-26 14:25:52.996   Non-default bitness: 32-bit
+2026-12-26 14:25:52.998   Time stamp of our file: 2026-12-26 14:25:48.183
+2026-12-26 14:25:52.998   Installing the file.
+2026-12-26 14:25:53.007   Successfully installed the file.
+2026-12-26 14:25:53.007   -- File entry --
+2026-12-26 14:25:53.007   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_atualizar.py
+2026-12-26 14:25:53.007   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.007   Installing the file.
+2026-12-26 14:25:53.009   Successfully installed the file.
+2026-12-26 14:25:53.009   -- File entry --
+2026-12-26 14:25:53.009   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_barra.py
+2026-12-26 14:25:53.009   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.009   Installing the file.
+2026-12-26 14:25:53.011   Successfully installed the file.
+2026-12-26 14:25:53.011   -- File entry --
+2026-12-26 14:25:53.011   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_board.py
+2026-12-26 14:25:53.011   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.011   Installing the file.
+2026-12-26 14:25:53.013   Successfully installed the file.
+2026-12-26 14:25:53.013   -- File entry --
+2026-12-26 14:25:53.013   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_busca.py
+2026-12-26 14:25:53.013   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.013   Installing the file.
+2026-12-26 14:25:53.013   Successfully installed the file.
+2026-12-26 14:25:53.013   -- File entry --
+2026-12-26 14:25:53.013   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_calc.py
+2026-12-26 14:25:53.013   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.013   Installing the file.
+2026-12-26 14:25:53.015   Successfully installed the file.
+2026-12-26 14:25:53.015   -- File entry --
+2026-12-26 14:25:53.015   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_central.py
+2026-12-26 14:25:53.015   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.015   Installing the file.
+2026-12-26 14:25:53.017   Successfully installed the file.
+2026-12-26 14:25:53.017   -- File entry --
+2026-12-26 14:25:53.019   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_claude.py
+2026-12-26 14:25:53.019   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.019   Installing the file.
+2026-12-26 14:25:53.019   Successfully installed the file.
+2026-12-26 14:25:53.019   -- File entry --
+2026-12-26 14:25:53.019   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_conexoes.py
+2026-12-26 14:25:53.019   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.019   Installing the file.
+2026-12-26 14:25:53.021   Successfully installed the file.
+2026-12-26 14:25:53.021   -- File entry --
+2026-12-26 14:25:53.021   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_conta.py
+2026-12-26 14:25:53.021   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.021   Installing the file.
+2026-12-26 14:25:53.023   Successfully installed the file.
+2026-12-26 14:25:53.023   -- File entry --
+2026-12-26 14:25:53.023   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_controles.py
+2026-12-26 14:25:53.023   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.023   Installing the file.
+2026-12-26 14:25:53.023   Successfully installed the file.
+2026-12-26 14:25:53.023   -- File entry --
+2026-12-26 14:25:53.025   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_disco.py
+2026-12-26 14:25:53.025   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.025   Installing the file.
+2026-12-26 14:25:53.025   Successfully installed the file.
+2026-12-26 14:25:53.025   -- File entry --
+2026-12-26 14:25:53.025   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_ditado.py
+2026-12-26 14:25:53.025   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.025   Installing the file.
+2026-12-26 14:25:53.027   Successfully installed the file.
+2026-12-26 14:25:53.027   -- File entry --
+2026-12-26 14:25:53.027   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_exe.py
+2026-12-26 14:25:53.027   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.027   Installing the file.
+2026-12-26 14:25:53.027   Successfully installed the file.
+2026-12-26 14:25:53.027   -- File entry --
+2026-12-26 14:25:53.029   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_google.py
+2026-12-26 14:25:53.029   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.029   Installing the file.
+2026-12-26 14:25:53.029   Successfully installed the file.
+2026-12-26 14:25:53.029   -- File entry --
+2026-12-26 14:25:53.029   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_habitos.py
+2026-12-26 14:25:53.029   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.029   Installing the file.
+2026-12-26 14:25:53.031   Successfully installed the file.
+2026-12-26 14:25:53.031   -- File entry --
+2026-12-26 14:25:53.031   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_hook.py
+2026-12-26 14:25:53.031   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.031   Installing the file.
+2026-12-26 14:25:53.034   Successfully installed the file.
+2026-12-26 14:25:53.035   -- File entry --
+2026-12-26 14:25:53.035   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_icone.py
+2026-12-26 14:25:53.035   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.035   Installing the file.
+2026-12-26 14:25:53.036   Successfully installed the file.
+2026-12-26 14:25:53.036   -- File entry --
+2026-12-26 14:25:53.036   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_ilha.py
+2026-12-26 14:25:53.036   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.036   Installing the file.
+2026-12-26 14:25:53.042   Successfully installed the file.
+2026-12-26 14:25:53.042   -- File entry --
+2026-12-26 14:25:53.042   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_jumplist.py
+2026-12-26 14:25:53.044   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.044   Installing the file.
+2026-12-26 14:25:53.044   Successfully installed the file.
+2026-12-26 14:25:53.044   -- File entry --
+2026-12-26 14:25:53.044   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_marca.py
+2026-12-26 14:25:53.044   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.044   Installing the file.
+2026-12-26 14:25:53.058   Successfully installed the file.
+2026-12-26 14:25:53.058   -- File entry --
+2026-12-26 14:25:53.058   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_midia.py
+2026-12-26 14:25:53.058   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.058   Installing the file.
+2026-12-26 14:25:53.058   Successfully installed the file.
+2026-12-26 14:25:53.058   -- File entry --
+2026-12-26 14:25:53.058   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_paineis.py
+2026-12-26 14:25:53.060   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.060   Installing the file.
+2026-12-26 14:25:53.060   Successfully installed the file.
+2026-12-26 14:25:53.060   -- File entry --
+2026-12-26 14:25:53.062   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_popups.py
+2026-12-26 14:25:53.062   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.062   Installing the file.
+2026-12-26 14:25:53.064   Successfully installed the file.
+2026-12-26 14:25:53.064   -- File entry --
+2026-12-26 14:25:53.064   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_presenca.py
+2026-12-26 14:25:53.064   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.064   Installing the file.
+2026-12-26 14:25:53.065   Successfully installed the file.
+2026-12-26 14:25:53.065   -- File entry --
+2026-12-26 14:25:53.065   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_reuniao.py
+2026-12-26 14:25:53.065   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.065   Installing the file.
+2026-12-26 14:25:53.066   Successfully installed the file.
+2026-12-26 14:25:53.067   -- File entry --
+2026-12-26 14:25:53.067   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_rotinas.py
+2026-12-26 14:25:53.067   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.067   Installing the file.
+2026-12-26 14:25:53.068   Successfully installed the file.
+2026-12-26 14:25:53.068   -- File entry --
+2026-12-26 14:25:53.068   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_setup.py
+2026-12-26 14:25:53.068   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.068   Installing the file.
+2026-12-26 14:25:53.072   Successfully installed the file.
+2026-12-26 14:25:53.072   -- File entry --
+2026-12-26 14:25:53.072   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_stt.py
+2026-12-26 14:25:53.072   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.072   Installing the file.
+2026-12-26 14:25:53.072   Successfully installed the file.
+2026-12-26 14:25:53.072   -- File entry --
+2026-12-26 14:25:53.072   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_teclas.py
+2026-12-26 14:25:53.072   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.072   Installing the file.
+2026-12-26 14:25:53.074   Successfully installed the file.
+2026-12-26 14:25:53.074   -- File entry --
+2026-12-26 14:25:53.074   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_todoist.py
+2026-12-26 14:25:53.074   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.074   Installing the file.
+2026-12-26 14:25:53.076   Successfully installed the file.
+2026-12-26 14:25:53.076   -- File entry --
+2026-12-26 14:25:53.076   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_volapp.py
+2026-12-26 14:25:53.076   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.076   Installing the file.
+2026-12-26 14:25:53.076   Successfully installed the file.
+2026-12-26 14:25:53.076   -- File entry --
+2026-12-26 14:25:53.076   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_voz.py
+2026-12-26 14:25:53.076   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.076   Installing the file.
+2026-12-26 14:25:53.087   Successfully installed the file.
+2026-12-26 14:25:53.087   -- File entry --
+2026-12-26 14:25:53.087   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_vozstudio.py
+2026-12-26 14:25:53.087   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.087   Installing the file.
+2026-12-26 14:25:53.087   Successfully installed the file.
+2026-12-26 14:25:53.087   -- File entry --
+2026-12-26 14:25:53.087   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_waha.py
+2026-12-26 14:25:53.088   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.088   Installing the file.
+2026-12-26 14:25:53.093   Successfully installed the file.
+2026-12-26 14:25:53.093   -- File entry --
+2026-12-26 14:25:53.093   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_whatsapp.py
+2026-12-26 14:25:53.093   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.093   Installing the file.
+2026-12-26 14:25:53.094   Successfully installed the file.
+2026-12-26 14:25:53.094   -- File entry --
+2026-12-26 14:25:53.094   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\Jarvis.vbs
+2026-12-26 14:25:53.094   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.094   Installing the file.
+2026-12-26 14:25:53.094   Successfully installed the file.
+2026-12-26 14:25:53.094   -- File entry --
+2026-12-26 14:25:53.094   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_silencioso.cmd
+2026-12-26 14:25:53.094   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.094   Installing the file.
+2026-12-26 14:25:53.096   Successfully installed the file.
+2026-12-26 14:25:53.096   -- File entry --
+2026-12-26 14:25:53.096   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis.ico
+2026-12-26 14:25:53.096   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.096   Installing the file.
+2026-12-26 14:25:53.100   Successfully installed the file.
+2026-12-26 14:25:53.100   -- File entry --
+2026-12-26 14:25:53.100   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_icone.png
+2026-12-26 14:25:53.102   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.102   Installing the file.
+2026-12-26 14:25:53.103   Successfully installed the file.
+2026-12-26 14:25:53.103   -- File entry --
+2026-12-26 14:25:53.103   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\requirements.txt
+2026-12-26 14:25:53.103   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.103   Installing the file.
+2026-12-26 14:25:53.105   Successfully installed the file.
+2026-12-26 14:25:53.105   -- File entry --
+2026-12-26 14:25:53.105   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\README.md
+2026-12-26 14:25:53.105   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.105   Installing the file.
+2026-12-26 14:25:53.105   Successfully installed the file.
+2026-12-26 14:25:53.105   -- File entry --
+2026-12-26 14:25:53.105   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\LICENSE
+2026-12-26 14:25:53.106   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.106   Installing the file.
+2026-12-26 14:25:53.107   Successfully installed the file.
+2026-12-26 14:25:53.107   -- File entry --
+2026-12-26 14:25:53.107   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\jarvis_config.exemplo.json
+2026-12-26 14:25:53.107   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.107   Installing the file.
+2026-12-26 14:25:53.107   Successfully installed the file.
+2026-12-26 14:25:53.107   -- File entry --
+2026-12-26 14:25:53.108   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\instalar_dependencias.ps1
+2026-12-26 14:25:53.108   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.108   Installing the file.
+2026-12-26 14:25:53.109   Successfully installed the file.
+2026-12-26 14:25:53.109   -- File entry --
+2026-12-26 14:25:53.109   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\.jarvis_versao_instalador
+2026-12-26 14:25:53.109   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.109   Installing the file.
+2026-12-26 14:25:53.111   Successfully installed the file.
+2026-12-26 14:25:53.111   -- File entry --
+2026-12-26 14:25:53.111   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\fechar_jarvis.ps1
+2026-12-26 14:25:53.111   Time stamp of our file: 2026-12-21 20:39:28.000
+2026-12-26 14:25:53.111   Installing the file.
+2026-12-26 14:25:53.111   Successfully installed the file.
+2026-12-26 14:25:53.111   -- File entry --
+2026-12-26 14:25:53.111   Dest filename: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\uv.exe
+2026-12-26 14:25:53.111   Time stamp of our file: 2026-12-17 22:41:28.000
+2026-12-26 14:25:53.111   Installing the file.
+2026-12-26 14:25:54.069   Successfully installed the file.
+2026-12-26 14:25:54.069   -- Icon entry --
+2026-12-26 14:25:54.069   Dest filename: C:\Users\runneradmin\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Jarvis.lnk
+2026-12-26 14:25:54.069   Creating the icon.
+2026-12-26 14:25:54.099   Successfully created the icon.
+2026-12-26 14:25:54.105   -- Icon entry --
+2026-12-26 14:25:54.105   Dest filename: C:\Users\runneradmin\Desktop\Jarvis.lnk
+2026-12-26 14:25:54.105   Creating the icon.
+2026-12-26 14:25:54.107   Successfully created the icon.
+2026-12-26 14:25:54.111   Saving uninstall information.
+2026-12-26 14:25:54.111   Creating new uninstall key: HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8E5C2B7A-4D1F-4C3E-9A6B-2F7D1E0C9A51}_is1
+2026-12-26 14:25:54.111   Writing uninstall key values.
+2026-12-26 14:25:54.111   Detected previous administrative 64-bit install? No
+2026-12-26 14:25:54.111   Detected previous administrative 32-bit install? No
+2026-12-26 14:25:54.125   Installation process succeeded.
+2026-12-26 14:27:23.468   Need to restart Windows? No
+2026-12-26 14:27:23.471   Deinitializing Setup.
+2026-12-26 14:27:23.476   Log closed.
