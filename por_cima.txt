@@ -1,0 +1,45 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261226142245
+Username: runnervm8z2it\runneradmin
+RunAs User: runnervm8z2it\runneradmin
+Configuration Name: 
+Machine: runnervm8z2it (Microsoft Windows NT 10.0.26100.0)
+Host Application: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File instalador\testar_por_cima.ps1
+Process ID: 6916
+PSVersion: 5.1.26100.34029
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.34029
+BuildVersion: 10.0.26100.34029
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+== 1) Versao publicada, com dados de quem ja usa
+   JarvisSetup-1.0.30.exe: codigo 0 em 29 s
+  OK    instalou a publicada
+== 2) Nova por cima, com o Jarvis aberto
+   JarvisSetup-1.0.31.exe: codigo 0 em 10 s
+  OK    instalou a nova por cima
+  OK    configuracoes mantidas
+  OK    habitos mantidos
+  OK    atualizador novo no lugar
+
+  OK    autoteste do atualizador
+== 3) Abre depois da troca
+  OK    Jarvis continua aberto
+[Sat 12/26/2026 14:24:06.05] iniciando --ilha --sem-setup 
+[atualizador] ja esta na versao mais nova
+Nao encontrei microfone: Error querying device -1
+   nao achei o Ollama instalado neste PC
+Audio: nao consegui listar os dispositivos: nao consegui listar os dispositivos: 
+[atualizador] ja esta na versao mais nova
+  OK    log sem erro
+  OK    configuracoes mantidas depois de abrir
+
+Tudo certo.
+**********************
+Windows PowerShell transcript end
+End time: 20261226142507
+**********************
