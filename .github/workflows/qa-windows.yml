@@ -1,0 +1,59 @@
+name: QA Windows
+
+# So testa: nao gera instalador nem publica nada. Roda apenas no ramo qa-windows.
+on:
+  push:
+    branches: [qa-windows]
+
+permissions:
+  contents: read
+
+jobs:
+  atualizador:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Teste 28 (o mesmo bloco do roteiro)
+        shell: powershell
+        run: |
+          $s = & .\qa\teste_atualizador.ps1 2>&1 | ForEach-Object { "$_" }
+          $s
+          $ok = @($s | Where-Object { $_ -match '^PASSOU' }).Count
+          if ($ok -ne 3 -or ($s -match '^(FALHOU|PAROU)')) { exit 1 }
+          exit 0
+      - name: PC com a 1.0.30 atualizando para a main
+        if: always()
+        shell: powershell
+        run: .\qa\teste_da_1030.ps1
+
+  autotestes:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Instalar as bibliotecas do requirements
+        shell: powershell
+        run: |
+          python -m pip install -q --disable-pip-version-check -r requirements.txt
+          exit $LASTEXITCODE
+      - name: Compilar e rodar os autotestes
+        if: always()
+        shell: powershell
+        run: |
+          $ruim = 0
+          python -m py_compile (Get-ChildItem jarvis_*.py).FullName
+          if ($LASTEXITCODE -ne 0) { "FALHOU  py_compile"; $ruim++ } else { "PASSOU  py_compile" }
+          foreach ($m in "disco","teclas","vozstudio","conexoes","waha","google","atualizar") {
+            python "jarvis_$m.py" --autoteste
+            if ($LASTEXITCODE -ne 0) { "FALHOU  jarvis_$m"; $ruim++ } else { "PASSOU  jarvis_$m" }
+          }
+          exit $ruim
