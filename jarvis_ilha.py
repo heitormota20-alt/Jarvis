@@ -4336,47 +4336,87 @@ class Ilha(QWidget):
         self.vol_sis_rect = None
         m = self.marg_int
         self.sliders_aj = []
-        if self.pagina == 0:
-            # Inicio compacto: sem cabecalho em cima; conteudo no painel e abas na barra flutuante
-            painel_h = self._inicio_painel_h(r)
-            area = QRectF(r.left() + m, r.top() + m - 4, r.width() - 2 * m, painel_h - (m - 4) - 12)
-            self._abas_rect = None
-            self._pagina_inicio(p, area, t)
-            self._barra_flutuante(p, r, painel_h)
-            return
-        # as outras paginas no mesmo quadro do Inicio: o que nao cabe rola dentro (roda do mouse)
+        # todas as paginas no quadro do Inicio; troca de pagina (e de "tela" numa pagina comprida) desliza na horizontal
         painel_h = self._inicio_painel_h(r)
         vis = QRectF(r.left() + m, r.top() + m - 4, r.width() - 2 * m, painel_h - (m - 4) - 12)
         self._pg_vis = vis
         self._abas_rect = None
-        if getattr(self, "_pg_ant", None) != self.pagina:
-            self._pg_ant, self._pg_rolagem = self.pagina, getattr(self, "_pg_rol_inicial", 0.0)
-            self._pg_rol_inicial = 0.0
-        cont_h = max(vis.height(), float(self._ALTURA_PAGINA.get(self.pagina, 404)))
-        self._pg_rolagem_max = cont_h - vis.height()
-        rol = max(0.0, min(self._pg_rolagem_max, getattr(self, "_pg_rolagem", 0.0)))
-        self._pg_rolagem = rol
-        area = QRectF(vis.left(), vis.top() - rol, vis.width(), cont_h)
+        if getattr(self, "_pg_ant", None) != self.pagina:        # trocou por fora (voz, clique): comeca na 1a tela
+            self._pg_ant = self.pagina
+            self._tela = getattr(self, "_tela_inicial", 0)
+            self._tela_inicial = 0
+        self._tela = max(0, min(self._n_telas(self.pagina) - 1, getattr(self, "_tela", 0)))
+        tr = getattr(self, "_troca", None)
+        agora = time.perf_counter()
         n_alvos = len(self.alvos)
+        if tr and agora - tr["t0"] < self._DUR_TROCA:
+            k = (agora - tr["t0"]) / self._DUR_TROCA
+            e = 1 - (1 - k) ** 3                                  # sai rapido e assenta devagar
+            larg = vis.width() + 48
+            p.save()
+            p.setOpacity(1.0 - 0.55 * e)
+            self._desenhar_tela(p, vis, tr["de"][0], tr["de"][1], -tr["dir"] * e * larg, t)
+            p.restore()
+            del self.alvos[n_alvos:]                              # a que esta saindo nao recebe clique
+            p.save()
+            p.setOpacity(0.45 + 0.55 * e)
+            self._desenhar_tela(p, vis, self.pagina, self._tela, tr["dir"] * (1 - e) * larg, t)
+            p.restore()
+            self.update()
+        else:
+            self._troca = None
+            self._desenhar_tela(p, vis, self.pagina, self._tela, 0.0, t)
+        self.alvos[n_alvos:] = [(a.intersected(vis), f) for a, f in self.alvos[n_alvos:] if a.intersects(vis)]
+        n = self._n_telas(self.pagina)
+        if n > 1:                     # pontinhos: em qual parte da pagina voce esta
+            cx = vis.center().x() - (n - 1) * 7
+            for i in range(n):
+                p.setPen(Qt.NoPen)
+                p.setBrush(_ac() if i == self._tela else _clinha(70))
+                p.drawRoundedRect(QRectF(cx + i * 14 - (6 if i == self._tela else 3), vis.bottom() + 2, 12 if i == self._tela else 6, 6), 3, 3)
+        self._barra_flutuante(p, r, painel_h)
+
+    _DUR_TROCA = 0.42
+
+    def _n_telas(self, pg) -> int:
+        """Paginas compridas viram 2 ou 3 telas lado a lado (sem rolagem para baixo)."""
+        if pg == 0:
+            return 1
+        vis_h = getattr(self, "_pg_vis", QRectF(0, 0, 0, 244)).height() or 244
+        cont_h = float(self._ALTURA_PAGINA.get(pg, 404))
+        return max(1, math.ceil((cont_h - 24) / vis_h))
+
+    def _desenhar_tela(self, p, vis, pg, tela, dx, t) -> None:
+        cont_h = max(vis.height(), float(self._ALTURA_PAGINA.get(pg, 404)))
+        desloc = min(tela * vis.height(), cont_h - vis.height())
         p.save()
         p.setClipRect(vis)
-        if self.pagina == 1:
-            self._pagina_letra(p, area)
+        if pg == 0:
+            self._pagina_inicio(p, vis.translated(dx, 0), t)
         else:
-            self._cartao(p, area)
-            [None, None, self._pagina_copiados, self._pagina_shelf, self._pagina_notas, self._pagina_trello,
-             self._pagina_audio, self._pagina_foco, self._pagina_habitos, self._pagina_lembretes, self._pagina_ajustes, self._pagina_robo, self._pagina_chat, self._pagina_rotinas, self._pagina_memoria, self._pagina_timers, self._pagina_dispositivos,
-             self._pagina_sistema, self._pagina_atalhos, self._pagina_todoist, self._pagina_reuniao][self.pagina](p, area)
+            area = QRectF(vis.left() + dx, vis.top() - desloc, vis.width(), cont_h)
+            if pg == 1:
+                self._pagina_letra(p, area)
+            else:
+                self._cartao(p, area)
+                [None, None, self._pagina_copiados, self._pagina_shelf, self._pagina_notas, self._pagina_trello,
+                 self._pagina_audio, self._pagina_foco, self._pagina_habitos, self._pagina_lembretes, self._pagina_ajustes, self._pagina_robo, self._pagina_chat, self._pagina_rotinas, self._pagina_memoria, self._pagina_timers, self._pagina_dispositivos,
+                 self._pagina_sistema, self._pagina_atalhos, self._pagina_todoist, self._pagina_reuniao][pg](p, area)
         p.restore()
-        # so o que esta visivel recebe clique
-        self.alvos[n_alvos:] = [(a.intersected(vis), f) for a, f in self.alvos[n_alvos:] if a.intersects(vis)]
-        if self._pg_rolagem_max > 1:        # barrinha de rolagem fina na direita
-            h_b = max(24.0, vis.height() * vis.height() / cont_h)
-            y_b = vis.top() + (vis.height() - h_b) * (rol / self._pg_rolagem_max)
-            p.setPen(Qt.NoPen)
-            p.setBrush(_clinha(60))
-            p.drawRoundedRect(QRectF(vis.right() - 3, y_b, 3, h_b), 1.5, 1.5)
-        self._barra_flutuante(p, r, painel_h)
+
+    def _ir_para(self, pg, tela=0, direcao=None) -> None:
+        """Vai para uma pagina (e tela) deslizando: para a direita se ela vem depois na ordem, para a esquerda se antes."""
+        if (pg, tela) == (self.pagina, getattr(self, "_tela", 0)):
+            return
+        if direcao is None:
+            menu = [i for i, _ in self._menu()]
+            a = menu.index(self.pagina) if self.pagina in menu else 0
+            b2 = menu.index(pg) if pg in menu else 0
+            direcao = 1 if (b2, tela) > (a, getattr(self, "_tela", 0)) else -1
+        self._troca = {"de": (self.pagina, getattr(self, "_tela", 0)), "t0": time.perf_counter(), "dir": direcao}
+        self.pagina, self._pg_ant, self._tela = pg, pg, tela
+        self.ultimo_dentro = time.time()
+        self.update()
 
     # altura que cada pagina precisa (as antigas foram feitas para o painel alto de 404 px); as curtas nao rolam
     _ALTURA_PAGINA = {1: 256, 20: 256, 7: 300, 15: 300, 6: 320}
@@ -4448,7 +4488,7 @@ class Ilha(QWidget):
         p.setFont(fonte(9.5, QFont.DemiBold))
         p.drawText(QRectF(ini.left() + 38, ini.top(), ini.width() - 42, ini.height()),
                    Qt.AlignVCenter | Qt.AlignLeft, nomes.get(atual, "Início"))
-        self.alvos.append((ini, lambda: setattr(self, "pagina", 0)))
+        self.alvos.append((ini, lambda: self._ir_para(0)))
         x = ini.right() + 2
         for idx, nome_ic in abas:
             item = QRectF(x, y + 4, 46, h - 8)
@@ -4476,8 +4516,7 @@ class Ilha(QWidget):
             if idx == 12:   # WhatsApp nao e o chat do Jarvis: responde a ultima ou abre o WhatsApp
                 self.alvos.append((item, self._flutuante_zap))
             else:
-                self.alvos.append((item, lambda idx=idx: (setattr(self, "pagina", idx),
-                                                          setattr(self, "ultimo_dentro", time.time()))))
+                self.alvos.append((item, lambda idx=idx: self._ir_para(idx)))
             x += 48
 
     def _flutuante_zap(self):
@@ -6504,7 +6543,7 @@ class Ilha(QWidget):
         pos = e.position() / self.esc
         vis = getattr(self, "_pg_vis", None)
         if self.expandida and (self.pagina == 0 or (vis is not None and vis.contains(pos))):
-            self._roda_paginas(e.angleDelta().y())
+            self._roda_paginas(e.angleDelta().x(), e.angleDelta().y())
             e.accept()
             return
         if self.expandida and rect is not None and rect.contains(e.position()):
@@ -6518,27 +6557,29 @@ class Ilha(QWidget):
         else:
             e.ignore()
 
-    def _roda_paginas(self, dy: int) -> None:
-        """Roda do mouse no painel: primeiro rola o que nao coube na pagina; na ponta, passa de pagina
-        (para baixo = proxima, para cima = anterior), na ordem das Paginas da ilha."""
-        agora = time.time()
-        rol, rmax = getattr(self, "_pg_rolagem", 0.0), getattr(self, "_pg_rolagem_max", 0.0) if self.pagina != 0 else 0.0
-        novo = max(0.0, min(rmax, rol - dy / 2))
-        if abs(novo - rol) > 0.5:
-            self._pg_rolagem, self._t_rolou = novo, agora
-            self.update()
+    def _roda_paginas(self, dx: int, dy: int) -> None:
+        """Roda (ou deslize de dois dedos) no painel: proxima/anterior tela, sempre deslizando na horizontal.
+        Junta os pedacinhos do touchpad e faz uma troca por vez."""
+        d = dx if abs(dx) > abs(dy) else dy
+        agora = time.perf_counter()
+        if agora - getattr(self, "_roda_t", 0.0) > 0.25:
+            self._roda_acc = 0
+        self._roda_t = agora
+        tr = getattr(self, "_troca", None)
+        if tr and agora - tr["t0"] < self._DUR_TROCA * 0.8:
+            self._roda_acc = 0
             return
-        if agora - getattr(self, "_t_rolou", 0.0) < 0.45 or agora - getattr(self, "_t_trocou", 0.0) < 0.35:
-            return                 # acabou de rolar ate a ponta: espera um instante antes de trocar de pagina
-        menu = [i for i, _ in self._menu()]
-        k = menu.index(self.pagina) if self.pagina in menu else 0
-        k2 = max(0, min(len(menu) - 1, k + (1 if dy < 0 else -1)))
-        if k2 != k:
-            self.pagina = menu[k2]
-            self._t_trocou = agora
-            self.ultimo_dentro = agora
-            self._pg_rol_inicial = 0.0 if dy < 0 else 1e9      # voltando, a pagina anterior abre ja no fim
-            self.update()
+        self._roda_acc = getattr(self, "_roda_acc", 0) + d
+        if abs(self._roda_acc) < 90:
+            return
+        passo = 1 if self._roda_acc < 0 else -1          # para baixo / para a esquerda = proxima
+        self._roda_acc = 0
+        seq = [(i, k) for i in [j for j, _ in self._menu()] for k in range(self._n_telas(i))]
+        atual = (self.pagina, getattr(self, "_tela", 0))
+        pos = seq.index(atual) if atual in seq else 0
+        novo = pos + passo
+        if 0 <= novo < len(seq):
+            self._ir_para(seq[novo][0], seq[novo][1], passo)
 
     def _pagina_chat(self, p, area):
         jv = _jv()
