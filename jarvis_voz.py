@@ -2319,6 +2319,7 @@ def _gmail_nao_lidos(todos: bool = False) -> list:
 
 def _gmail_buscar(criterio, n=5):
     """Devolve os n e-mails mais recentes que casam com o criterio IMAP: [{uid, de, assunto, data, lido}]."""
+    import imaplib
     m = _gmail_conn()
     try:
         try:
