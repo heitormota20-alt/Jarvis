@@ -501,6 +501,10 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   (`escala`) vai de 80% a 160%; abaixo de 100% as letras encolhem só metade (`escala_texto`, `_ESC_TXT` em `fonte()`).
   Início > WhatsApp: "Limpar" no cabeçalho (`jarvis_whatsapp.limpar_caixa()`) e a conversa respondida pelo Jarvis sai
   sozinha (`_enviar_thread` → `limpar_caixa(contato)`). Falta validar no PC.
+- [ ] **Letras legíveis com a ilha em 80%** (branch `letras-ilha-80`, 26/12, rascunho aprovado): `Ilha.esc_base` é o Tamanho escolhido e
+  `Ilha.esc` virou a escala em uso: recolhida = `esc_base`; painel aberto nunca abaixo de `PAINEL_ESC_MIN` (90%), acompanhando a altura
+  para não dar salto. Na ilha recolhida a letra não encolhe (`escala_texto(..., inteira=True)`) e a pílula alarga. A partir de 100% nada
+  muda. A Central agora também para em 80%. Para mostrar o Tamanho, leia `esc_base`, não `esc`. Falta validar no PC.
 - [ ] **Todas as páginas no tamanho do Início** (branch `paginas-como-inicio`, 26/12, rascunho aprovado): `_alvo` usa `_tamanho_inicio`
   para qualquer página; `_painel` desenha as outras páginas no quadro do Início (sem a fileira de ícones de cima) e o que
   não cabe rola dentro (`_pg_rolagem`, altura por página em `_ALTURA_PAGINA`, padrão 404; só os cliques visíveis valem).

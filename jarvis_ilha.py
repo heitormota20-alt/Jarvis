@@ -62,6 +62,7 @@ SIDE_W = 150   # menu lateral do painel
 BARRA_H = 8    # folga no pe do painel
 MINI_H = 26    # altura do notch minimo (so os olhinhos)
 SUTIL_H = 34   # altura da ilha em repouso no visual sutil (modelo do Kobi: uma linha so, fina e com folga)
+PAINEL_ESC_MIN = 0.9   # o painel aberto para de encolher aqui, mesmo com o Tamanho em 80%
 SUTIL_X = 44   # onde comeca o conteudo da linha (depois do mascote e do ponto de status)
 _HORA_PT = 12.5   # hora da ilha em repouso (a arte de 24/12 usava 17 e ficou grande)
 _DATA_PT = 7.5
@@ -77,8 +78,9 @@ CORES_APP = {"WhatsApp": "#25d366", "Chrome": "#4d8dff", "Spotify": "#1ed760", "
 _ESC_TXT = [1.0]    # tamanho da ilha (Ajustes > Ilha); abaixo de 100% as letras encolhem so metade, para continuar legiveis
 
 
-def escala_texto(esc: float) -> None:
-    _ESC_TXT[0] = 1.0 / math.sqrt(esc) if esc < 1.0 else 1.0
+def escala_texto(esc: float, inteira: bool = False) -> None:
+    """inteira=True: a letra nao encolhe nada (ilha recolhida, que tem espaco para alargar)."""
+    _ESC_TXT[0] = 1.0 if esc >= 1.0 else 1.0 / esc if inteira else 1.0 / math.sqrt(esc)
 
 
 def fonte(tam: float, peso=QFont.Normal) -> QFont:
@@ -1580,8 +1582,7 @@ class Ilha(QWidget):
         self.marg_int = float(cfg.get("ilha_margem", 14) or 14)           # margem interna do painel (px)
         self.brilho = float(cfg.get("ilha_brilho", 0) or 0)               # 0 a 100: clareia o fundo da ilha
         self.sliders_aj, self._arr_aj, self._pend_aj = [], None, {}
-        self.esc = max(0.8, min(1.6, float(cfg.get("escala", 1.0))))
-        escala_texto(self.esc)
+        self.esc = float(cfg.get("escala", 1.0))
         self.minimo = bool(cfg.get("notch_minimo", False))
         self.sutil = bool(cfg.get("ilha_sutil", True))
         self._modo_sutil = False
@@ -2129,11 +2130,31 @@ class Ilha(QWidget):
         except Exception:  # noqa: BLE001
             return False
 
+    @property
+    def esc(self) -> float:
+        """Escala usada agora. Recolhida e a escolhida em Tamanho (esc_base); o painel aberto nao passa de PAINEL_ESC_MIN
+        para baixo, senao as letras ficam pequenas demais. Entre os dois acompanha a altura, sem dar salto ao abrir."""
+        base = self.esc_base
+        if base >= PAINEL_ESC_MIN:
+            return base
+        k = max(0.0, min(1.0, (getattr(self, "alt", 0.0) - 160.0) / 110.0))
+        return base + (PAINEL_ESC_MIN - base) * k
+
+    @esc.setter
+    def esc(self, v: float) -> None:
+        self.esc_base = max(0.8, min(1.6, float(v)))
+        escala_texto(self.esc_base)
+
+    @property
+    def esc_painel(self) -> float:
+        """Escala do painel ja aberto."""
+        return max(PAINEL_ESC_MIN, self.esc_base)
+
     def _largura_sutil(self) -> float:
         """Largura da ilha em repouso (visual sutil): mascote + ponto de status + relogio, ou o chip que estiver ativo."""
         fm = QFontMetrics(fonte(9.5, QFont.DemiBold))
         if self.mudo:
-            return 112.0
+            return 72.0 + 40.0 * _ESC_TXT[0]
         tm = self._timers()
         if tm:
             falta = max(0, min(x["fim"] for x in tm) - time.time())
@@ -2152,7 +2173,7 @@ class Ilha(QWidget):
             w = QFontMetrics(fonte(9.5, QFont.Bold)).horizontalAdvance(tit)
             if art:
                 w += 8 + QFontMetrics(fonte(9)).horizontalAdvance(art)
-            return float(max(170, min(470, x_tit + w + SUTIL_FIM)))
+            return float(max(170, min(470 * _ESC_TXT[0], x_tit + w + SUTIL_FIM)))
         chips = self._bt_chips()
         if chips:
             fm2 = QFontMetrics(fonte(8.5, QFont.DemiBold))
@@ -2162,8 +2183,8 @@ class Ilha(QWidget):
     @staticmethod
     def _musica_linha(mus):
         """Titulo (negrito) e artista (cinza) da linha recolhida, ja cortados com reticencias."""
-        tit = QFontMetrics(fonte(9.5, QFont.Bold)).elidedText(str(mus.get("titulo", "")), Qt.ElideRight, 190)
-        art = QFontMetrics(fonte(9)).elidedText(str(mus.get("artista", "") or ""), Qt.ElideRight, 130)
+        tit = QFontMetrics(fonte(9.5, QFont.Bold)).elidedText(str(mus.get("titulo", "")), Qt.ElideRight, int(190 * _ESC_TXT[0]))
+        art = QFontMetrics(fonte(9)).elidedText(str(mus.get("artista", "") or ""), Qt.ElideRight, int(130 * _ESC_TXT[0]))
         return tit, art
 
     def _x_titulo_musica(self) -> float:
@@ -2202,6 +2223,14 @@ class Ilha(QWidget):
         return float(w)
 
     def _alvo(self):
+        """Tamanho para onde a ilha vai. As larguras sao medidas com a mesma letra que o paintEvent usa."""
+        try:
+            escala_texto(self.esc_base, inteira=self.sutil and self.estilo == "notch")
+            return self._alvo_calc()
+        finally:
+            escala_texto(self.esc_base)
+
+    def _alvo_calc(self):
         self._modo_sutil = False
         if getattr(self, "rapida", False):
             return 470.0, 40.0                       # pergunta rapida (Ctrl+Alt+J): mascote + caixa de texto
@@ -2220,14 +2249,14 @@ class Ilha(QWidget):
             estica = 44.0 if time.time() - getattr(self, "_t_cmd", 0.0) < 0.55 else 0.0
             if self.estado == "falando" and self.texto:
                 self._modo_sutil = True
-                return float(min(480, 112 + fm.horizontalAdvance(self.texto)) + estica), float(SUTIL_H)
+                return float(min(480 * _ESC_TXT[0], 112 + fm.horizontalAdvance(self.texto)) + estica), float(SUTIL_H)
             if self.estado in ("ouvindo", "pensando"):
                 self._modo_sutil = True
-                return (214.0 if self._ditando() else 190.0) + estica, float(SUTIL_H)
+                return 100.0 + (114.0 if self._ditando() else 90.0) * _ESC_TXT[0] + estica, float(SUTIL_H)
             letra = self._texto_letra()
             if letra:
                 self._modo_sutil = True
-                return float(max(160, min(480, 112 + fm.horizontalAdvance(letra)))), float(SUTIL_H)
+                return float(max(160, min(480 * _ESC_TXT[0], 112 + fm.horizontalAdvance(letra)))), float(SUTIL_H)
         if self.estado == "falando" and self.texto:
             tw = min(300, QFontMetrics(fonte(10)).horizontalAdvance(self.texto) + 6)
             return float(min(500, 112 + tw + 56)), float(COMPACTO_H)
@@ -2254,7 +2283,7 @@ class Ilha(QWidget):
         w, h = float(INICIO_W), float(INICIO_H)
         try:
             tela = QGuiApplication.primaryScreen().geometry()
-            esc = max(0.7, float(getattr(self, "esc", 1.0) or 1.0))
+            esc = self.esc_painel
             w = min(w, max(720.0, tela.width() / esc - 2 * MARGEM - 16))
             h = min(h, max(280.0, tela.height() / esc - 2 * MARGEM - 16))
         except Exception:  # noqa: BLE001
@@ -2422,8 +2451,8 @@ class Ilha(QWidget):
         self.ultima_captura = time.time()
         tela = QGuiApplication.primaryScreen()
         geo = tela.geometry()
-        larg = int((max(EXP_W, INICIO_W) + 60) * self.esc)
-        alt = int((TOPO + max(EXP_H, INICIO_H) + 12) * self.esc)
+        larg = int((max(EXP_W, INICIO_W) + 60) * self.esc_painel)
+        alt = int((TOPO + max(EXP_H, INICIO_H) + 12) * self.esc_painel)
         rx = geo.x() + (geo.width() - larg) // 2
         ry = geo.y()
         pm = tela.grabWindow(0, rx, ry, larg, alt)
@@ -2610,7 +2639,6 @@ class Ilha(QWidget):
     # --- ajustes
     def _set_escala(self, v):
         self.esc = float(v)
-        escala_texto(self.esc)
         _salvar_config("escala", float(v))
 
     def abrir_central(self, pagina: str = "inicio") -> None:
@@ -2898,6 +2926,14 @@ class Ilha(QWidget):
 
     # --------------------------------------------------------------------- desenho
     def paintEvent(self, ev) -> None:
+        try:
+            recolhida = self._modo_sutil and not self.expandida and not self._aviso_ativo()
+            escala_texto(self.esc_base if recolhida else self.esc, inteira=recolhida)
+            self._pintar(ev)
+        finally:
+            escala_texto(self.esc_base)      # as outras janelas (conversa, alarme) usam a mesma fonte()
+
+    def _pintar(self, ev) -> None:
         t = time.time() - self.t0
         p = QPainter(self)
         p.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing | QPainter.SmoothPixmapTransform)
@@ -3176,7 +3212,7 @@ class Ilha(QWidget):
             self._icone_mic(p, r.left() + 50, cy, 10.0, _ctxt(), True)
             p.setPen(_ctxt2())
             p.setFont(fonte(8.5, QFont.DemiBold))
-            p.drawText(QRectF(r.left() + 60, r.top(), 46, r.height()), Qt.AlignVCenter | Qt.AlignLeft, "Mudo")
+            p.drawText(QRectF(r.left() + 60, r.top(), 46 * _ESC_TXT[0], r.height()), Qt.AlignVCenter | Qt.AlignLeft, "Mudo")
             return
         if self._timers():
             self._chip_timer(p, r, cy)
@@ -3256,8 +3292,9 @@ class Ilha(QWidget):
             p.setFont(fonte(_DATA_PT))
             fm = QFontMetrics(p.font())
             larg_d = max(fm.horizontalAdvance(linha1), fm.horizontalAdvance(linha2)) + 4
-            p.drawText(QRectF(x, cy - 11, larg_d, 11), Qt.AlignVCenter | Qt.AlignLeft, linha1)
-            p.drawText(QRectF(x, cy, larg_d, 11), Qt.AlignVCenter | Qt.AlignLeft, linha2)
+            alt_l = 11.0 * _ESC_TXT[0]                  # a entrelinha cresce junto com a letra
+            p.drawText(QRectF(x, cy - alt_l, larg_d, alt_l), Qt.AlignVCenter | Qt.AlignLeft, linha1)
+            p.drawText(QRectF(x, cy, larg_d, alt_l), Qt.AlignVCenter | Qt.AlignLeft, linha2)
             x += larg_d
         if agua:
             x += 14
@@ -6514,20 +6551,20 @@ class Ilha(QWidget):
             c.hide()
 
     def _chat_estilo(self):
-        chave = (self.esc, _claro())
+        chave = (self.esc_painel, _claro())
         if getattr(self, "_chat_chave", None) == chave:
             return
         self._chat_chave = chave
-        self._chat_esc = self.esc
-        px = max(9, int(round(12 * self.esc)))
+        self._chat_esc = self.esc_painel
+        px = max(9, int(round(12 * self.esc_painel)))
         if _claro():
             estilo = (f"QLineEdit {{ background: rgba(12,16,24,0.06); border: 1px solid rgba(12,16,24,0.20); "
-                      f"border-radius: {int(16 * self.esc)}px; padding: 0 {int(14 * self.esc)}px; color: #10141c; "
+                      f"border-radius: {int(16 * self.esc_painel)}px; padding: 0 {int(14 * self.esc_painel)}px; color: #10141c; "
                       f"font-family: 'Segoe UI'; font-size: {px}px; selection-background-color: #5b7fe0; }}"
                       f"QLineEdit:focus {{ border: 1px solid rgba(70,100,220,0.85); }}")
         else:
             estilo = (f"QLineEdit {{ background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.14); "
-                      f"border-radius: {int(16 * self.esc)}px; padding: 0 {int(14 * self.esc)}px; color: #ffffff; "
+                      f"border-radius: {int(16 * self.esc_painel)}px; padding: 0 {int(14 * self.esc_painel)}px; color: #ffffff; "
                       f"font-family: 'Segoe UI'; font-size: {px}px; selection-background-color: #5b7fe0; }}"
                       f"QLineEdit:focus {{ border: 1px solid rgba(150,175,255,0.75); }}")
         for c, _ in self._campos:
@@ -6994,7 +7031,6 @@ class Ilha(QWidget):
         """Tamanho, distancia do topo, margem interna e brilho da ilha, ao gosto de cada um."""
         def a_esc(v):
             self.esc = float(v)
-            escala_texto(self.esc)
 
         def a_topo(v):
             self.topo = float(v)
@@ -7005,7 +7041,7 @@ class Ilha(QWidget):
         def a_bri(v):
             self.brilho = float(v)
         linhas = [
-            ("Tamanho", self.esc, 0.8, 1.6, a_esc, "escala", lambda v: f"{v * 100:.0f}%"),
+            ("Tamanho", self.esc_base, 0.8, 1.6, a_esc, "escala", lambda v: f"{v * 100:.0f}%"),
             ("Distância do topo", self.topo, 0, 60, a_topo, "ilha_topo", lambda v: f"{v:.0f} px"),
             ("Margem interna", self.marg_int, 6, 30, a_marg, "ilha_margem", lambda v: f"{v:.0f} px"),
             ("Brilho", self.brilho, 0, 100, a_bri, "ilha_brilho", lambda v: f"{v:.0f}%"),
@@ -7039,7 +7075,6 @@ class Ilha(QWidget):
 
     def _restaurar_ilha(self):
         self.esc, self.marg_int, self.brilho = 1.0, 14.0, 0.0
-        escala_texto(1.0)
         self.topo = self._topo_padrao()
         _salvar_config("escala", 1.0)
         _salvar_config("ilha_margem", 14)
