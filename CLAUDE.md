@@ -508,6 +508,9 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   `Ilha.esc` virou a escala em uso: recolhida = `esc_base`; painel aberto nunca abaixo de `PAINEL_ESC_MIN` (90%), acompanhando a altura
   para não dar salto. Na ilha recolhida a letra não encolhe (`escala_texto(..., inteira=True)`) e a pílula alarga. A partir de 100% nada
   muda. A Central agora também para em 80%. Para mostrar o Tamanho, leia `esc_base`, não `esc`. Falta validar no PC.
+- [ ] **Origem do compromisso no "A seguir"** (branch `icone-agenda`, 26/12, pedido do dono, rascunho aprovado): no Início, o próximo
+  compromisso mostra o ícone do Google Agenda, o título e "Google Agenda · horário" embaixo (`_icone_google_agenda`). O ícone só aparece
+  quando o evento veio do Google (`jarvis_voz.AGENDA_GOOGLE`: login ou iCal do Google); de outra agenda, só "Agenda". Falta validar no PC.
 - [ ] **Todas as páginas no tamanho do Início** (branch `paginas-como-inicio`, 26/12, rascunho aprovado): `_alvo` usa `_tamanho_inicio`
   para qualquer página; `_painel` desenha as outras páginas no quadro do Início (sem a fileira de ícones de cima) e o que
   não cabe rola dentro (`_pg_rolagem`, altura por página em `_ALTURA_PAGINA`, padrão 404; só os cliques visíveis valem).

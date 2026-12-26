@@ -23,6 +23,7 @@ Ao juntar algo na main, anote no status a data do OK do Heitor (ex.: "na main, O
 - [ ] 2026-12-26 · Gmail: plano B quando a busca de e-mails falha · branch `gmail-plano-b` · na main, OK em 26/12; falta validar no PC
 - [ ] 2026-12-26 · Gmail: enviar a resposta pelo login do Google · branch `gmail-enviar` · na main, OK em 26/12; falta um envio real no PC
 - [ ] 2026-12-26 · Conexões: cartões separados do Gmail e da Agenda · branch `cartao-gmail` · na main, OK em 26/12; falta validar no PC
+- [ ] 2026-12-26 · Início: ícone do Google Agenda no "A seguir" · branch `icone-agenda` · feito no código, aguardando o OK para a main; falta validar no PC
 
 ## QA
 - [ ] Testar no Windows: atualização normal e atualização com um `jarvis_*.py` bloqueado (nada muda na pasta; ao liberar, atualiza) · branch `atualizador-tudo-ou-nada` · não começado

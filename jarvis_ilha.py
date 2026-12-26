@@ -8121,7 +8121,7 @@ def _buscar_agenda():
     if not ok:
         return None
     return [{"titulo": e["titulo"], "inicio": e["inicio"].isoformat(), "fim": e["fim"].isoformat(),
-             "dia_inteiro": e["dia_inteiro"]} for e in ev]
+             "dia_inteiro": e["dia_inteiro"], "google": jv.AGENDA_GOOGLE[0]} for e in ev]
 
 
 def _hotkey(ponte: Ponte) -> None:

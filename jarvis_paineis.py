@@ -1070,6 +1070,29 @@ def topo_inicio(il, p, area) -> None:
         bx += 40
 
 
+_GOOGLE_AGENDA = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><path fill="#fff" d="M152.637 47.363H47.363v105.273h105.273z"/>'
+    '<path fill="#EA4335" d="M152.637 200L200 152.637h-47.363z"/><path fill="#FBBC04" d="M200 47.363h-47.363v105.273H200z"/>'
+    '<path fill="#34A853" d="M152.637 152.637H47.363V200h105.273z"/>'
+    '<path fill="#188038" d="M0 152.637v31.576C0 192.937 7.063 200 15.788 200h31.576v-47.363z"/>'
+    '<path fill="#1967D2" d="M200 47.363V15.788C200 7.063 192.937 0 184.212 0h-31.576v47.363z"/>'
+    '<path fill="#4285F4" d="M15.788 0C7.063 0 0 7.063 0 15.788v136.85h47.363V47.363h105.273V0z"/>'
+    '<path fill="none" stroke="#4285F4" stroke-width="11" d="M68 82c3-10 12-13 19-13 10 0 17 6 17 14 0 9-8 14-18 14 11 0 20 5 20 15 '
+    '0 9-8 16-19 16-9 0-18-4-21-15M118 80l16-11v60"/></svg>')
+_REND_GAGENDA: list = []
+
+
+def _icone_google_agenda(p, r) -> None:
+    try:
+        if not _REND_GAGENDA:                   # monta o desenho uma vez so (a ilha redesenha o tempo todo)
+            from PySide6.QtCore import QByteArray
+            from PySide6.QtSvg import QSvgRenderer
+            _REND_GAGENDA.append(QSvgRenderer(QByteArray(_GOOGLE_AGENDA.encode())))
+        _REND_GAGENDA[0].render(_m()._qp(p), r)
+    except Exception:  # noqa: BLE001 - sem o icone, o texto ja diz a origem
+        pass
+
+
 def pagina_inicio(il, p, area, t, com_topo=True) -> None:
     """Inicio tudo-junto compacto (rascunho aprovado 24/12): musica | tarefas | calendario | WhatsApp.
     com_topo=False: a faixa de cima ja foi desenhada parada pela ilha (area comeca embaixo dela)."""
@@ -1117,8 +1140,20 @@ def pagina_inicio(il, p, area, t, com_topo=True) -> None:
                 ini_ev, ev = prox
                 quando = "Dia todo" if ev.get("dia_inteiro") else ini_ev.strftime("%H:%M")
                 _texto(p, il, QRectF(resto.left(), resto.top(), resto.width(), 14), "A SEGUIR", 7.5, txt2, QFont.DemiBold)
-                _texto(p, il, QRectF(resto.left(), resto.top() + 16, resto.width(), 18),
-                       f"{quando} · {ev.get('titulo', '')}", 9, txt)
+                google = bool(ev.get("google"))         # icone so quando o evento veio mesmo do Google Agenda
+                if resto.height() >= 44:                # titulo em cima, origem e horario embaixo
+                    x_t = resto.left() + (33 if google else 0)
+                    if google:
+                        _icone_google_agenda(p, QRectF(resto.left(), resto.top() + 19, 24, 24))
+                    _texto(p, il, QRectF(x_t, resto.top() + 15, resto.right() - x_t, 16), ev.get("titulo", ""), 9, txt)
+                    _texto(p, il, QRectF(x_t, resto.top() + 31, resto.right() - x_t, 14),
+                           f"{'Google Agenda' if google else 'Agenda'} · {quando}", 7.5, txt2)
+                else:                                   # tela baixa: uma linha so
+                    x_t = resto.left() + (23 if google else 0)
+                    if google:
+                        _icone_google_agenda(p, QRectF(resto.left(), resto.top() + 17, 16, 16))
+                    _texto(p, il, QRectF(x_t, resto.top() + 16, resto.right() - x_t, 18),
+                           f"{quando} · {ev.get('titulo', '')}", 9, txt)
             elif il.dados.get("clima"):
                 cl = il.dados["clima"]
                 _texto(p, il, QRectF(resto.left(), resto.top(), resto.width(), 14), "CLIMA", 7.5, txt2, QFont.DemiBold)
