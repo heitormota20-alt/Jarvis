@@ -4419,7 +4419,7 @@ class Ilha(QWidget):
         self.update()
 
     # altura que cada pagina precisa (as antigas foram feitas para o painel alto de 404 px); as curtas nao rolam
-    _ALTURA_PAGINA = {1: 256, 20: 256, 7: 300, 15: 300, 6: 320}
+    _ALTURA_PAGINA = {1: 256, 20: 256, 17: 0, 7: 300, 15: 300, 6: 320}   # 0 = feita para caber numa tela
 
     def _barra_flutuante(self, p, r, painel_h):
         """Coisinhas flutuantes do Inicio (modelo Kobi): pilula busca+microfone a esquerda e

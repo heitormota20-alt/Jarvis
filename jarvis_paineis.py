@@ -623,54 +623,85 @@ def _cartao_vram(cor) -> tuple:
     return ("atalhos", "VRAM", f"{100 * u / t:.0f}%", f"{u:.1f} de {t:.1f} GB · GPU {g:.0f}%", u / t, cor)
 
 
+def _metrica_compacta(il, p, r, icone, titulo, valor, sub, frac, cor) -> None:
+    """Cartao de metrica baixinho (quadro do Inicio): icone + titulo, numero grande, barra e detalhe."""
+    il._cartao(p, r)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(cor.red(), cor.green(), cor.blue(), 55))
+    p.drawRoundedRect(QRectF(r.left() + 12, r.top() + 11, 16, 16), 5, 5)
+    _m().desenhar_icone(p, icone, r.left() + 20, r.top() + 19, 4.1, cor.lighter(140))
+    _texto(p, il, QRectF(r.left() + 34, r.top() + 9, r.width() - 42, 20), titulo, 7.8, CINZA, QFont.DemiBold)
+    _texto(p, il, QRectF(r.left() + 12, r.top() + 31, r.width() - 20, 28), valor, 16, BRANCO, QFont.Bold)
+    if frac is not None:
+        _barra(p, QRectF(r.left() + 12, r.bottom() - 27, r.width() - 24, 6), max(0.0, min(1.0, frac)), cor, 4)
+    _texto(p, il, QRectF(r.left() + 12, r.bottom() - 19, r.width() - 20, 14), sub, 7.3, CINZA2)
+
+
 def pagina_sistema(il, p, area) -> None:
+    """Saude do PC no quadro do Inicio: 6 metricas numa fileira; embaixo, quem mais usa memoria e o Otimizar."""
     a = amostra()
-    gap = 12.0
-    larg = (area.width() - 2 * gap) / 3
-    alt = 112.0                                  # cartoes mais largos do que altos
+    gap = 8.0
     azul, roxo, verde, ambar, rosa = QColor(88, 190, 255), QColor(177, 130, 255), QColor(61, 220, 151), QColor(255, 190, 80), QColor(255, 120, 150)
     bat = a.get("bat")
     h = int(a.get("ligado_s", 0) // 3600)
     m = int(a.get("ligado_s", 0) % 3600 // 60)
     lig = f"{h}h {m}min" if h else f"{m}m"
     cartoes = [
-        ("sistema", "CPU", f"{a.get('cpu', 0):.0f}%", f"processador · ligado há {lig}", a.get("cpu", 0) / 100, azul),
+        ("sistema", "CPU", f"{a.get('cpu', 0):.0f}%", f"ligado há {lig}", a.get("cpu", 0) / 100, azul),
         ("memoria", "MEMÓRIA", f"{a.get('ram_pct', 0):.0f}%", f"{a.get('ram_usada', 0):.1f} de {a.get('ram_tot', 0):.1f} GB", a.get("ram_pct", 0) / 100, roxo),
         ("dispositivos", "REDE", "↓ " + _vel(a.get("baixa", 0)), "↑ " + _vel(a.get("sobe", 0)), None, verde),
         ("shelf", "DISCO", "—" if not a.get("disco_pct") else f"{a.get('disco_pct', 0):.0f}%", f"{a.get('disco_livre', 0):.0f} GB livres", a.get("disco_pct", 0) / 100, ambar),
-        ("habitos", "BATERIA", "—" if bat is None else f"{bat}%", "PC de mesa, sem bateria" if bat is None else ("carregando" if a.get("carregando") else "na bateria"),
+        ("habitos", "BATERIA", "—" if bat is None else f"{bat}%", "PC de mesa" if bat is None else ("carregando" if a.get("carregando") else "na bateria"),
          None if bat is None else bat / 100, verde),
         _cartao_vram(rosa),
     ]
+    larg = (area.width() - 5 * gap) / 6
+    alt = 98.0
     for i, (ic, tit, val, sub, fr, cor) in enumerate(cartoes):
-        r = QRectF(area.left() + (i % 3) * (larg + gap), area.top() + (i // 3) * (alt + gap), larg, alt)
-        _cartao_metrica(il, p, r, ic, tit, val, sub, fr, cor)
-    y = area.top() + 2 * alt + gap + 12
-    # botao Otimizar memoria
-    botao = QRectF(area.left(), y, area.width(), 46)
+        _metrica_compacta(il, p, QRectF(area.left() + i * (larg + gap), area.top(), larg, alt), ic, tit, val, sub, fr, cor)
+    y = area.top() + alt + gap
+    baixo_h = max(60.0, area.bottom() - y)
+    larg_bt = 2 * larg + gap
+    # quem mais usa memoria (lista de 5, numa coluna)
+    lista = QRectF(area.left(), y, area.width() - larg_bt - gap, baixo_h)
+    il._cartao(p, lista)
+    _texto(p, il, QRectF(lista.left() + 14, lista.top() + 8, 260, 18), "MAIS USAM MEMÓRIA", 7.8, CINZA, QFont.DemiBold)
+    top = top_processos(5)
+    if top:
+        mx = max(v for _, v in top) or 1.0
+        lin = min(20.0, (lista.height() - 34) / max(1, len(top)))
+        for i, (nome, mb) in enumerate(top):
+            yy = lista.top() + 30 + i * lin
+            _texto(p, il, QRectF(lista.left() + 14, yy, 150, lin), nome, 8.5, BRANCO, QFont.DemiBold)
+            _barra(p, QRectF(lista.left() + 172, yy + lin / 2 - 3, lista.width() - 172 - 92, 6), mb / mx, rosa if i == 0 else roxo, 4)
+            _texto(p, il, QRectF(lista.right() - 84, yy, 70, lin), f"{mb / 1024:.1f} GB" if mb >= 1024 else f"{mb:.0f} MB",
+                   8, CINZA2, alin=Qt.AlignRight | Qt.AlignVCenter)
+    else:
+        _texto(p, il, QRectF(lista.left() + 14, lista.top() + 32, 300, 18), "Lendo os processos…", 9, CINZA2)
+    # Otimizar memoria: cartao inteiro clicavel
+    botao = QRectF(lista.right() + gap, y, larg_bt, baixo_h)
     liberando = getattr(il, "_liberando", None)
     msg = getattr(il, "_liberou", "")
-    sob = False
-    p.setPen(QPen(QColor(255, 255, 255, 30), 1))
-    p.setBrush(QColor(255, 255, 255, 22 if not liberando else 8))
-    p.drawRoundedRect(botao, 16, 16)
-    rotulo = "Otimizando…" if liberando else (msg or "Otimizar memória")
-    fm = QFontMetrics(_m().fonte(10.5, QFont.DemiBold))
-    tw = fm.horizontalAdvance(rotulo)
-    cx = botao.center().x() - tw / 2 - 12
+    p.setPen(QPen(QColor(177, 130, 255, 90), 1))
+    p.setBrush(QColor(177, 130, 255, 26 if not liberando else 10))
+    p.drawRoundedRect(botao, 14, 14)
+    c = QPointF(botao.left() + 30, botao.top() + 34)
     raio = QPainterPath()                                          # raio: icone de "otimizar"
-    c = QPointF(cx, botao.center().y())
-    raio.moveTo(c.x() + 2, c.y() - 8)
-    raio.lineTo(c.x() - 5, c.y() + 1.5)
-    raio.lineTo(c.x() - 0.5, c.y() + 1.5)
-    raio.lineTo(c.x() - 2, c.y() + 8)
-    raio.lineTo(c.x() + 5, c.y() - 1.5)
-    raio.lineTo(c.x() + 0.5, c.y() - 1.5)
+    raio.moveTo(c.x() + 3, c.y() - 11)
+    raio.lineTo(c.x() - 7, c.y() + 2)
+    raio.lineTo(c.x() - 1, c.y() + 2)
+    raio.lineTo(c.x() - 3, c.y() + 11)
+    raio.lineTo(c.x() + 7, c.y() - 2)
+    raio.lineTo(c.x() + 1, c.y() - 2)
     raio.closeSubpath()
     p.setPen(Qt.NoPen)
     p.setBrush(roxo.lighter(130) if not liberando else QColor(150, 150, 170))
     p.drawPath(raio)
-    _texto(p, il, QRectF(cx + 14, botao.top(), tw + 20, botao.height()), rotulo, 10.5, BRANCO, QFont.DemiBold, Qt.AlignVCenter | Qt.AlignLeft, elide=False)
+    _texto(p, il, QRectF(botao.left() + 50, botao.top() + 20, botao.width() - 60, 28),
+           "Otimizando…" if liberando else "Otimizar memória", 11, BRANCO, QFont.DemiBold)
+    _texto(p, il, QRectF(botao.left() + 18, botao.top() + 56, botao.width() - 32, botao.height() - 66),
+           msg or "Libera a memória que os programas parados estão segurando. Nada é fechado.", 8, CINZA,
+           alin=Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
 
     def _clicou():
         if getattr(il, "_liberando", None):
@@ -684,24 +715,6 @@ def pagina_sistema(il, p, area) -> None:
             il._liberou = (f"Liberei {mb} MB  ·  memória em {now:.0f}%" if mb > 50 else "Já estava enxuto")
         liberar_memoria(fim, descarregar_ia=livre_ia)
     il.alvos.append((botao, _clicou))
-    # maiores consumidores de memoria
-    y += 46 + 12
-    resto = QRectF(area.left(), y, area.width(), area.bottom() - y)
-    if resto.height() >= 54:
-        il._cartao(p, resto)
-        _texto(p, il, QRectF(resto.left() + 16, resto.top() + 8, 260, 18), "MAIS USAM MEMÓRIA", 8, CINZA, QFont.DemiBold)
-        top = top_processos(5)
-        if top:
-            mx = max(v for _, v in top) or 1.0
-            n = len(top)
-            cw = (resto.width() - 32) / n
-            for i, (nome, mb) in enumerate(top):
-                x0 = resto.left() + 16 + i * cw
-                _texto(p, il, QRectF(x0, resto.top() + 28, cw - 12, 16), nome, 9, BRANCO, QFont.DemiBold)
-                _barra(p, QRectF(x0, resto.top() + 48, cw - 14, 6), mb / mx, roxo if i else rosa, 5)
-                _texto(p, il, QRectF(x0, resto.top() + 56, cw - 12, 14), f"{mb / 1024:.1f} GB" if mb >= 1024 else f"{mb:.0f} MB", 8, CINZA2)
-        else:
-            _texto(p, il, QRectF(resto.left() + 16, resto.top() + 30, 300, 18), "Lendo os processos…", 9, CINZA2)
 
 
 # =============================================================== foco com tarefas
