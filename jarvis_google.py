@@ -262,7 +262,7 @@ def token() -> str:
                                                       "refresh_token": c["google_refresh"], "grant_type": "refresh_token"})
     if not r.get("access_token"):
         if r.get("error") == "invalid_grant":
-            raise RuntimeError("O acesso ao Google venceu. Conecte de novo em Ajustes > Google Agenda.")
+            raise RuntimeError("O acesso ao Google venceu. Conecte de novo em Central > Conexões > Google Agenda.")
         raise RuntimeError("O Google recusou o acesso (" + str(r.get("error", "?")) + ").")
     _TOKEN.update({"v": r["access_token"], "ate": time.time() + int(r.get("expires_in", 3000)) - 120})
     return r["access_token"]

@@ -328,6 +328,13 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   tudo. Sem chave na Central: a página Comportamento não tem espaço livre. Falta validar no PC.
 - [ ] **Gmail: plano B da busca** (branch `gmail-plano-b`, 26/12): faltava o `import imaplib` em `_gmail_buscar`; quando a busca do Gmail
   falhava, dava `NameError` em vez de cair no `UNSEEN`. Testado com servidor simulado; falta validar no PC.
+- [ ] **Gmail: enviar a resposta** (branch `gmail-enviar`, 26/12): pelo login do Google o envio sempre falhava e o aviso mandava
+  reconectar em "Ajustes > Gmail", que não existe. O `smtplib` não manda o EHLO sozinho no `auth()`, o Gmail respondia 503 e recusava
+  o envio (530). Agora `_smtp_enviar` chama `s.ehlo()` antes, e os avisos dizem Central > Conexões > Gmail. Ler e enviar usam a
+  mesma permissão, então não é preciso reconectar. Testado com servidor simulado; falta validar no PC com um envio real.
+- [ ] **Cartão próprio do Gmail** (branch `cartao-gmail`, 26/12, rascunho aprovado): em Central > Conexões, o cartão "Google" virou dois,
+  "Gmail" e "Google Agenda", cada um com o próprio estado e a conta ligada. Conectar abre a mesma tela do Google; Desconectar tira só
+  o escolhido (`_desconectar_google`), e o acesso inteiro só é cancelado quando o outro não usa. Falta validar no PC.
 - [ ] **Tradução lado a lado** (branch `traducao-lado-a-lado`, 22/12, rascunho aprovado): `jarvis_tradutor.py` (Ctrl+Alt+T,
   `Ponte.tradutor`, hotkey 8). Original à esquerda com o idioma detectado, tradução à direita com Português/Inglês/
   Espanhol, setinha que inverte, Ouvir/Copiar/"Colar onde eu estava" (`lembrar_janela` ao abrir). Traduz 0,8 s depois de
@@ -497,6 +504,10 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   (`escala`) vai de 80% a 160%; abaixo de 100% as letras encolhem só metade (`escala_texto`, `_ESC_TXT` em `fonte()`).
   Início > WhatsApp: "Limpar" no cabeçalho (`jarvis_whatsapp.limpar_caixa()`) e a conversa respondida pelo Jarvis sai
   sozinha (`_enviar_thread` → `limpar_caixa(contato)`). Falta validar no PC.
+- [ ] **Letras legíveis com a ilha em 80%** (branch `letras-ilha-80`, 26/12, rascunho aprovado): `Ilha.esc_base` é o Tamanho escolhido e
+  `Ilha.esc` virou a escala em uso: recolhida = `esc_base`; painel aberto nunca abaixo de `PAINEL_ESC_MIN` (90%), acompanhando a altura
+  para não dar salto. Na ilha recolhida a letra não encolhe (`escala_texto(..., inteira=True)`) e a pílula alarga. A partir de 100% nada
+  muda. A Central agora também para em 80%. Para mostrar o Tamanho, leia `esc_base`, não `esc`. Falta validar no PC.
 - [ ] **Todas as páginas no tamanho do Início** (branch `paginas-como-inicio`, 26/12, rascunho aprovado): `_alvo` usa `_tamanho_inicio`
   para qualquer página; `_painel` desenha as outras páginas no quadro do Início (sem a fileira de ícones de cima) e o que
   não cabe rola dentro (`_pg_rolagem`, altura por página em `_ALTURA_PAGINA`, padrão 404; só os cliques visíveis valem).
