@@ -19,10 +19,12 @@ Ao juntar algo na main, anote no status a data do OK do Heitor (ex.: "na main, O
 - [ ] 2026-12-26 · Atualizador troca todos os arquivos ou nenhum · branch `atualizador-tudo-ou-nada` · feito no código, aguardando o OK para a main e o instalador novo
 - [ ] 2026-12-26 · Página Atalhos sai da ilha · branch `sem-pagina-atalhos` · na main (`e35966d`), falta validar no PC
 - [ ] Itens "falta validar no PC" do CLAUDE.md · aguardando os testes do Heitor
+- [ ] 2026-12-26 · Gmail: plano B quando a busca de e-mails falha · branch `gmail-plano-b` · feito no código, aguardando o OK para a main
 
 ## QA
 - [ ] Testar no Windows: atualização normal e atualização com um `jarvis_*.py` bloqueado (nada muda na pasta; ao liberar, atualiza) · branch `atualizador-tudo-ou-nada` · não começado
 - [ ] Roteiro de teste das mudanças de 26/12 (ilha menor, Limpar no WhatsApp, Sistema numa tela, páginas numa tela, faixa fixa, modo claro, volta das páginas, sem Atalhos) · não começado
+- [ ] Conferir no PC que "tenho e-mail novo?" e "lê o último e-mail" continuam respondendo · branch `gmail-plano-b` · não começado
 
 ## Lume
 Antes de subir: `git pull` e conferir o `git diff --stat`. Arquivo com milhares de linhas a menos = cópia velha: pare e avise.

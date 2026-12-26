@@ -326,6 +326,8 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   `_GMAIL_AUTOMATICOS`); se o servidor recusar, volta ao `UNSEEN`. Config `gmail_so_pessoas` (padrão ligado); por voz,
   "todos os e-mails, inclusive promoções" manda `"todos": true`. Buscar por remetente ("e-mail da Fulana") continua em
   tudo. Sem chave na Central: a página Comportamento não tem espaço livre. Falta validar no PC.
+- [ ] **Gmail: plano B da busca** (branch `gmail-plano-b`, 26/12): faltava o `import imaplib` em `_gmail_buscar`; quando a busca do Gmail
+  falhava, dava `NameError` em vez de cair no `UNSEEN`. Testado com servidor simulado; falta validar no PC.
 - [ ] **Tradução lado a lado** (branch `traducao-lado-a-lado`, 22/12, rascunho aprovado): `jarvis_tradutor.py` (Ctrl+Alt+T,
   `Ponte.tradutor`, hotkey 8). Original à esquerda com o idioma detectado, tradução à direita com Português/Inglês/
   Espanhol, setinha que inverte, Ouvir/Copiar/"Colar onde eu estava" (`lembrar_janela` ao abrir). Traduz 0,8 s depois de
