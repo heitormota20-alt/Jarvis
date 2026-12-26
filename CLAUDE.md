@@ -518,3 +518,5 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   veus brancos por pretos; cores de destaque ficam; texto branco em botao escuro fica (`_escuro`). SVG usa `_qp`/`_cor_icone`.
   O painel separado da barra flutuante (respiro transparente) agora vale para todas as paginas, nao so o Inicio; o volume da
   faixa fixa responde em qualquer pagina. Renderizado fora da tela; falta validar no PC.
+- [ ] **Paginas dao a volta** (branch `paginas-volta`, 26/12, pedido do dono): no `_roda_paginas`, depois da ultima pagina (Robo) a roda
+  volta para o Inicio, e antes do Inicio vem a ultima. Falta validar no PC.

@@ -6689,8 +6689,8 @@ class Ilha(QWidget):
         seq = [(i, k) for i in [j for j, _ in self._menu()] for k in range(self._n_telas(i))]
         atual = (self.pagina, getattr(self, "_tela", 0))
         pos = seq.index(atual) if atual in seq else 0
-        novo = pos + passo
-        if 0 <= novo < len(seq):
+        novo = (pos + passo) % len(seq)          # da a volta: depois da ultima vem o Inicio (e antes do Inicio, a ultima)
+        if seq[novo] != atual:
             self._ir_para(seq[novo][0], seq[novo][1], passo)
 
     def _pagina_chat(self, p, area):
