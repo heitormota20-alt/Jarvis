@@ -1,0 +1,67 @@
+name: Teste do instalador (nao publica)
+
+# So testa: gera o instalador deste ramo e baixa o ultimo publicado, instala os dois num Windows limpo,
+# abre o Jarvis, fotografa a tela e desinstala. Nao cria nem altera nenhum release.
+on:
+  push:
+    branches: [teste-instalador-limpo]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  teste:
+    strategy:
+      fail-fast: false
+      matrix:
+        qual: [novo, publicado]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Gerar o instalador deste ramo
+        if: matrix.qual == 'novo'
+        shell: pwsh
+        run: |
+          python -m py_compile (Get-ChildItem jarvis_*.py).FullName
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Invoke-WebRequest https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip -OutFile uv.zip
+          Expand-Archive uv.zip -DestinationPath uvtmp
+          Copy-Item (Get-ChildItem uvtmp -Recurse -Filter uv.exe | Select-Object -First 1).FullName instalador\uv.exe
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $v = (Get-Content instalador\VERSAO -Raw).Trim()
+          & $iscc "/DVersao=$v" instalador\jarvis.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Baixar o instalador publicado
+        if: matrix.qual == 'publicado'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force instalador\saida | Out-Null
+          gh release download --repo ${{ github.repository }} --pattern "JarvisSetup-*.exe" --dir instalador\saida
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Instalar pela 1a vez, abrir e fotografar
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File instalador\testar_telas.ps1
+
+      - name: Teste completo (instala, confere, desinstala)
+        if: always()
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File instalador\testar_instalacao.ps1
+
+      - name: Guardar logs e fotos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: teste-${{ matrix.qual }}
+          path: instalador/diag/*
