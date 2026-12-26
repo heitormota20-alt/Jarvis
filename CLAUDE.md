@@ -183,7 +183,7 @@ Tudo feito no código, com autotestes passando; falta validar no PC:
 - Rodar: `jarvis.cmd` (ou `python jarvis_voz.py`). Refazer a configuração: `jarvis.cmd --setup`.
 - Diagnóstico e testes: `jarvis.cmd --diagnostico`, `--testar-bluetooth`, `--testar-notificacoes`.
 - Conectar serviços: pelo botão Conectar nos Ajustes ou pela etapa "Suas ferramentas" do primeiro uso (sem terminal). Pela linha de comando também: `--conectar-trello`, `--conectar-todoist`, `--conectar-gmail`, `--conectar-agenda`, `--conectar-spotify`, `--conectar-claude`.
-- Autotestes offline: `python jarvis_disco.py --autoteste`, `python jarvis_teclas.py --autoteste`, `python jarvis_vozstudio.py --autoteste`, `python jarvis_conexoes.py --autoteste`, `python jarvis_waha.py --autoteste`, `python jarvis_google.py --autoteste`.
+- Autotestes offline: `python jarvis_disco.py --autoteste`, `python jarvis_teclas.py --autoteste`, `python jarvis_vozstudio.py --autoteste`, `python jarvis_conexoes.py --autoteste`, `python jarvis_waha.py --autoteste`, `python jarvis_google.py --autoteste`, `python jarvis_atualizar.py --autoteste`.
 - Checagem rápida (a mesma da CI): `python -m py_compile jarvis_*.py`.
 - A maior parte do Jarvis (microfone, ilha, Windows APIs) **só roda no Windows**. Fora dele, valide com `py_compile` e autotestes, e deixe o item como "falta validar no PC".
 
@@ -524,3 +524,8 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   volta para o Inicio, e antes do Inicio vem a ultima. Falta validar no PC.
 - [ ] **Página Atalhos sai da ilha** (branch `sem-pagina-atalhos`, 26/12, pedido do dono): `_menu` deixa de fora "atalhos" (como "chat"); os
   atalhos continuam em Central > Atalhos e no cartão "Atalhos" da página Ajustes. Falta validar no PC.
+- [ ] **Atualizador troca todos ou nenhum** (branch `atualizador-tudo-ou-nada`, 26/12): se o Windows bloqueasse um arquivo na troca, o
+  Jarvis ficava com parte nova e parte velha e mesmo assim marcava a versão como instalada. Agora `_trocar_tudo` prepara tudo ao
+  lado, troca e, se um falhar, devolve os outros e não grava a versão (tenta de novo na próxima). `python jarvis_atualizar.py
+  --autoteste` simula arquivo em uso e queda de internet. O atualizador não atualiza a si mesmo: só chega aos PCs com um
+  instalador novo. Falta validar no PC.
