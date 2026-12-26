@@ -4338,7 +4338,10 @@ class Ilha(QWidget):
         self.sliders_aj = []
         # todas as paginas no quadro do Inicio; troca de pagina (e de "tela" numa pagina comprida) desliza na horizontal
         painel_h = self._inicio_painel_h(r)
-        vis = QRectF(r.left() + m, r.top() + m - 4, r.width() - 2 * m, painel_h - (m - 4) - 12)
+        quadro = QRectF(r.left() + m, r.top() + m - 4, r.width() - 2 * m, painel_h - (m - 4) - 12)
+        import jarvis_paineis as _jp
+        _jp.topo_inicio(self, p, quadro)          # faixa de cima parada (hora, Wi-Fi, volume, lua, sino, engrenagem)
+        vis = quadro.adjusted(0, _jp.TOPO_FIXO_H, 0, 0)
         self._pg_vis = vis
         self._abas_rect = None
         if getattr(self, "_pg_ant", None) != self.pagina:        # trocou por fora (voz, clique): comeca na 1a tela
@@ -4392,7 +4395,7 @@ class Ilha(QWidget):
         p.save()
         p.setClipRect(vis)
         if pg == 0:
-            self._pagina_inicio(p, vis.translated(dx, 0), t)
+            self._pagina_inicio(p, vis.translated(dx, 0), t, com_topo=False)
         else:
             area = QRectF(vis.left() + dx, vis.top() - desloc, vis.width(), cont_h)
             if pg == 1:
@@ -4896,10 +4899,10 @@ class Ilha(QWidget):
             return ""
         return ""
 
-    def _pagina_inicio(self, p, area, t):
+    def _pagina_inicio(self, p, area, t, com_topo=True):
         try:
             import jarvis_paineis
-            return jarvis_paineis.pagina_inicio(self, p, area, t)
+            return jarvis_paineis.pagina_inicio(self, p, area, t, com_topo)
         except Exception as e:  # noqa: BLE001
             if not getattr(self, "_err_ini", False):
                 self._err_ini = True
