@@ -520,3 +520,5 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   faixa fixa responde em qualquer pagina. Renderizado fora da tela; falta validar no PC.
 - [ ] **Paginas dao a volta** (branch `paginas-volta`, 26/12, pedido do dono): no `_roda_paginas`, depois da ultima pagina (Robo) a roda
   volta para o Inicio, e antes do Inicio vem a ultima. Falta validar no PC.
+- [ ] **Página Atalhos sai da ilha** (branch `sem-pagina-atalhos`, 26/12, pedido do dono): `_menu` deixa de fora "atalhos" (como "chat"); os
+  atalhos continuam em Central > Atalhos e no cartão "Atalhos" da página Ajustes. Falta validar no PC.
