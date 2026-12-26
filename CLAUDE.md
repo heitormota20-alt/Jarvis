@@ -499,3 +499,10 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   Barra flutuante: página atual destacada com o nome + vizinhas da ordem de Páginas da ilha + WhatsApp fixo. Roda do mouse
   no painel (`_roda_paginas`): rola o conteúdo e, na ponta (pausa de 0,45 s), passa para a próxima/anterior. O pino e o
   sair do topo antigo não aparecem mais. Falta validar no PC.
+- [ ] **Páginas deslizam na horizontal** (branch `paginas-deslizar`, 26/12, rascunho aprovado; substitui a rolagem para baixo de
+  `paginas-como-inicio`): roda do mouse ou deslize de dois dedos no painel (`_roda_paginas`, junta os pedaços do touchpad, uma
+  troca por vez) e clique na barra (`_ir_para`) trocam de página deslizando em 0,42 s (`_DUR_TROCA`, saída rápida e chegada
+  suave, a que sai some). Página comprida vira 2 ou 3 telas lado a lado (`_n_telas`, `_desenhar_tela`, pontinhos embaixo).
+  Página que já cabe: `_ALTURA_PAGINA` = 0. Falta validar no PC (fluidez).
+- [ ] **Sistema numa tela** (branch `sistema-compacto`, 26/12, rascunho aprovado): `jarvis_paineis.pagina_sistema` com 6 métricas
+  numa fileira (`_metrica_compacta`), "Mais usam memória" em lista e o cartão "Otimizar memória" clicável ao lado. Falta validar no PC.
