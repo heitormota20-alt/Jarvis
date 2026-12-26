@@ -1873,7 +1873,8 @@ _EXT_IMG = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
 def _instalar_pacote(nome: str) -> None:
     """Instala um pacote no ambiente em que o Jarvis esta rodando (uv primeiro, depois pip)."""
     _ui("pensando", "Instalando leitor de PDF (so na primeira vez)...")
-    tentativas = [["uv", "pip", "install", "--python", sys.executable, nome],
+    uv = os.path.join(PASTA, "uv.exe")      # o do instalador: PC novo nao tem uv nem pip no .venv
+    tentativas = [[uv if os.path.exists(uv) else "uv", "pip", "install", "--python", sys.executable, nome],
                   [sys.executable, "-m", "pip", "install", nome]]
     for cmd in tentativas:
         try:

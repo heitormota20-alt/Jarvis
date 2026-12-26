@@ -540,6 +540,10 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   volta para o Inicio, e antes do Inicio vem a ultima. Falta validar no PC.
 - [ ] **Página Atalhos sai da ilha** (branch `sem-pagina-atalhos`, 26/12, pedido do dono): `_menu` deixa de fora "atalhos" (como "chat"); os
   atalhos continuam em Central > Atalhos e no cartão "Atalhos" da página Ajustes. Falta validar no PC.
+- [ ] **Instalador 1.0.31** (branch `instalador-1.0.31`, 26/12, autorizado pelo dono para a viagem, só consertos): `requirements.txt` com
+  versões fixas (em 5 dias o kokoro-onnx e o edge-tts já tinham mudado sozinhos); a etapa `-SoBase` usa as mesmas versões; `pypdfium2`
+  já vem instalado e `_instalar_pacote` usa o `uv.exe` da pasta (PC novo não tem uv nem pip). Para atualizar uma biblioteca, troque a
+  versão e rode o teste do branch `teste-instalador-limpo` (não publica). Falta validar no PC.
 - [ ] **Atualizador troca todos ou nenhum** (branch `atualizador-tudo-ou-nada`, 26/12): se o Windows bloqueasse um arquivo na troca, o
   Jarvis ficava com parte nova e parte velha e mesmo assim marcava a versão como instalada. Agora `_trocar_tudo` prepara tudo ao
   lado, troca e, se um falhar, devolve os outros e não grava a versão (tenta de novo na próxima). `python jarvis_atualizar.py
