@@ -513,4 +513,5 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   colunas; Ilha com "Restaurar padrao" ao lado; Ajustes virou 8 atalhos para a Central (`_AJ_ATALHOS`; o antigo ficou em
   `_pagina_ajustes_antiga`). Na Conversa a roda rola as mensagens (deslize de lado troca de pagina). Clique no cartao da musica
   abre o Inicio (antes ia para a Letra). Renderizado fora da tela; falta validar no PC.
-
+- [ ] **Paginas dao a volta** (branch `paginas-volta`, 26/12, pedido do dono): no `_roda_paginas`, depois da ultima pagina (Robo) a roda
+  volta para o Inicio, e antes do Inicio vem a ultima. Falta validar no PC.
