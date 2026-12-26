@@ -16,10 +16,12 @@ Ao juntar algo na main, anote no status a data do OK do Heitor (ex.: "na main, O
 - [ ] Case para o Behance · não começado
 
 ## Programador
+- [ ] 2026-12-26 · Atualizador troca todos os arquivos ou nenhum · branch `atualizador-tudo-ou-nada` · feito no código, aguardando o OK para a main e o instalador novo
 - [ ] 2026-12-26 · Página Atalhos sai da ilha · branch `sem-pagina-atalhos` · na main (`e35966d`), falta validar no PC
 - [ ] Itens "falta validar no PC" do CLAUDE.md · aguardando os testes do Heitor
 
 ## QA
+- [ ] Testar no Windows: atualização normal e atualização com um `jarvis_*.py` bloqueado (nada muda na pasta; ao liberar, atualiza) · branch `atualizador-tudo-ou-nada` · não começado
 - [ ] Roteiro de teste das mudanças de 26/12 (ilha menor, Limpar no WhatsApp, Sistema numa tela, páginas numa tela, faixa fixa, modo claro, volta das páginas, sem Atalhos) · não começado
 
 ## Lume
