@@ -4,16 +4,18 @@ $t = Join-Path $env:RUNNER_TEMP "jarvis_1030"
 git worktree add $t v1.0.30
 if ($LASTEXITCODE -ne 0) { "FALHOU  nao achei a tag v1.0.30"; exit 1 }
 $ErrorActionPreference = "Continue"
+$certo = Join-Path $env:RUNNER_TEMP "jarvis_certo"      # o commit que o atualizador baixou, para comparar com ele (e nao com este ramo)
 [IO.File]::WriteAllText("$t\.jarvis_versao", "velho")
 $antes = (Get-FileHash "$t\jarvis_atualizar.py").Hash
 python "$t\jarvis_atualizar.py" 2>&1 | ForEach-Object { "$_" }
 $versao = [IO.File]::ReadAllText("$t\.jarvis_versao").Trim()
 "versao gravada: $versao"
+git worktree add $certo $versao
 $ruins = @()
 $lista = git ls-tree --name-only $versao | Where-Object { $_ -match '^jarvis_.*\.py$' -and $_ -ne "jarvis_atualizar.py" }
 foreach ($f in $lista) {
   if (-not (Test-Path "$t\$f")) { $ruins += "$f (faltou)"; continue }
-  $a = [IO.File]::ReadAllText("$t\$f").Replace("`r`n", "`n"); $b = [IO.File]::ReadAllText("$PWD\$f").Replace("`r`n", "`n")
+  $a = [IO.File]::ReadAllText("$t\$f").Replace("`r`n", "`n"); $b = [IO.File]::ReadAllText("$certo\$f").Replace("`r`n", "`n")
   if ($a -ne $b) { $ruins += "$f (diferente)" }
 }
 if ($versao -match '^[0-9a-f]{40}$' -and $lista.Count -gt 30 -and $ruins.Count -eq 0) { "PASSOU  1.0.30 atualizou os $($lista.Count) arquivos para a main" }

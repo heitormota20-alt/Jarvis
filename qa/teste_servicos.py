@@ -33,6 +33,13 @@ def voz():
 
 def dolar():
     import jarvis_calc
+    import urllib.request
+    try:                                          # mostra o motivo, que o Jarvis esconde na resposta falada
+        req = urllib.request.Request("https://economia.awesomeapi.com.br/json/last/USD-BRL", headers={"User-Agent": "Jarvis"})
+        with urllib.request.urlopen(req, timeout=10) as x:
+            print("        servico de cotacao:", x.status, x.read()[:160])
+    except Exception as e:  # noqa: BLE001
+        print("        servico de cotacao:", repr(e)[:160], getattr(e, "read", lambda: b"")()[:160])
     r = str(jarvis_calc.responder("quanto está o dólar"))
     assert "Não consegui" not in r and any(c.isdigit() for c in r), r
     return r
