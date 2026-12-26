@@ -61,8 +61,10 @@ INICIO_H = INICIO_PAINEL_H + INICIO_GAP + INICIO_BARRA_H
 SIDE_W = 150   # menu lateral do painel
 BARRA_H = 8    # folga no pe do painel
 MINI_H = 26    # altura do notch minimo (so os olhinhos)
-SUTIL_H = 44   # altura da ilha em repouso no visual sutil (modelo do Kobi: uma linha so, fina e com folga)
-SUTIL_X = 54   # onde comeca o conteudo da linha (depois do mascote e do ponto de status)
+SUTIL_H = 34   # altura da ilha em repouso no visual sutil (modelo do Kobi: uma linha so, fina e com folga)
+SUTIL_X = 44   # onde comeca o conteudo da linha (depois do mascote e do ponto de status)
+_HORA_PT = 12.5   # hora da ilha em repouso (a arte de 24/12 usava 17 e ficou grande)
+_DATA_PT = 7.5
 SUTIL_FIM = 16  # folga no fim da linha
 TOPO = 10      # distancia da pilula ate o topo da tela
 MARGEM = 24    # espaco em volta (sombra)
@@ -72,10 +74,17 @@ CORES_APP = {"WhatsApp": "#25d366", "Chrome": "#4d8dff", "Spotify": "#1ed760", "
              "Claude": "#d97757", "Instagram": "#e4405f", "Notion": "#2b2b2b", "GitHub": "#24292f"}
 
 
+_ESC_TXT = [1.0]    # tamanho da ilha (Ajustes > Ilha); abaixo de 100% as letras encolhem so metade, para continuar legiveis
+
+
+def escala_texto(esc: float) -> None:
+    _ESC_TXT[0] = 1.0 / math.sqrt(esc) if esc < 1.0 else 1.0
+
+
 def fonte(tam: float, peso=QFont.Normal) -> QFont:
     f = QFont()
     f.setFamilies(FAMILIAS)
-    f.setPointSizeF(tam)
+    f.setPointSizeF(tam * _ESC_TXT[0])
     f.setWeight(peso)
     return f
 
@@ -1508,7 +1517,8 @@ class Ilha(QWidget):
         self.marg_int = float(cfg.get("ilha_margem", 14) or 14)           # margem interna do painel (px)
         self.brilho = float(cfg.get("ilha_brilho", 0) or 0)               # 0 a 100: clareia o fundo da ilha
         self.sliders_aj, self._arr_aj, self._pend_aj = [], None, {}
-        self.esc = max(0.7, min(1.6, float(cfg.get("escala", 1.0))))
+        self.esc = max(0.8, min(1.6, float(cfg.get("escala", 1.0))))
+        escala_texto(self.esc)
         self.minimo = bool(cfg.get("notch_minimo", False))
         self.sutil = bool(cfg.get("ilha_sutil", True))
         self._modo_sutil = False
@@ -2118,11 +2128,11 @@ class Ilha(QWidget):
 
     def _repouso_larg(self) -> float:
         hora, data, agua = self._repouso_itens()
-        w = 6 + QFontMetrics(fonte(17, QFont.Light)).horizontalAdvance(hora)
-        fm = QFontMetrics(fonte(8.5))
+        w = 4 + QFontMetrics(fonte(_HORA_PT, QFont.Normal)).horizontalAdvance(hora)
+        fm = QFontMetrics(fonte(_DATA_PT))
         if data:
             partes = [q.strip() for q in data.replace(",", " ").split() if q.strip()]
-            w += 24 + max(fm.horizontalAdvance(partes[0]) if partes else 0,
+            w += 20 + max(fm.horizontalAdvance(partes[0]) if partes else 0,
                           fm.horizontalAdvance(" ".join(partes[1:])))
         if agua:
             w += 14 + 12 + fm.horizontalAdvance(agua)
@@ -2539,6 +2549,7 @@ class Ilha(QWidget):
     # --- ajustes
     def _set_escala(self, v):
         self.esc = float(v)
+        escala_texto(self.esc)
         _salvar_config("escala", float(v))
 
     def abrir_central(self, pagina: str = "inicio") -> None:
@@ -3066,7 +3077,7 @@ class Ilha(QWidget):
 
     def _desenhar_sutil(self, p, r, cor, t, humor) -> None:
         cy = r.top() + SUTIL_H / 2 - 0.5
-        desenhar_robo_jarvis(p, r.left() + 27, cy, 30, t, self._olhar(MARGEM + 27, MARGEM + SUTIL_H / 2),
+        desenhar_robo_jarvis(p, r.left() + 21, cy, 22, t, self._olhar(MARGEM + 21, MARGEM + SUTIL_H / 2),
                                  self.estado, humor)
         letra = self._texto_letra()
         if self.estado != "ocioso" or letra:
@@ -3161,31 +3172,31 @@ class Ilha(QWidget):
             return
         p.setPen(Qt.NoPen)
         p.setBrush(com_alfa(CIANO, 0.20))
-        p.drawEllipse(QPointF(r.left() + 40, cy), 5.0, 5.0)
+        p.drawEllipse(QPointF(r.left() + 33, cy), 4.0, 4.0)
         p.setBrush(CIANO)
-        p.drawEllipse(QPointF(r.left() + 40, cy), 2.6, 2.6)
+        p.drawEllipse(QPointF(r.left() + 33, cy), 2.1, 2.1)
         hora, data, agua = self._repouso_itens()
         p.setPen(_ctxt())
-        p.setFont(fonte(17, QFont.Light))
-        x = r.left() + SUTIL_X + 6
+        p.setFont(fonte(_HORA_PT, QFont.Normal))
+        x = r.left() + SUTIL_X + 4
         p.drawText(QRectF(x, r.top(), 80, r.height()), Qt.AlignVCenter | Qt.AlignLeft, hora)
         x += QFontMetrics(p.font()).horizontalAdvance(hora)
         p.setFont(fonte(9))
         fm = QFontMetrics(p.font())
         if data:
-            x += 12
+            x += 10
             p.setPen(QPen(_clinha(60), 1))
-            p.drawLine(QPointF(x, cy - 11), QPointF(x, cy + 11))
-            x += 12
+            p.drawLine(QPointF(x, cy - 8), QPointF(x, cy + 8))
+            x += 10
             partes = [q.strip() for q in data.replace(",", " ").split() if q.strip()]
             linha1 = partes[0] if partes else ""
             linha2 = " ".join(partes[1:])
             p.setPen(_ctxt2())
-            p.setFont(fonte(8.5))
+            p.setFont(fonte(_DATA_PT))
             fm = QFontMetrics(p.font())
             larg_d = max(fm.horizontalAdvance(linha1), fm.horizontalAdvance(linha2)) + 4
-            p.drawText(QRectF(x, cy - 13, larg_d, 13), Qt.AlignVCenter | Qt.AlignLeft, linha1)
-            p.drawText(QRectF(x, cy, larg_d, 13), Qt.AlignVCenter | Qt.AlignLeft, linha2)
+            p.drawText(QRectF(x, cy - 11, larg_d, 11), Qt.AlignVCenter | Qt.AlignLeft, linha1)
+            p.drawText(QRectF(x, cy, larg_d, 11), Qt.AlignVCenter | Qt.AlignLeft, linha2)
             x += larg_d
         if agua:
             x += 14
@@ -6720,6 +6731,7 @@ class Ilha(QWidget):
         """Tamanho, distancia do topo, margem interna e brilho da ilha, ao gosto de cada um."""
         def a_esc(v):
             self.esc = float(v)
+            escala_texto(self.esc)
 
         def a_topo(v):
             self.topo = float(v)
@@ -6730,7 +6742,7 @@ class Ilha(QWidget):
         def a_bri(v):
             self.brilho = float(v)
         linhas = [
-            ("Tamanho", self.esc, 0.7, 1.6, a_esc, "escala", lambda v: f"{v * 100:.0f}%"),
+            ("Tamanho", self.esc, 0.8, 1.6, a_esc, "escala", lambda v: f"{v * 100:.0f}%"),
             ("Distância do topo", self.topo, 0, 60, a_topo, "ilha_topo", lambda v: f"{v:.0f} px"),
             ("Margem interna", self.marg_int, 6, 30, a_marg, "ilha_margem", lambda v: f"{v:.0f} px"),
             ("Brilho", self.brilho, 0, 100, a_bri, "ilha_brilho", lambda v: f"{v:.0f}%"),
@@ -6762,6 +6774,7 @@ class Ilha(QWidget):
 
     def _restaurar_ilha(self):
         self.esc, self.marg_int, self.brilho = 1.0, 14.0, 0.0
+        escala_texto(1.0)
         self.topo = self._topo_padrao()
         _salvar_config("escala", 1.0)
         _salvar_config("ilha_margem", 14)

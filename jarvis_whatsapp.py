@@ -266,6 +266,7 @@ def _enviar_thread(gen: int) -> None:
         time.sleep(4.0)
     else:
         ESTADO["etapa"] = "enviado"
+        limpar_caixa(contato)            # respondeu: a conversa sai do cartao do Inicio
         time.sleep(2.4)
     if ESTADO["gen"] == gen:
         ESTADO.update({"ativo": False, "etapa": ""})
@@ -408,6 +409,19 @@ def registrar_msg(n: dict) -> dict:
     CAIXA.append(info)
     del CAIXA[:-12]
     return info
+
+
+def _mesmo_contato(a: str, b: str) -> bool:
+    a, b = (a or "").strip().lower(), (b or "").strip().lower()
+    return bool(a) and bool(b) and (a == b or a.startswith(b) or b.startswith(a))
+
+
+def limpar_caixa(contato: str = "") -> None:
+    """Tira as mensagens do contato do cartao do WhatsApp (respondido por aqui); sem contato, limpa tudo."""
+    if not contato:
+        CAIXA.clear()
+        return
+    CAIXA[:] = [m for m in CAIXA if not _mesmo_contato(m.get("contato", ""), contato)]
 
 
 def ultimo_audio() -> str:

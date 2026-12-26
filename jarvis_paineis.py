@@ -1155,6 +1155,11 @@ def pagina_inicio(il, p, area, t) -> None:
                "Nenhuma conversa recente. Conecte o WhatsApp e as mensagens aparecem aqui.", 8.5, txt2,
                alin=Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
     else:
+        # "Limpar" no cabecalho: tira todas as conversas do cartao (as respondidas por aqui ja saem sozinhas)
+        fm_l = QFontMetrics(m.fonte(8, QFont.DemiBold))
+        rl = QRectF(c.right() - 14 - fm_l.horizontalAdvance("Limpar") - 4, c.top() + 8, fm_l.horizontalAdvance("Limpar") + 8, 18)
+        _texto(p, il, rl, "Limpar", 8, txt2, QFont.DemiBold, Qt.AlignRight | Qt.AlignVCenter)
+        il.alvos.append((rl, lambda: (zap.limpar_caixa(), il.update())))
         y = c.top() + 34
         for contato, msg in list(reversed(list(ultimas.items())))[:max(1, int((alt - 70) // 40) + 1)]:
             _texto(p, il, QRectF(c.left() + 14, y, c.width() - 52, 18), contato or "WhatsApp", 9, txt, QFont.DemiBold)
