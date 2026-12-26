@@ -4165,7 +4165,7 @@ class Ilha(QWidget):
             else:
                 self._aviso_musica(p, r, t)
             if av.get("_previa"):
-                self.alvos_aviso.append((QRectF(r), lambda: self._abrir_painel(1)))       # clique: painel na pagina da musica
+                self.alvos_aviso.append((QRectF(r), lambda: self._abrir_painel(0)))       # clique: abre o painel no Inicio
             return None
         if av["tipo"] == "calc":
             self._aviso_calc(p, r)
@@ -4383,11 +4383,11 @@ class Ilha(QWidget):
         if pg == 0:
             return 1
         vis_h = getattr(self, "_pg_vis", QRectF(0, 0, 0, 244)).height() or 244
-        cont_h = float(self._ALTURA_PAGINA.get(pg, 404))
+        cont_h = float(self._ALTURA_PAGINA.get(pg, 0))
         return max(1, math.ceil((cont_h - 24) / vis_h))
 
     def _desenhar_tela(self, p, vis, pg, tela, dx, t) -> None:
-        cont_h = max(vis.height(), float(self._ALTURA_PAGINA.get(pg, 404)))
+        cont_h = max(vis.height(), float(self._ALTURA_PAGINA.get(pg, 0)))
         desloc = min(tela * vis.height(), cont_h - vis.height())
         p.save()
         p.setClipRect(vis)
@@ -4419,7 +4419,7 @@ class Ilha(QWidget):
         self.update()
 
     # altura que cada pagina precisa (as antigas foram feitas para o painel alto de 404 px); as curtas nao rolam
-    _ALTURA_PAGINA = {1: 256, 20: 256, 17: 0, 7: 300, 15: 300, 6: 320}   # 0 = feita para caber numa tela
+    _ALTURA_PAGINA = {}   # toda pagina cabe numa tela so (sem telas extras)
 
     def _barra_flutuante(self, p, r, painel_h):
         """Coisinhas flutuantes do Inicio (modelo Kobi): pilula busca+microfone a esquerda e
