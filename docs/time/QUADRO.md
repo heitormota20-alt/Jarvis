@@ -22,9 +22,11 @@ Ao juntar algo na main, anote no status a data do OK do Heitor (ex.: "na main, O
 - [ ] 2026-12-26 · Gmail: plano B quando a busca de e-mails falha · branch `gmail-plano-b` · na main, OK em 26/12; falta validar no PC
 
 ## QA
-- [ ] Testar no Windows: atualização normal e atualização com um `jarvis_*.py` bloqueado (nada muda na pasta; ao liberar, atualiza) · branch `atualizador-tudo-ou-nada` · não começado
-- [ ] Roteiro de teste das mudanças de 26/12 (ilha menor, Limpar no WhatsApp, Sistema numa tela, páginas numa tela, faixa fixa, modo claro, volta das páginas, sem Atalhos) · não começado
-- [ ] Conferir no PC que "tenho e-mail novo?" e "lê o último e-mail" continuam respondendo · branch `gmail-plano-b` · não começado
+- [ ] Testar no Windows: atualização normal e atualização com um `jarvis_*.py` bloqueado (nada muda na pasta; ao liberar, atualiza) · branch `atualizador-tudo-ou-nada` · roteiro pronto (teste 28), sem resultado do Heitor; segura o instalador 1.0.31
+- [ ] 2026-12-26 · Roteiro de teste das mudanças de 26/12 (ilha menor, Limpar no WhatsApp, Sistema numa tela, páginas numa tela, faixa fixa, modo claro, volta das páginas, sem Atalhos) · https://claude.ai/artifact/WhM9bVtitKRbC7Z2PBfe2B · testado no PC em 26/12: 23 de 28 aprovados (20 e 27 com ressalva); faltam 23 (WhatsApp), 24 (sem internet), 25 (sem microfone) e 28; 11 não se aplica (sem touchpad)
+- [x] 2026-12-26 · Conferir no PC que "tenho e-mail novo?" e "lê o último e-mail" continuam respondendo · branch `gmail-plano-b` · passou no PC em 26/12 (testes 26 e 27; ressalva ao responder, abaixo)
+- [ ] 2026-12-26 · Falha (teste 27): lê o último e-mail, mas não responde e manda conectar num painel sem opção de Gmail · para o Programador · "responde esse e-mail dizendo que recebi" e "responde o último e-mail dizendo que recebi" viram WhatsApp no `atalho_direto` (reproduzido fora do PC); os avisos citam "Ajustes > Gmail", que não existe (o caminho é Central > Conexões) · a frase usada pelo Heitor não foi anotada
+- [ ] 2026-12-26 · Ressalva (teste 20): com a ilha em 80% os textos ficam muito pequenos · para o Programador · em aberto
 
 ## Lume
 Antes de subir: `git pull` e conferir o `git diff --stat`. Arquivo com milhares de linhas a menos = cópia velha: pare e avise.
