@@ -493,3 +493,9 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   (`escala`) vai de 80% a 160%; abaixo de 100% as letras encolhem só metade (`escala_texto`, `_ESC_TXT` em `fonte()`).
   Início > WhatsApp: "Limpar" no cabeçalho (`jarvis_whatsapp.limpar_caixa()`) e a conversa respondida pelo Jarvis sai
   sozinha (`_enviar_thread` → `limpar_caixa(contato)`). Falta validar no PC.
+- [ ] **Todas as páginas no tamanho do Início** (branch `paginas-como-inicio`, 26/12, rascunho aprovado): `_alvo` usa `_tamanho_inicio`
+  para qualquer página; `_painel` desenha as outras páginas no quadro do Início (sem a fileira de ícones de cima) e o que
+  não cabe rola dentro (`_pg_rolagem`, altura por página em `_ALTURA_PAGINA`, padrão 404; só os cliques visíveis valem).
+  Barra flutuante: página atual destacada com o nome + vizinhas da ordem de Páginas da ilha + WhatsApp fixo. Roda do mouse
+  no painel (`_roda_paginas`): rola o conteúdo e, na ponta (pausa de 0,45 s), passa para a próxima/anterior. O pino e o
+  sair do topo antigo não aparecem mais. Falta validar no PC.
