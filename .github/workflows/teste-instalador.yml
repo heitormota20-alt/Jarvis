@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        qual: [novo, publicado]
+        qual: [novo, publicado, por_cima]
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -26,7 +26,7 @@ jobs:
           python-version: "3.13"
 
       - name: Gerar o instalador deste ramo
-        if: matrix.qual == 'novo'
+        if: matrix.qual != 'publicado'
         shell: pwsh
         run: |
           python -m py_compile (Get-ChildItem jarvis_*.py).FullName
@@ -50,12 +50,28 @@ jobs:
           gh release download --repo ${{ github.repository }} --pattern "JarvisSetup-*.exe" --dir instalador\saida
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+      - name: Baixar o publicado para instalar a nova por cima
+        if: matrix.qual == 'por_cima'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force instalador\publicado | Out-Null
+          gh release download --repo ${{ github.repository }} --pattern "JarvisSetup-*.exe" --dir instalador\publicado
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Instalar a nova por cima da publicada
+        if: matrix.qual == 'por_cima'
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File instalador\testar_por_cima.ps1
+
       - name: Instalar pela 1a vez, abrir e fotografar
+        if: matrix.qual != 'por_cima'
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File instalador\testar_telas.ps1
 
       - name: Teste completo (instala, confere, desinstala)
-        if: always()
+        if: always() && matrix.qual != 'por_cima'
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File instalador\testar_instalacao.ps1
 
