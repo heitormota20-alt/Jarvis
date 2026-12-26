@@ -488,3 +488,8 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   tema claro, ícones) não foram mexidas.
 - **Regra para as duas IAs:** antes de commitar, `git pull` e confira o `git diff --stat`. Um arquivo com milhares de linhas
   a menos é sinal de cópia velha: pare e avise o dono.
+- [ ] **Ilha menor, letras legíveis e Limpar no WhatsApp** (branch `ilha-menor`, 26/12, rascunho aprovado): a ilha em repouso
+  voltou a `SUTIL_H` 34 (a arte da Lume de 24/12 tinha 44), robô 22, hora `_HORA_PT` 12,5 e data `_DATA_PT` 7,5. O Tamanho
+  (`escala`) vai de 80% a 160%; abaixo de 100% as letras encolhem só metade (`escala_texto`, `_ESC_TXT` em `fonte()`).
+  Início > WhatsApp: "Limpar" no cabeçalho (`jarvis_whatsapp.limpar_caixa()`) e a conversa respondida pelo Jarvis sai
+  sozinha (`_enviar_thread` → `limpar_caixa(contato)`). Falta validar no PC.
