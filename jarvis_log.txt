@@ -1,0 +1,4 @@
+[Sat 12/26/2026 14:27:09.85] iniciando --ilha --sem-setup 
+[atualizador] atualizado: jarvis_barra.py, jarvis_board.py, jarvis_busca.py, jarvis_calc.py, jarvis_central.py, jarvis_claude.py, jarvis_conexoes.py, jarvis_conta.py, jarvis_controles.py, jarvis_disco.py, jarvis_ditado.py, jarvis_exe.py, jarvis_google.py, jarvis_habitos.py, jarvis_hook.py, jarvis_icone.py, jarvis_ilha.py, jarvis_jumplist.py, jarvis_marca.py, jarvis_midia.py, jarvis_monday.py, jarvis_ocr.py, jarvis_paineis.py, jarvis_ponte.py, jarvis_popups.py, jarvis_presenca.py, jarvis_reuniao.py, jarvis_rotinas.py, jarvis_setup.py, jarvis_shelf.py, jarvis_stt.py, jarvis_teclas.py, jarvis_todoist.py, jarvis_tradutor.py, jarvis_video.py, jarvis_volapp.py, jarvis_voz.py, jarvis_vozstudio.py, jarvis_waha.py, jarvis_whatsapp.py (c704f48)
+Nao encontrei microfone: Error querying device -1
+Audio: nao consegui listar os dispositivos: nao consegui listar os dispositivos: 

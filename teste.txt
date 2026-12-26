@@ -1,0 +1,107 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261226142543
+Username: runnervm8z2it\runneradmin
+RunAs User: runnervm8z2it\runneradmin
+Configuration Name: 
+Machine: runnervm8z2it (Microsoft Windows NT 10.0.26100.0)
+Host Application: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File instalador\testar_instalacao.ps1
+Process ID: 2036
+PSVersion: 5.1.26100.34029
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.34029
+BuildVersion: 10.0.26100.34029
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+== 1) Simulando uma versao antiga em C:\Users\runneradmin\Documents\jarvis-voz
+== 2) Instalando (silencioso, com atalho e cerebro local)
+   [0.3 min] > curl.exe -L --fail --retry 3 -o "C:\Users\RUNNER~1\AppData\Local\Temp\ollama-jarvis.zip" https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip
+   [0.7 min] > tar.exe -xf "C:\Users\RUNNER~1\AppData\Local\Temp\ollama-jarvis.zip" -C "C:\Users\runneradmin\AppData\Local\Programs\Jarvis\ollama"
+   [1.0 min]
+   instalador terminou com codigo 0 em 65 s
+  OK    instalador terminou sem erro
+  OK    pasta do Jarvis criada
+  OK    Python proprio do Jarvis instalado
+  OK    preparacao concluida (instalacao_log)
+  OK    marca de bibliotecas completas (.deps_ok)
+  OK    uv.exe e lancador presentes
+== 3) Bibliotecas
+
+  OK    todas as bibliotecas importam
+== 4) Codigo do Jarvis abre sem erro
+importou jarvis_voz
+SAIDA=0
+  OK    importa jarvis_voz
+importou jarvis_ilha
+SAIDA=0
+  OK    importa jarvis_ilha
+importou jarvis_setup
+SAIDA=0
+  OK    importa jarvis_setup
+importou jarvis_habitos
+SAIDA=0
+  OK    importa jarvis_habitos
+importou jarvis_teclas
+SAIDA=0
+  OK    importa jarvis_teclas
+importou jarvis_disco
+SAIDA=0
+  OK    importa jarvis_disco
+importou jarvis_vozstudio
+SAIDA=0
+  OK    importa jarvis_vozstudio
+importou jarvis_volapp
+SAIDA=0
+  OK    importa jarvis_volapp
+importou jarvis_paineis
+SAIDA=0
+  OK    importa jarvis_paineis
+importou jarvis_barra
+SAIDA=0
+  OK    importa jarvis_barra
+importou jarvis_conexoes
+SAIDA=0
+  OK    importa jarvis_conexoes
+
+  OK    autoteste jarvis_teclas.py
+
+  OK    autoteste jarvis_disco.py
+
+  OK    autoteste jarvis_vozstudio.py
+
+  OK    autoteste jarvis_conexoes.py
+== 4a) Fluxo com telas antes do download (-SoBase, depois -Resto como a tela 'Preparando seu espaco' faz)
+  OK    etapa base (-SoBase) terminou
+   progresso: {"passo":"Baixar voz, ilha e reconhecimento de fala","det":"Tudo pronto","pct":100,"erro":"","fim":true}
+  OK    etapa resto (-Resto) terminou e avisou a tela
+  OK    tela de boas-vindas reconhece as bibliotecas completas
+== 4b) Abrindo o Jarvis de verdade (25 s), como o atalho faz
+[Sat 12/26/2026 14:27:09.85] iniciando --ilha --sem-setup 
+[atualizador] atualizado: jarvis_barra.py, jarvis_board.py, jarvis_busca.py, jarvis_calc.py, jarvis_central.py, jarvis_claude.py, jarvis_conexoes.py, jarvis_conta.py, jarvis_controles.py, jarvis_disco.py, jarvis_ditado.py, jarvis_exe.py, jarvis_google.py, jarvis_habitos.py, jarvis_hook.py, jarvis_icone.py, jarvis_ilha.py, jarvis_jumplist.py, jarvis_marca.py, jarvis_midia.py, jarvis_monday.py, jarvis_ocr.py, jarvis_paineis.py, jarvis_ponte.py, jarvis_popups.py, jarvis_presenca.py, jarvis_reuniao.py, jarvis_rotinas.py, jarvis_setup.py, jarvis_shelf.py, jarvis_stt.py, jarvis_teclas.py, jarvis_todoist.py, jarvis_tradutor.py, jarvis_video.py, jarvis_volapp.py, jarvis_voz.py, jarvis_vozstudio.py, jarvis_waha.py, jarvis_whatsapp.py (c704f48)
+Nao encontrei microfone: Error querying device -1
+Audio: nao consegui listar os dispositivos: nao consegui listar os dispositivos:
+  OK    Jarvis abriu sem erro fatal
+
+== 5) Migracao da versao antiga
+  OK    configuracoes trazidas da versao antiga
+  OK    dados (habitos) trazidos
+  AVISO a pasta antiga ainda existe (a Lixeira do Windows deste servidor pode nao funcionar)
+== 6) Atalhos e cerebro local
+  OK    atalho no Menu Iniciar
+  OK    atalho na Area de Trabalho
+  OK    Ollama instalado (portatil na pasta do Jarvis ou o do Windows)
+  OK    servidor do Ollama ligado pelo instalador
+  OK    diagnostico do Jarvis rodou no fim da instalacao
+== 7) Desinstalando
+  OK    desinstalador registrado
+  OK    pasta do Jarvis removida
+  OK    atalho do Menu Iniciar removido
+
+Tudo certo: o JarvisSetup.exe instalou, abriu o codigo, migrou e desinstalou.
+**********************
+Windows PowerShell transcript end
+End time: 20261226142744
+**********************

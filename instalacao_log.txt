@@ -1,0 +1,146 @@
+﻿[12/26/2026 14:25:48] instalacao iniciada (completa)
+
+> C:\Users\runneradmin\AppData\Local\Programs\Jarvis\uv.exe python install 3.13 --no-bin --no-registry
+Downloading cpython-3.13.18-windows-x86_64-none (download) (21.4MiB)
+ Downloaded cpython-3.13.18-windows-x86_64-none (download)
+Installed Python 3.13.18 in 1.15s
+ + cpython-3.13.18-windows-x86_64-none
+python do Jarvis: C:\Users\runneradmin\AppData\Local\Programs\Jarvis\python\cpython-3.13.18-windows-x86_64-none\python.exe
+atalho de versao removido: cpython-3.13-windows-x86_64-none
+
+> C:\Users\runneradmin\AppData\Local\Programs\Jarvis\uv.exe venv --python "C:\Users\runneradmin\AppData\Local\Programs\Jarvis\python\cpython-3.13.18-windows-x86_64-none\python.exe" "C:\Users\runneradmin\AppData\Local\Programs\Jarvis\.venv"
+Using CPython 3.13.18 interpreter at: python\cpython-3.13.18-windows-x86_64-none\python.exe
+Creating virtual environment at: .venv
+Activate with: .venv\Scripts\activate
+pyvenv.cfg: home = C:\Users\runneradmin\AppData\Local\Programs\Jarvis\python\cpython-3.13.18-windows-x86_64-none
+teste do python do Jarvis: 3.13.18 (main, Dec 15 2026, 20:47:45) [MSC v.1944 64 bit (AMD64)]
+
+> C:\Users\runneradmin\AppData\Local\Programs\Jarvis\uv.exe pip install --python "C:\Users\runneradmin\AppData\Local\Programs\Jarvis\.venv\Scripts\python.exe" -r "C:\Users\runneradmin\AppData\Local\Programs\Jarvis\requirements.txt"
+Resolved 63 packages in 531ms
+Downloading faster-whisper (1.1MiB)
+Downloading pypdfium2 (4.1MiB)
+Downloading numpy (12.0MiB)
+Downloading av (28.7MiB)
+Downloading pyside6-essentials (78.1MiB)
+Downloading tokenizers (2.7MiB)
+Downloading ctranslate2 (23.3MiB)
+Downloading onnxruntime (15.9MiB)
+Downloading hf-xet (4.0MiB)
+Downloading espeakng-loader (9.0MiB)
+Downloading shiboken6 (1.2MiB)
+ Downloaded faster-whisper
+ Downloaded shiboken6
+ Downloaded hf-xet
+ Downloaded tokenizers
+ Downloaded pypdfium2
+ Downloaded espeakng-loader
+ Downloaded ctranslate2
+ Downloaded onnxruntime
+ Downloaded av
+ Downloaded numpy
+ Downloaded pyside6-essentials
+Prepared 63 packages in 4.80s
+Installed 63 packages in 3.08s
+ + aiohappyeyeballs==2.7.1
+ + aiohttp==3.14.5
+ + aiosignal==1.4.0
+ + anyio==4.16.0
+ + attrs==26.1.0
+ + av==19.1.0
+ + certifi==2026.11.20
+ + cffi==2.1.1
+ + charset-normalizer==3.5.3
+ + click==8.5.1
+ + cloudpickle==3.1.3
+ + colorama==0.4.6
+ + comtypes==1.5.1
+ + ctranslate2==4.9.5
+ + dlinfo==2.0.0
+ + edge-tts==7.4.3
+ + espeakng-loader==0.2.4
+ + faster-whisper==1.2.1
+ + filelock==4.7.0
+ + flatbuffers==26.12.11
+ + frozenlist==1.8.0
+ + fsspec==2026.9.0
+ + h11==0.16.0
+ + hf-xet==1.8.2
+ + httpcore2==2.18.2
+ + httpx2==2.18.2
+ + huggingface-hub==2.8.0
+ + icalendar==7.3.3
+ + idna==3.22
+ + joblib==1.6.0
+ + kokoro-onnx==0.7.0
+ + multidict==7.3.0
+ + numpy==2.5.5
+ + onnxruntime==1.32.0
+ + packaging==26.4
+ + phonemizer==3.6.0
+ + propcache==0.5.4
+ + protobuf==7.37.1
+ + psutil==7.2.2
+ + pycaw==20260927
+ + pycparser==3.12
+ + pypdf==7.4.2
+ + pypdfium2==5.16.0
+ + pyside6-essentials==6.12.1
+ + python-dateutil==4.0.0
+ + pyyaml==6.0.5
+ + recurring-ical-events==3.10.3
+ + redis==8.2.1
+ + requests==2.34.2
+ + shiboken6==6.12.1
+ + soundcard==0.4.6
+ + sounddevice==0.5.6
+ + soundfile==0.14.0
+ + spotipy==2.26.0
+ + tabulate==0.10.0
+ + tokenizers==0.23.3
+ + tqdm==4.70.2
+ + truststore==0.10.5
+ + typing-extensions==4.16.0
+ + tzdata==2026.6
+ + urllib3==2.8.1
+ + x-wr-timezone==3.0.0
+ + yarl==1.25.1
+memoria do PC: 16 GB
+
+> curl.exe -L --fail --retry 3 -o "C:\Users\RUNNER~1\AppData\Local\Temp\ollama-jarvis.zip" https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+
+  0      0   0      0   0      0      0      0                              0
+  0      0   0      0   0      0      0      0                              0
+  0      0   0      0   0      0      0      0                              0
+
+  0      0   0      0   0      0      0      0           00:01              0
+  0      0   0      0   0      0      0      0           00:01              0
+  0      0   0      0   0      0      0      0           00:01              0
+
+  0      0   0      0   0      0      0      0           00:02              0
+ 13  1.68G  13 240.0M   0      0 79.67M      0   00:21   00:03   00:18 240.1M
+ 40  1.68G  40 707.0M   0      0 176.2M      0   00:09   00:04   00:05 353.8M
+ 60  1.68G  60  1.01G   0      0 207.3M      0   00:08   00:05   00:03 346.5M
+ 88  1.68G  88  1.49G   0      0 254.2M      0   00:06   00:06         382.2M
+ 88  1.68G  88  1.49G   0      0 114.6M      0   00:15   00:13   00:02 135.0M
+100  1.68G 100  1.68G   0      0 125.1M      0   00:13   00:13         135.0M
+100  1.68G 100  1.68G   0      0 123.5M      0   00:13   00:13         135.0M
+100  1.68G 100  1.68G   0      0 122.0M      0   00:14   00:14         135.0M
+
+> tar.exe -xf "C:\Users\RUNNER~1\AppData\Local\Temp\ollama-jarvis.zip" -C "C:\Users\runneradmin\AppData\Local\Programs\Jarvis\ollama"
+servidor do Ollama ligado
+
+> C:\Users\runneradmin\AppData\Local\Programs\Jarvis\ollama\ollama.exe --version
+ollama version is 0.40.26
+== Diagnostico do Jarvis ==
+Python: 3.13.18 | pasta: C:\Users\runneradmin\AppData\Local\Programs\Jarvis
+Microfone: NAO ENCONTRADO - Error querying device -1
+Tela (PySide6): OK
+Reconhecimento de voz: OK
+Memoria: 16.0 GB
+Cerebro: local
+RESULTADO: problemas: microfone
+
+cerebro local pronto
+[12/26/2026 14:26:44] instalacao concluida
