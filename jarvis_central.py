@@ -290,6 +290,15 @@ def _branco(svg: str) -> str:
     return re.sub(r'fill="#[0-9A-Fa-f]{6}"', 'fill="#FFFFFF"', svg)
 
 
+_GMAIL_M = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 66"><path fill="#4285F4" d="M6 66h14V32L0 17v43a6 6 0 0 0 6 6z"/>'
+            '<path fill="#34A853" d="M68 66h14a6 6 0 0 0 6-6V17L68 32z"/><path fill="#FBBC04" d="M68 6v26l20-15V9c0-7.4-8.5-11.6-14.4-7.2z"/>'
+            '<path fill="#EA4335" d="M20 32V6l24 18L68 6v26L44 50z"/><path fill="#C5221F" d="M0 9v8l20 15V6l-5.6-4.2C8.5-2.6 0 1.6 0 9z"/></svg>')
+_AGENDA_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="19" rx="3" fill="#4285F4"/>'
+               '<rect x="4.5" y="8" width="15" height="11.5" rx="1" fill="#fff"/><rect x="6.5" y="1.5" width="2" height="4" rx="1" fill="#1A73E8"/>'
+               '<rect x="15.5" y="1.5" width="2" height="4" rx="1" fill="#1A73E8"/><rect x="7" y="10.5" width="3" height="3" fill="#EA4335"/>'
+               '<rect x="11" y="10.5" width="3" height="3" fill="#FBBC04"/><rect x="7" y="14.5" width="3" height="3" fill="#34A853"/></svg>')
+
+
 def desenhar_tile_app(p, r: QRectF, tipo: str) -> None:
     """Icone do app ocupando o quadrado todo (WhatsApp verde, Spotify redondo, Todoist vermelho...)."""
     ic = _ICONES_PLATAFORMA.get(tipo, "")
@@ -308,6 +317,13 @@ def desenhar_tile_app(p, r: QRectF, tipo: str) -> None:
     elif tipo == "google":
         p.fillRect(r, QColor("#FFFFFF"))
         _svg(p, _GOOGLE_G, meio(0.68))
+    elif tipo == "gmail":
+        p.fillRect(r, QColor("#FFFFFF"))
+        lg = r.width() * 0.66
+        _svg(p, _GMAIL_M, QRectF(r.center().x() - lg / 2, r.center().y() - lg * 0.375, lg, lg * 0.75))
+    elif tipo == "agenda":
+        p.fillRect(r, QColor("#FFFFFF"))
+        _svg(p, _AGENDA_SVG, meio(0.62))
     elif tipo == "spotify":
         p.fillRect(r, QColor("#000000"))
         _svg(p, ic.replace("#1DB954", "#1ED760"), r)
@@ -327,7 +343,7 @@ def desenhar_tile_app(p, r: QRectF, tipo: str) -> None:
         p.fillRect(r, LIMA)
         _svg(p, _CELULAR_SVG, meio(0.56))
     p.restore()
-    if tipo == "google":
+    if tipo in ("google", "gmail", "agenda"):
         p.setPen(QPen(QColor("#E3E8DB"), 1))
         p.setBrush(Qt.NoBrush)
         p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), r.width() * 0.26, r.width() * 0.26)
@@ -2430,7 +2446,8 @@ class Central(QWidget):
                   lambda v: _salvar("agua_lembrete_min", v), la)
 
     # --- Conexoes (antes em "Ajustes avancados" da ilha)
-    _CONEXOES = [("google", "Google Agenda e Gmail", "Compromissos e e-mails num clique, com a sua conta Google"),
+    _CONEXOES = [("gmail", "Gmail", "Ler, responder e enviar e-mails. Só envia com o seu OK"),
+                 ("agenda", "Google Agenda", "Compromissos do dia e lembrete antes de cada um"),
                  ("spotify", "Spotify", "Música, volume, capa e letra"),
                  ("todoist", "Todoist", "Tarefas e lembretes: ver, criar e concluir"),
                  ("trello", "Trello", "Tarefas como cartões, com prazo e anexos"),
@@ -2451,8 +2468,6 @@ class Central(QWidget):
             return bool(cfg.get("ponte_lume", False))
         try:
             import jarvis_conexoes
-            if tipo == "google":
-                return jarvis_conexoes.conectado("agenda", cfg) or jarvis_conexoes.conectado("gmail", cfg)
             return jarvis_conexoes.conectado(tipo, cfg)
         except Exception:  # noqa: BLE001
             return False
@@ -2505,15 +2520,17 @@ class Central(QWidget):
             self.update()
         QTimer.singleShot(0, abrir)
 
-    _DESC_CONEXAO = {"google": "Agenda e Gmail num clique, com a sua conta Google"}
-
     def _desconectar(self, tipo, nome) -> None:
         """Sempre pergunta antes (regra 2 do projeto). Tira o acesso deste PC; a conta no app continua igual."""
         from PySide6.QtWidgets import QMessageBox
         caixa = QMessageBox(self)
         caixa.setWindowTitle("Desconectar")
         caixa.setText(f"Desconectar o {nome} deste Jarvis?")
-        caixa.setInformativeText("O Jarvis para de usar esse app até você conectar de novo. Nada é apagado na sua conta.")
+        info = "O Jarvis para de usar esse app até você conectar de novo. Nada é apagado na sua conta."
+        outro = {"gmail": "agenda", "agenda": "gmail"}.get(tipo)
+        if outro and self._conectado(outro, _cfg()):
+            info += " O Google Agenda continua conectado." if outro == "agenda" else " O Gmail continua conectado."
+        caixa.setInformativeText(info)
         sim = caixa.addButton("Desconectar", QMessageBox.DestructiveRole)
         caixa.addButton("Cancelar", QMessageBox.RejectRole)
         caixa.exec()
@@ -2527,13 +2544,8 @@ class Central(QWidget):
             _jv()._salvar_config(cfg)
 
         try:
-            if tipo == "google":
-                try:
-                    import jarvis_google
-                    jarvis_google.desconectar()
-                except Exception:  # noqa: BLE001
-                    pass
-                tirar("agenda_ics", "gmail_user", "gmail_senha", "gmail_refresh", "gmail_via_google")
+            if tipo in ("gmail", "agenda"):
+                self._desconectar_google(tipo)
             elif tipo == "spotify":
                 import os
                 tirar("spotify_client_id")
@@ -2566,6 +2578,26 @@ class Central(QWidget):
             print("desconectar falhou:", e)
         self.update()
 
+    def _desconectar_google(self, tipo) -> None:
+        """Gmail e Agenda usam o mesmo acesso do Google: tira so o escolhido. O acesso inteiro sai quando o outro nao usa."""
+        import jarvis_google
+        cfg = _jv()._config()
+        if tipo == "gmail":
+            if cfg.get("gmail_via_google") and not jarvis_google.tem_agenda(cfg):
+                jarvis_google.desconectar()
+            _jv().gmail_desconectar()
+            return
+        if cfg.get("gmail_via_google"):
+            cfg["google_escopos"] = str(cfg.get("google_escopos", "")).replace(jarvis_google.ESC_AGENDA, "").strip()
+            cfg.pop("agenda_ics", None)
+            _jv()._salvar_config(cfg)
+            jarvis_google._CACHE_EV.update({"t": 0.0, "lista": []})
+            return
+        jarvis_google.desconectar()
+        cfg = _jv()._config()
+        cfg.pop("agenda_ics", None)
+        _jv()._salvar_config(cfg)
+
     def _selo(self, p, x, y, ok, txt) -> None:
         f = _fm(11, 600)
         w = QFontMetrics(f).horizontalAdvance(txt) + (26 if ok else 16)
@@ -2596,6 +2628,11 @@ class Central(QWidget):
         if tipo == "lume":      # ponte com a Lume: liga e desliga, nao tem login
             estado = "Ligada · só na sua rede" if ok else "Desligada"
         self._selo(p, tile.right() + 12, tile.top() + 26, ok, estado)
+        if tipo in ("gmail", "agenda") and ok:      # mostra qual conta esta ligada
+            conta = str(cfg.get("gmail_user" if tipo == "gmail" else "google_email") or "")
+            desc = "Lê, responde e envia com o seu OK" if tipo == "gmail" else "Só leitura dos seus compromissos"
+            if conta:
+                desc = QFontMetrics(_fm(12.5)).elidedText(conta, Qt.ElideRight, int(r.width() - 2 * pad)) + "\n" + desc
         if tipo == "obsidian" and ok:
             desc = "Cofre: " + str(cfg.get("obsidian_vault"))
         self._texto(p, QRectF(r.left() + pad, tile.bottom() + 9, r.width() - 2 * pad, 36), desc, 0, CINZA, fonte=_fm(12.5),
@@ -2626,10 +2663,9 @@ class Central(QWidget):
         self._texto(p, QRectF(area.left(), area.top() + 34, area.width(), 18),
                     "Os apps que o Jarvis usa por você. As senhas e chaves ficam só neste PC.", 0, CINZA, fonte=_fm(13))
         cfg = _cfg()
-        nomes = {"google": "Google"}
         lig, disp, breve = [], [], []
         for tipo, nome, desc in self._CONEXOES:
-            item = (tipo, nomes.get(tipo, nome), self._DESC_CONEXAO.get(tipo, desc))
+            item = (tipo, nome, desc)
             if tipo == "celular":
                 breve.append(item)
             elif self._conectado(tipo, cfg):
