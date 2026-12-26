@@ -1,14 +1,65 @@
-faster-whisper
-sounddevice
-numpy
-spotipy
-edge-tts
-kokoro-onnx
-soundfile
-PySide6-Essentials
-icalendar
-recurring-ical-events
-pypdf
-pycaw; sys_platform == "win32"
-comtypes; sys_platform == "win32"
-soundcard
+# Versoes fixas: toda instalacao baixa exatamente o que foi testado. Para atualizar, troque e rode o teste do instalador.
+comtypes==1.5.1; sys_platform == "win32"
+edge-tts==7.4.3
+faster-whisper==1.2.1
+icalendar==7.3.3
+kokoro-onnx==0.7.0
+numpy==2.5.5
+pycaw==20260927; sys_platform == "win32"
+pypdf==7.4.2
+pypdfium2==5.16.0
+pyside6-essentials==6.12.1
+recurring-ical-events==3.10.3
+soundcard==0.4.6
+sounddevice==0.5.6
+soundfile==0.14.0
+spotipy==2.26.0
+# usadas pelas de cima
+aiohappyeyeballs==2.7.1
+aiohttp==3.14.5
+aiosignal==1.4.0
+anyio==4.16.0
+attrs==26.1.0
+av==19.1.0
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
+click==8.5.1
+cloudpickle==3.1.3
+colorama==0.4.6; sys_platform == "win32"
+ctranslate2==4.9.5
+dlinfo==2.0.0
+espeakng-loader==0.2.4
+filelock==4.7.0
+flatbuffers==26.12.11
+frozenlist==1.8.0
+fsspec==2026.9.0
+h11==0.16.0
+hf-xet==1.8.2
+httpcore2==2.18.2
+httpx2==2.18.2
+huggingface-hub==2.8.0
+idna==3.22
+joblib==1.6.0
+multidict==7.3.0
+onnxruntime==1.32.0
+packaging==26.4
+phonemizer==3.6.0
+propcache==0.5.4
+protobuf==7.37.1
+psutil==7.2.2
+pycparser==3.12
+python-dateutil==4.0.0
+pyyaml==6.0.5
+redis==8.2.1
+requests==2.34.2
+shiboken6==6.12.1
+tabulate==0.10.0
+tokenizers==0.23.3
+tqdm==4.70.2
+truststore==0.10.5
+typing-extensions==4.16.0
+tzdata==2026.6
+urllib3==2.8.1
+x-wr-timezone==3.0.0
+yarl==1.25.1

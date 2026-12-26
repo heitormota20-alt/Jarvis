@@ -62,7 +62,7 @@ Conferir "marca de bibliotecas completas (.deps_ok)" (Test-Path (Join-Path $app 
 Conferir "uv.exe e lancador presentes" ((Test-Path (Join-Path $app "uv.exe")) -and (Test-Path (Join-Path $app "Jarvis.vbs")) -and (Test-Path (Join-Path $app "jarvis_silencioso.cmd")))
 
 Write-Host "== 3) Bibliotecas"
-& $py -c "import faster_whisper, sounddevice, numpy, spotipy, edge_tts, kokoro_onnx, soundfile, icalendar, recurring_ical_events, pypdf; from PySide6 import QtWidgets; from pycaw.pycaw import AudioUtilities; print('bibliotecas ok')"
+& $py -c "import faster_whisper, sounddevice, numpy, spotipy, edge_tts, kokoro_onnx, soundfile, icalendar, recurring_ical_events, pypdf, pypdfium2, soundcard; from PySide6 import QtWidgets; from pycaw.pycaw import AudioUtilities; print('bibliotecas ok')"
 Conferir "todas as bibliotecas importam" ($LASTEXITCODE -eq 0)
 
 Write-Host "== 4) Codigo do Jarvis abre sem erro"
