@@ -57,3 +57,17 @@ jobs:
             if ($LASTEXITCODE -ne 0) { "FALHOU  jarvis_$m"; $ruim++ } else { "PASSOU  jarvis_$m" }
           }
           exit $ruim
+      - name: Atualizador deste ramo igual ao da main
+        if: always()
+        shell: powershell
+        run: |
+          git fetch -q --depth=1 origin main
+          git diff --quiet FETCH_HEAD -- jarvis_atualizar.py
+          if ($LASTEXITCODE -ne 0) { "FALHOU  o teste 28 usou um atualizador diferente"; exit 1 }
+          "PASSOU  mesmo atualizador do teste 28"
+      - name: Voz e cotacao com as versoes fixas
+        if: always()
+        shell: powershell
+        run: |
+          python qa\teste_servicos.py
+          exit $LASTEXITCODE
