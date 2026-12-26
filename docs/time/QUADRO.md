@@ -3,6 +3,7 @@
 Cada função atualiza a sua seção ao terminar uma entrega (o que fez, onde está, o que falta).
 O CEO lê este quadro para reportar ao Heitor. O Gestor confere se está em dia.
 Formato de cada linha: `- [ ] AAAA-MM-DD · o que · onde (branch / link do Figma) · status`
+Ao juntar algo na main, anote no status a data do OK do Heitor (ex.: "na main, OK em 26/12").
 
 ## Ordens do Heitor (o CEO registra aqui)
 - [ ] 2026-12-26 · Montar o time e este quadro · branch `time-jarvis` · em andamento
@@ -15,11 +16,16 @@ Formato de cada linha: `- [ ] AAAA-MM-DD · o que · onde (branch / link do Figm
 - [ ] Case para o Behance · não começado
 
 ## Programador
-- [ ] 2026-12-26 · Página Atalhos sai da ilha · branch `sem-pagina-atalhos` · aguardando o OK para juntar na main
+- [ ] 2026-12-26 · Página Atalhos sai da ilha · branch `sem-pagina-atalhos` · na main (`e35966d`), falta validar no PC
 - [ ] Itens "falta validar no PC" do CLAUDE.md · aguardando os testes do Heitor
 
 ## QA
-- [ ] Roteiro de teste das mudanças de 26/12 (páginas numa tela, faixa fixa, modo claro, volta das páginas, sem Atalhos) · não começado
+- [ ] Roteiro de teste das mudanças de 26/12 (ilha menor, Limpar no WhatsApp, Sistema numa tela, páginas numa tela, faixa fixa, modo claro, volta das páginas, sem Atalhos) · não começado
+
+## Lume
+Antes de subir: `git pull` e conferir o `git diff --stat`. Arquivo com milhares de linhas a menos = cópia velha: pare e avise.
+- (sem tarefa registrada)
 
 ## Gestor de projeto
+- [x] 2026-12-26 · Primeira revisão do quadro e dos commits · branch `quadro-em-dia` · entregue
 - [ ] Revisar este quadro e o processo depois da primeira semana · não começado

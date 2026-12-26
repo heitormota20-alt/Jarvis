@@ -216,6 +216,8 @@ oficial do GitHub e implementa para ele só testar). Para não dar conflito:
    como reserva opcional). Prefira o que já vem embutido (Edge/Kokoro, Whisper).
 7. Ao terminar uma entrega, **registre aqui** o que entrou, o commit e o que
    falta validar, para a outra IA não refazer nem desfazer sem saber.
+8. **Quadro do time:** leia `docs/time/QUADRO.md` antes de começar e atualize a
+   sua seção ao terminar. É por ele que as funções do time (e a Lume) se comunicam.
 
 ### Entregas da Lume em 21/12/2026 (1.0.30, falta validar no PC)
 
