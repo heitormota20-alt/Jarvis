@@ -773,45 +773,46 @@ def pagina_foco(il, p, area) -> None:
         azul, verde = _m()._ac(), QColor(61, 220, 151)
         ativo = bool(f["fase"])
         cor = verde if f["fase"] == "pausa" else azul
-        # abas Foco / Pausa
+        # abas Foco / Pausa (em cima, a esquerda) + play (em cima, a direita)
         for k, (rot, fase) in enumerate((("Foco", "foco"), ("Pausa", "pausa"))):
-            r = QRectF(esq.left() + 18 + k * 84, esq.top() + 16, 78, 26)
+            r = QRectF(esq.left() + 16 + k * 76, esq.top() + 14, 70, 24)
             on = (f["fase"] == fase) or (not ativo and fase == "foco")
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(245, 247, 255) if on else QColor(255, 255, 255, 14))
-            p.drawRoundedRect(r, 13, 13)
-            _texto(p, il, r, rot, 9, QColor(18, 22, 40) if on else CINZA, QFont.DemiBold, Qt.AlignCenter)
+            p.drawRoundedRect(r, 12, 12)
+            _texto(p, il, r, rot, 8.5, QColor(18, 22, 40) if on else CINZA, QFont.DemiBold, Qt.AlignCenter)
         m, s_ = divmod(int(f["restante"]) if ativo else 25 * 60, 60)
-        _texto(p, il, QRectF(esq.left() + 18, esq.top() + 56, 200, 56), f"{m:02d}:{s_:02d}", 36, BRANCO if ativo else CINZA, QFont.Bold)
-        frac = f["restante"] / max(1, f["dur"]) if ativo else 1.0
-        _barra(p, QRectF(esq.left() + 18, esq.top() + 118, esq.width() - 36, 6), frac, cor, 5)
-        # play / parar
-        pb = QRectF(esq.right() - 18 - 44, esq.top() + 64, 44, 44)
+        _texto(p, il, QRectF(esq.left() + 16, esq.top() + 44, 200, 48), f"{m:02d}:{s_:02d}", 30, BRANCO if ativo else CINZA, QFont.Bold)
+        pb = QRectF(esq.right() - 16 - 40, esq.top() + 48, 40, 40)
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(245, 247, 255))
         p.drawEllipse(pb)
-        _m().desenhar_icone(p, "pause" if ativo else "play", pb.center().x() + (0 if ativo else 1.5), pb.center().y(), 6.2, QColor(18, 22, 40))
+        _m().desenhar_icone(p, "pause" if ativo else "play", pb.center().x() + (0 if ativo else 1.5), pb.center().y(), 5.6, QColor(18, 22, 40))
         il.alvos.append((pb, (lambda: il._hab_acao("foco_parar")) if ativo else (lambda: il._hab_acao("foco_iniciar", 25))))
+        frac = f["restante"] / max(1, f["dur"]) if ativo else 1.0
+        _barra(p, QRectF(esq.left() + 16, esq.top() + 98, esq.width() - 32, 5), frac, cor, 5)
         if not ativo:
             for k, mins in enumerate((15, 25, 50)):
-                il._botao_painel(p, QRectF(esq.left() + 18 + k * 66, esq.top() + 140, 60, 24), f"{mins} min", mins == 25,
+                il._botao_painel(p, QRectF(esq.left() + 16 + k * 62, esq.top() + 114, 56, 22), f"{mins} min", mins == 25,
                                  lambda mm=mins: il._hab_acao("foco_iniciar", mm))
-        _texto(p, il, QRectF(esq.left() + 18, esq.top() + 178, 280, 16), f"Hoje: {f['blocos']} bloco{'s' if f['blocos'] != 1 else ''} · {f['min']} min",
-               8.5, QColor(200, 206, 224), QFont.DemiBold)
+        # hoje: texto + bolinhas na mesma linha
+        _texto(p, il, QRectF(esq.left() + 16, esq.top() + 146, 160, 16), f"Hoje: {f['blocos']} bloco{'s' if f['blocos'] != 1 else ''} · {f['min']} min",
+               8, QColor(200, 206, 224), QFont.DemiBold)
         p.setPen(Qt.NoPen)
-        for i in range(min(12, max(4, f["blocos"]))):
+        for i in range(min(8, max(4, f["blocos"]))):
             p.setBrush(azul if i < f["blocos"] else QColor(255, 255, 255, 26))
-            p.drawEllipse(QPointF(esq.left() + 25 + i * 17, esq.top() + 208), 5.5, 5.5)
+            p.drawEllipse(QPointF(esq.right() - 22 - i * 14, esq.top() + 154), 4.5, 4.5)
+        # semana (barrinhas baixas no rodape)
         sem = f["semana"]
         topo = max([v for _, v in sem] + [60])
-        by, bh = esq.bottom() - 26, 74
-        passo = (esq.width() - 36) / 7
+        by, bh = esq.bottom() - 18, max(16.0, esq.bottom() - 18 - (esq.top() + 172))
+        passo = (esq.width() - 32) / 7
         for i, (lab, v) in enumerate(sem):
             hh = bh * v / topo
             p.setPen(Qt.NoPen)
             p.setBrush(azul if i == len(sem) - 1 else _m()._ac(110))
-            p.drawRoundedRect(QRectF(esq.left() + 18 + i * passo + (passo - 22) / 2, by - max(3, hh), 22, max(3, hh)), 5, 5)
-            _texto(p, il, QRectF(esq.left() + 18 + i * passo, by + 3, passo, 12), lab, 7, CINZA, QFont.Normal, Qt.AlignCenter)
+            p.drawRoundedRect(QRectF(esq.left() + 16 + i * passo + (passo - 18) / 2, by - max(3, hh), 18, max(3, hh)), 4, 4)
+            _texto(p, il, QRectF(esq.left() + 16 + i * passo, by + 2, passo, 12), lab, 7, CINZA, QFont.Normal, Qt.AlignCenter)
     # tarefas
     ts = tarefas()
     feitas = sum(1 for t in ts if t["ok"])
@@ -916,10 +917,19 @@ def pagina_copiados(il, p, area) -> None:
         _texto(p, il, QRectF(area.left() + 16, y + 6, area.width() - 32, 40),
                "Nada por aqui. Copie um texto, link ou cor e ele aparece." if not busca else "Nada encontrado nessa busca.", 9, CINZA, QFont.Normal,
                Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, False)
-    for t in itens:
-        if y + 38 > area.bottom() - 18:
+    col_w = (area.width() - 16 - 8) / 2           # duas colunas: cabe o dobro numa tela so
+    linhas = max(1, int((area.bottom() - 18 - y + 4) // 38))
+    cabem = linhas * 2
+    if len(itens) > cabem:
+        _texto(p, il, QRectF(area.right() - 130, area.top() + 46, 122, 24), f"+{len(itens) - cabem} mais · busque acima",
+               7.5, CINZA2, QFont.Normal, Qt.AlignRight | Qt.AlignVCenter)
+    y0 = y
+    for n_i, t in enumerate(itens):
+        if n_i >= cabem:
             break
-        r = QRectF(area.left() + 8, y, area.width() - 16, 34)
+        col, lin = divmod(n_i, linhas)
+        y = y0 + lin * 38
+        r = QRectF(area.left() + 8 + col * (col_w + 8), y, col_w, 34)
         fix = t in fixados
         p.setPen(QPen(_m()._ac2(120) if fix else QColor(255, 255, 255, 22), 1))
         p.setBrush(QColor(255, 255, 255, 14))
@@ -940,7 +950,6 @@ def pagina_copiados(il, p, area) -> None:
         _m().desenhar_icone(p, "copiados", cp.center().x(), cp.center().y(), 4.6, QColor(170, 178, 200))
         il.alvos.append((pin, lambda tt=t: _fixar(tt)))
         il.alvos.append((r, lambda tt=t: __import__("PySide6.QtWidgets", fromlist=["QApplication"]).QApplication.clipboard().setText(tt)))
-        y += 38
     _texto(p, il, QRectF(area.left() + 14, area.bottom() - 18, area.width() - 28, 12),
            "Clique para copiar de novo. Fixados ficam salvos; o resto só na memória. Senhas de gerenciadores são ignoradas.", 7.5, CINZA2)
 

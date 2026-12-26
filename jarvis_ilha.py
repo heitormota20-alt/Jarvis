@@ -5738,8 +5738,8 @@ class Ilha(QWidget):
     def _robo_mascote(self, p, area):
         masc = _config().get("mascote") or {}
         t = time.time() - self.t0
-        # vitrine
-        vit = QRectF(area.left() + 14, area.top() + 14, 190, area.height() - 28)
+        # vitrine (compacta: tudo cabe numa tela so)
+        vit = QRectF(area.left() + 14, area.top() + 6, 170, area.height() - 12)
         p.setPen(Qt.NoPen)
         g = QRadialGradient(vit.center().x(), vit.center().y() - 10, vit.width() * 0.7)
         cor_robo = cor_estado("ocioso")
@@ -5747,58 +5747,60 @@ class Ilha(QWidget):
         g.setColorAt(1, QColor(255, 255, 255, 6))
         p.setBrush(QBrush(g))
         p.drawRoundedRect(vit, 18, 18)
-        desenhar_mascote(p, vit.center().x(), vit.center().y() - 6, 112, "ocioso", t, cor_robo, (0.0, 0.0),
+        desenhar_mascote(p, vit.center().x(), vit.top() + 52, 76, "ocioso", t, cor_robo, (0.0, 0.0),
                          self.humor if time.time() < self.humor_ate else None)
         d = self._nivel()
         p.setPen(QColor(245, 247, 252))
         p.setFont(fonte(9.5, QFont.DemiBold))
-        p.drawText(QRectF(vit.left(), vit.bottom() - 72, vit.width(), 18), Qt.AlignCenter, f"Nível {d['nivel']}")
-        self._barra_nivel(p, QRectF(vit.left() + 24, vit.bottom() - 50, vit.width() - 48, 7), True)
+        p.drawText(QRectF(vit.left(), vit.bottom() - 60, vit.width(), 18), Qt.AlignCenter, f"Nível {d['nivel']}")
+        self._barra_nivel(p, QRectF(vit.left() + 20, vit.bottom() - 38, vit.width() - 40, 6), True)
         p.setPen(QColor(150, 158, 182))
         p.setFont(fonte(7.5))
-        p.drawText(QRectF(vit.left(), vit.bottom() - 38, vit.width(), 14), Qt.AlignCenter, f"{d['xp']} / {d['prox']} XP")
-        p.drawText(QRectF(vit.left(), vit.bottom() - 22, vit.width(), 14), Qt.AlignCenter, "Quanto mais você usa, mais ele sobe")
-        # opcoes
-        x0 = vit.right() + 22
-        larg = area.right() - x0 - 16
-        y = area.top() + 16
-        p.setPen(QColor(200, 206, 224))
-        p.setFont(fonte(8.5, QFont.DemiBold))
-        p.drawText(QRectF(x0, y, 200, 16), Qt.AlignVCenter | Qt.AlignLeft, "COR")
-        y += 22
+        p.drawText(QRectF(vit.left(), vit.bottom() - 28, vit.width(), 14), Qt.AlignCenter, f"{d['xp']} / {d['prox']} XP")
+        # duas colunas: cor, acessorio e estilo | reacoes
+        x0 = vit.right() + 20
+        larg_tot = area.right() - x0 - 16
+        larg = larg_tot * 0.5 - 10
+        x1 = x0 + larg + 20
+        larg1 = area.right() - x1 - 16
+
+        def rotulo(x, y, txt):
+            p.setPen(QColor(200, 206, 224))
+            p.setFont(fonte(8, QFont.DemiBold))
+            p.drawText(QRectF(x, y, 200, 14), Qt.AlignVCenter | Qt.AlignLeft, txt)
+        y = area.top() + 8
+        rotulo(x0, y, "COR")
+        y += 18
         cores = ["", "#7C9CFF", "#92E32A", "#3DDC97", "#FFB454", "#FF6B8B", "#B48CFF", "#4FD1F5", "#F5E050", "#FF8A4C", "#E8ECF5"]
         atual = (masc.get("cor") or "").upper()
+        passo_c = min(30.0, larg / len(cores))
+        raio = min(11.0, passo_c / 2 - 2)
         for i, hx in enumerate(cores):
-            cx = x0 + 13 + i * 30
+            cx = x0 + raio + 2 + i * passo_c
             p.setPen(QPen(QColor(255, 255, 255, 230), 2) if (atual == hx.upper()) else QPen(QColor(255, 255, 255, 40), 1))
             p.setBrush(QColor(hx) if hx else QColor(60, 66, 88))
-            p.drawEllipse(QPointF(cx, y + 11), 11, 11)
+            p.drawEllipse(QPointF(cx, y + 11), raio, raio)
             if not hx:
                 p.setPen(QColor(210, 214, 228))
-                p.setFont(fonte(7, QFont.DemiBold))
-                p.drawText(QRectF(cx - 11, y, 22, 22), Qt.AlignCenter, "auto")
-            self.alvos.append((QRectF(cx - 12, y - 1, 24, 24), lambda h=hx: self._set_cor_robo(h)))
-        y += 40
-        p.setPen(QColor(200, 206, 224))
-        p.setFont(fonte(8.5, QFont.DemiBold))
-        p.drawText(QRectF(x0, y, 200, 16), Qt.AlignVCenter | Qt.AlignLeft, "ACESSÓRIO")
-        y = self._chips_robo(p, x0, y + 22, [("Nenhum", ""), ("Gorro", "gorro"), ("Óculos", "oculos"), ("Coroa", "coroa"),
+                p.setFont(fonte(6.5, QFont.DemiBold))
+                p.drawText(QRectF(cx - raio, y, 2 * raio, 22), Qt.AlignCenter, "auto")
+            self.alvos.append((QRectF(cx - raio - 1, y - 1, 2 * raio + 2, 24), lambda h=hx: self._set_cor_robo(h)))
+        y += 32
+        rotulo(x0, y, "ACESSÓRIO")
+        y = self._chips_robo(p, x0, y + 18, [("Nenhum", ""), ("Gorro", "gorro"), ("Óculos", "oculos"), ("Coroa", "coroa"),
                                               ("Fone", "fone"), ("Laço", "laco")],
-                             lambda v: (masc.get("acessorio") or "") == v, self._set_acessorio, larg) + 6
-        p.setPen(QColor(200, 206, 224))
-        p.setFont(fonte(8.5, QFont.DemiBold))
-        p.drawText(QRectF(x0, y, 200, 16), Qt.AlignVCenter | Qt.AlignLeft, "REAÇÕES")
-        y = self._chips_robo(p, x0, y + 22, [("Feliz", "feliz"), ("Apaixonado", "apaixonado"), ("Piscadinha", "piscadinha"),
-                                              ("Bocejo", "bocejo"), ("Tonto", "tonto"), ("Comemorando", "comemorando"),
-                                              ("Surpreso", "surpreso"), ("Irritado", "irritado"), ("Dormindo", "dormindo"),
-                                              ("Triste", "triste"), ("Desconfiado", "desconfiado"), ("Envergonhado", "envergonhado"),
-                                              ("Pensativo", "pensativo")],
-                             lambda v: False, self._reacao, larg) + 6
-        p.setPen(QColor(200, 206, 224))
-        p.setFont(fonte(8.5, QFont.DemiBold))
-        p.drawText(QRectF(x0, y, 200, 16), Qt.AlignVCenter | Qt.AlignLeft, "ESTILO")
-        self._chips_robo(p, x0, y + 22, [("Quadrado", "quadrado"), ("Robô clássico", "robo"), ("Orbe", "orbe")],
+                             lambda v: (masc.get("acessorio") or "") == v, self._set_acessorio, larg) + 2
+        rotulo(x0, y, "ESTILO")
+        self._chips_robo(p, x0, y + 18, [("Quadrado", "quadrado"), ("Robô clássico", "robo"), ("Orbe", "orbe")],
                          lambda v: estilo_mascote() == v, self._set_mascote, larg)
+        y = area.top() + 8
+        rotulo(x1, y, "REAÇÕES")
+        self._chips_robo(p, x1, y + 18, [("Feliz", "feliz"), ("Apaixonado", "apaixonado"), ("Piscadinha", "piscadinha"),
+                                         ("Bocejo", "bocejo"), ("Tonto", "tonto"), ("Comemorando", "comemorando"),
+                                         ("Surpreso", "surpreso"), ("Irritado", "irritado"), ("Dormindo", "dormindo"),
+                                         ("Triste", "triste"), ("Desconfiado", "desconfiado"), ("Envergonhado", "envergonhado"),
+                                         ("Pensativo", "pensativo")],
+                         lambda v: False, self._reacao, larg1)
 
     # ---- Dispositivos Bluetooth
     _TIPO_ROTULO = {"controle": "Controle", "fone": "Fone / som", "teclado": "Teclado", "mouse": "Mouse", "bluetooth": "Dispositivo"}
