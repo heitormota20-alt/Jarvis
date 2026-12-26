@@ -885,7 +885,7 @@ class Central(QWidget):
 
     def _previa(self, p, r, ac) -> None:
         il = self.ilha
-        esc = self.pend.get("escala", il.esc)
+        esc = self.pend.get("escala", il.esc_base)
         topo = self.pend.get("ilha_topo", il.topo)
         marg = self.pend.get("ilha_margem", il.marg_int)
         bri = self.pend.get("ilha_brilho", il.brilho)
@@ -989,7 +989,7 @@ class Central(QWidget):
 
         def a_bri(v):
             il.brilho = float(v)
-        linhas = [("Tamanho", il.esc, 0.7, 1.6, a_esc, "escala", lambda v: f"{v * 100:.0f}%"),
+        linhas = [("Tamanho", il.esc_base, 0.8, 1.6, a_esc, "escala", lambda v: f"{v * 100:.0f}%"),
                   ("Distância do topo", il.topo, 0, 60, a_topo, "ilha_topo", lambda v: f"{v:.0f} px"),
                   ("Margem interna", il.marg_int, 6, 30, a_marg, "ilha_margem", lambda v: f"{v:.0f} px"),
                   ("Brilho", il.brilho, 0, 100, a_bri, "ilha_brilho", lambda v: f"{v:.0f}%")]
