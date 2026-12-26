@@ -16,10 +16,10 @@ Ao juntar algo na main, anote no status a data do OK do Heitor (ex.: "na main, O
 - [ ] Case para o Behance · não começado
 
 ## Programador
-- [ ] 2026-12-26 · Atualizador troca todos os arquivos ou nenhum · branch `atualizador-tudo-ou-nada` · feito no código, aguardando o OK para a main e o instalador novo
+- [ ] 2026-12-26 · Atualizador troca todos os arquivos ou nenhum · branch `atualizador-tudo-ou-nada` · na main, OK em 26/12; falta o instalador novo e validar no PC
 - [ ] 2026-12-26 · Página Atalhos sai da ilha · branch `sem-pagina-atalhos` · na main (`e35966d`), falta validar no PC
 - [ ] Itens "falta validar no PC" do CLAUDE.md · aguardando os testes do Heitor
-- [ ] 2026-12-26 · Gmail: plano B quando a busca de e-mails falha · branch `gmail-plano-b` · feito no código, aguardando o OK para a main
+- [ ] 2026-12-26 · Gmail: plano B quando a busca de e-mails falha · branch `gmail-plano-b` · na main, OK em 26/12; falta validar no PC
 
 ## QA
 - [ ] Testar no Windows: atualização normal e atualização com um `jarvis_*.py` bloqueado (nada muda na pasta; ao liberar, atualiza) · branch `atualizador-tudo-ou-nada` · não começado
