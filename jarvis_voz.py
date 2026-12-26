@@ -1337,6 +1337,9 @@ def agenda_conectada() -> bool:
         return False
 
 
+AGENDA_GOOGLE = [False]     # os ultimos eventos vieram do Google Agenda? (a ilha mostra o icone)
+
+
 def obter_eventos(dias: int = 7, url: str = ""):
     """(True, [eventos]) ou (False, mensagem). Evento: titulo, inicio(datetime local), fim, dia_inteiro, local."""
     import datetime as dt
@@ -1345,13 +1348,18 @@ def obter_eventos(dias: int = 7, url: str = ""):
         try:
             import jarvis_google
             if jarvis_google.tem_agenda():
-                return True, jarvis_google.eventos(dias)
+                lista = jarvis_google.eventos(dias)
+                AGENDA_GOOGLE[0] = True
+                return True, lista
         except Exception as e:  # noqa: BLE001
             if not _config().get("agenda_ics"):
                 return False, f"Nao consegui ler a agenda do Google: {str(e)[:80]}"
+    da_agenda = not url                    # com url e outra lista (ex.: iCal do Todoist)
     url = url or _config().get("agenda_ics")
     if not url:
         return False, "A agenda ainda nao esta conectada. Conecte em Central > Conexões > Google Agenda."
+    if da_agenda:
+        AGENDA_GOOGLE[0] = "calendar.google.com" in url
     try:
         import icalendar
         import recurring_ical_events
