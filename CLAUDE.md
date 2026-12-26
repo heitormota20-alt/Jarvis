@@ -328,6 +328,10 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   tudo. Sem chave na Central: a página Comportamento não tem espaço livre. Falta validar no PC.
 - [ ] **Gmail: plano B da busca** (branch `gmail-plano-b`, 26/12): faltava o `import imaplib` em `_gmail_buscar`; quando a busca do Gmail
   falhava, dava `NameError` em vez de cair no `UNSEEN`. Testado com servidor simulado; falta validar no PC.
+- [ ] **Gmail: enviar a resposta** (branch `gmail-enviar`, 26/12): pelo login do Google o envio sempre falhava e o aviso mandava
+  reconectar em "Ajustes > Gmail", que não existe. O `smtplib` não manda o EHLO sozinho no `auth()`, o Gmail respondia 503 e recusava
+  o envio (530). Agora `_smtp_enviar` chama `s.ehlo()` antes, e os avisos dizem Central > Conexões > Google. Ler e enviar usam a
+  mesma permissão, então não é preciso reconectar. Testado com servidor simulado; falta validar no PC com um envio real.
 - [ ] **Tradução lado a lado** (branch `traducao-lado-a-lado`, 22/12, rascunho aprovado): `jarvis_tradutor.py` (Ctrl+Alt+T,
   `Ponte.tradutor`, hotkey 8). Original à esquerda com o idioma detectado, tradução à direita com Português/Inglês/
   Espanhol, setinha que inverte, Ouvir/Copiar/"Colar onde eu estava" (`lembrar_janela` ao abrir). Traduz 0,8 s depois de
