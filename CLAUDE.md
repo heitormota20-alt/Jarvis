@@ -513,4 +513,8 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   colunas; Ilha com "Restaurar padrao" ao lado; Ajustes virou 8 atalhos para a Central (`_AJ_ATALHOS`; o antigo ficou em
   `_pagina_ajustes_antiga`). Na Conversa a roda rola as mensagens (deslize de lado troca de pagina). Clique no cartao da musica
   abre o Inicio (antes ia para a Letra). Renderizado fora da tela; falta validar no PC.
-
+- [ ] **Modo claro legivel e barra flutuante em todas as paginas** (branch `claro-e-barra`, 26/12): as paginas antigas foram feitas para
+  o fundo escuro (texto branco fixo). No modo claro, `_desenhar_tela` passa um `_PintorClaro` que troca texto claro por escuro e
+  veus brancos por pretos; cores de destaque ficam; texto branco em botao escuro fica (`_escuro`). SVG usa `_qp`/`_cor_icone`.
+  O painel separado da barra flutuante (respiro transparente) agora vale para todas as paginas, nao so o Inicio; o volume da
+  faixa fixa responde em qualquer pagina. Renderizado fora da tela; falta validar no PC.

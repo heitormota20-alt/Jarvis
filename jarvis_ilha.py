@@ -197,7 +197,7 @@ def logo_app(p, app, cx, cy, d, base=None):
         p.setBrush(QBrush(g))
         p.drawEllipse(QPointF(cx, cy), R, R)
         k = R * 0.56
-        _render_marca(_SI[app][0]).render(p, QRectF(cx - k, cy - k, 2 * k, 2 * k))
+        _render_marca(_SI[app][0]).render(_qp(p), QRectF(cx - k, cy - k, 2 * k, 2 * k))
     else:
         g = QLinearGradient(0, cy - R, 0, cy + R)
         g.setColorAt(0, cor.lighter(120))
@@ -1074,17 +1074,80 @@ _ICONES_SVG['dispositivos'] = _ICONES_SVG['bluetooth']
 _ICONES_SVG['lembretes'] = _ICONES_SVG['sino']
 _SVG_CACHE = {}
 
+
+class _PintorClaro:
+    """Modo claro nas paginas antigas (feitas para o fundo escuro): repassa tudo ao QPainter, mas troca
+    texto claro por escuro e os veus brancos translucidos por veus pretos. Cores de destaque ficam iguais."""
+
+    def __init__(self, p):
+        self._p = p
+        self._escuro = False          # o ultimo fundo pintado e escuro (botao): o texto branco por cima fica branco
+
+    def __getattr__(self, k):
+        return getattr(self._p, k)
+
+    @staticmethod
+    def cor_texto(c: QColor) -> QColor:
+        if c.saturation() > 70 and c.lightness() < 235:
+            return c                                   # cor de destaque (verde, vermelho, azul): fica
+        if c.alpha() < 120:
+            return QColor(0, 0, 0, min(255, int(c.alpha() * 1.3))) if c.lightness() > 150 else c
+        if c.lightness() >= 140:
+            v = max(16, int((255 - c.lightness()) * 0.95))
+            return QColor(v, v + 2, v + 8, c.alpha())
+        return c
+
+    @staticmethod
+    def cor_fundo(c: QColor) -> QColor:
+        if c.saturation() > 70 and c.lightness() < 235:
+            return c
+        if c.alpha() < 120 and c.lightness() > 150:
+            return QColor(0, 0, 0, max(6, int(c.alpha() * 0.8)))
+        if c.alpha() >= 200 and c.lightness() > 225:
+            return QColor(222, 226, 234, c.alpha())   # botao branco (texto escuro por cima) continua aparecendo
+        return c
+
+    def setPen(self, x, *a):
+        if self._escuro and isinstance(x, (QColor, QPen)):
+            return self._p.setPen(x, *a)
+        if isinstance(x, QColor):
+            return self._p.setPen(self.cor_texto(x))
+        if isinstance(x, QPen) and x.style() != Qt.NoPen:
+            q = QPen(x)
+            q.setColor(self.cor_texto(x.color()))
+            return self._p.setPen(q)
+        return self._p.setPen(x, *a)
+
+    def setBrush(self, x, *a):
+        if isinstance(x, QColor):
+            c = self.cor_fundo(x)
+            self._escuro = c.alpha() > 200 and c.lightness() < 90
+            return self._p.setBrush(c)
+        self._escuro = False
+        return self._p.setBrush(x, *a)
+
+
+def _qp(p):
+    """O QPainter de verdade (para o Qt desenhar SVG), mesmo dentro do modo claro."""
+    return getattr(p, "_p", p)
+
+
+def _cor_icone(p, cor):
+    return _PintorClaro.cor_texto(cor) if isinstance(p, _PintorClaro) else cor
+
+
 def desenhar_icone_svg(p, nome, cx, cy, tam, cor):
     """Icone SVG real centrado em (cx, cy), tam = lado em px. Fallback: desenho antigo."""
     svg = _ICONES_SVG.get(nome)
     if svg is None or QSvgRenderer is None:
         return desenhar_icone(p, nome, cx, cy, tam / 2.6, cor)
+    cor = _cor_icone(p, cor)
     chave = (nome, cor.name())
     rend = _SVG_CACHE.get(chave)
     if rend is None:
         rend = QSvgRenderer(QByteArray(svg.replace('currentColor', cor.name()).encode()))
         _SVG_CACHE[chave] = rend
-    rend.render(p, QRectF(cx - tam / 2, cy - tam / 2, tam, tam))
+    rend.render(_qp(p), QRectF(cx - tam / 2, cy - tam / 2, tam, tam))
 
 def desenhar_icone(p, nome, cx, cy, s, cor):
     """Icones simples das paginas do painel (tracos, sem arquivos de imagem)."""
@@ -2707,7 +2770,7 @@ class Ilha(QWidget):
                     self._arrastar_slider_aj(pos.x())
                     return
             vsr = getattr(self, "vol_sis_rect", None)
-            if self.pagina == 0 and vsr is not None and vsr.adjusted(-8, -10, 8, 10).contains(pos):
+            if vsr is not None and vsr.adjusted(-8, -10, 8, 10).contains(pos):
                 try:
                     import jarvis_paineis
                     jarvis_paineis.definir_volume_sistema((pos.x() - vsr.left()) / max(1.0, vsr.width()) * 100.0)
@@ -2860,7 +2923,7 @@ class Ilha(QWidget):
         if escuta:
             sutil = False
         # Inicio: painel compacto em cima e barra flutuante separada embaixo (respiro transparente)
-        inicio = self.expandida and self.pagina == 0 and self.alt > COMPACTO_H + 20 and not rapida and not escuta
+        inicio = self.expandida and self.alt > COMPACTO_H + 20 and not rapida and not escuta   # todas as paginas: barra flutuante separada
         painel_r = QRectF(r.left(), r.top(), r.width(), self._inicio_painel_h(r)) if inicio else r
         if inicio:
             raio = 30.0
@@ -4397,6 +4460,8 @@ class Ilha(QWidget):
         if pg == 0:
             self._pagina_inicio(p, vis.translated(dx, 0), t, com_topo=False)
         else:
+            if _claro() and pg not in (1,):
+                p = _PintorClaro(p)
             area = QRectF(vis.left() + dx, vis.top() - desloc, vis.width(), cont_h)
             if pg == 1:
                 self._pagina_letra(p, area)
