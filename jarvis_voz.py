@@ -1351,7 +1351,7 @@ def obter_eventos(dias: int = 7, url: str = ""):
                 return False, f"Nao consegui ler a agenda do Google: {str(e)[:80]}"
     url = url or _config().get("agenda_ics")
     if not url:
-        return False, "A agenda ainda nao esta conectada. Conecte com o Google em Ajustes > Google Agenda."
+        return False, "A agenda ainda nao esta conectada. Conecte em Central > Conexões > Google."
     try:
         import icalendar
         import recurring_ical_events
@@ -2270,7 +2270,7 @@ def _gmail_token() -> str:
     r = _post_form("https://oauth2.googleapis.com/token", {"client_id": cli[0], "client_secret": cli[1],
                                                            "refresh_token": c["gmail_refresh"], "grant_type": "refresh_token"})
     if not r.get("access_token"):
-        raise RuntimeError("O Google recusou o acesso (" + str(r.get("error", "?")) + "). Ligue o Gmail de novo em Ajustes.")
+        raise RuntimeError("O Google recusou o acesso (" + str(r.get("error", "?")) + "). Conecte de novo em Central > Conexões > Google.")
     _GMAIL_TOKEN.update({"v": r["access_token"], "ate": time.time() + int(r.get("expires_in", 3000)) - 120})
     return r["access_token"]
 
@@ -2279,7 +2279,7 @@ def _gmail_conn():
     import imaplib
     user, senha = _gmail_cfg()
     if not user or not senha:
-        raise RuntimeError("O Gmail ainda nao esta conectado. Ligue o Gmail em Ajustes > Gmail.")
+        raise RuntimeError("O Gmail ainda nao esta conectado. Conecte em Central > Conexões > Google.")
     m = imaplib.IMAP4_SSL("imap.gmail.com", timeout=25)
     if _config().get("gmail_refresh"):
         auth = f"user={user}\x01auth=Bearer {_gmail_token()}\x01\x01".encode()
@@ -2505,7 +2505,7 @@ def _smtp_enviar(para, assunto, corpo, msgid="", refs=""):
     from email.message import EmailMessage
     user, senha = _gmail_cfg()
     if not user or not senha:
-        raise RuntimeError("O Gmail ainda nao esta conectado. Ligue o Gmail em Ajustes > Gmail.")
+        raise RuntimeError("O Gmail ainda nao esta conectado. Conecte em Central > Conexões > Google.")
     msg = EmailMessage()
     msg["From"] = email.utils.formataddr((NOME, user))
     msg["To"], msg["Subject"], msg["Date"] = para, assunto, email.utils.formatdate(localtime=True)
@@ -2517,6 +2517,7 @@ def _smtp_enviar(para, assunto, corpo, msgid="", refs=""):
     with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as s:
         if _config().get("gmail_refresh"):
             auth = f"user={user}\x01auth=Bearer {_gmail_token()}\x01\x01"
+            s.ehlo()      # o auth() nao se apresenta sozinho: sem isto o Gmail responde 503 e recusa o envio (530)
             s.auth("XOAUTH2", lambda _c=None: auth, initial_response_ok=True)
         else:
             s.login(user, senha)
@@ -2536,7 +2537,7 @@ def gmail_enviar():
         return False, str(e)
     except Exception as e:  # noqa: BLE001
         if "Authentication" in str(e) or "Username and Password" in str(e):
-            return False, "O Gmail recusou o envio. Reconecte o Gmail em Ajustes > Gmail."
+            return False, "O Gmail recusou o envio. Reconecte em Central > Conexões > Google."
         return False, f"Nao consegui enviar agora: {str(e)[:80]}"
     RASCUNHO.clear()
     registrar_chat("jarvis", f"Resposta enviada para {r['de']} <{r['para']}>.", "email")
@@ -2592,7 +2593,7 @@ def gmail_acao(acao):
         return False, str(e)
     except Exception as e:  # noqa: BLE001
         if "AUTHENTICATIONFAILED" in str(e) or "Invalid credentials" in str(e):
-            return False, "O Gmail recusou o login. Reconecte o Gmail em Ajustes > Gmail."
+            return False, "O Gmail recusou o login. Reconecte em Central > Conexões > Google."
         return False, f"Nao consegui acessar o Gmail agora: {str(e)[:80]}"
     return False, "Nao entendi o que fazer com o e-mail."
 
