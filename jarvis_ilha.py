@@ -2142,10 +2142,8 @@ class Ilha(QWidget):
         self._modo_sutil = False
         if getattr(self, "rapida", False):
             return 470.0, 40.0                       # pergunta rapida (Ctrl+Alt+J): mascote + caixa de texto
-        if self.expandida:
-            if self.pagina == 0:
-                return self._tamanho_inicio()
-            return float(EXP_W), float(EXP_H)
+        if self.expandida:       # todas as paginas no tamanho do Inicio (painel + barra flutuante)
+            return self._tamanho_inicio()
         av = self._aviso_ativo()
         if av:
             return av["w"], av["h"]
@@ -4346,9 +4344,22 @@ class Ilha(QWidget):
             self._pagina_inicio(p, area, t)
             self._barra_flutuante(p, r, painel_h)
             return
-        topo = r.top() + m - 4
-        area = QRectF(r.left() + m, topo + 40 + 10, r.width() - 2 * m, r.bottom() - m - 2 - (topo + 40 + 10))
-        self._cabecalho_painel(p, r, t, topo)
+        # as outras paginas no mesmo quadro do Inicio: o que nao cabe rola dentro (roda do mouse)
+        painel_h = self._inicio_painel_h(r)
+        vis = QRectF(r.left() + m, r.top() + m - 4, r.width() - 2 * m, painel_h - (m - 4) - 12)
+        self._pg_vis = vis
+        self._abas_rect = None
+        if getattr(self, "_pg_ant", None) != self.pagina:
+            self._pg_ant, self._pg_rolagem = self.pagina, getattr(self, "_pg_rol_inicial", 0.0)
+            self._pg_rol_inicial = 0.0
+        cont_h = max(vis.height(), float(self._ALTURA_PAGINA.get(self.pagina, 404)))
+        self._pg_rolagem_max = cont_h - vis.height()
+        rol = max(0.0, min(self._pg_rolagem_max, getattr(self, "_pg_rolagem", 0.0)))
+        self._pg_rolagem = rol
+        area = QRectF(vis.left(), vis.top() - rol, vis.width(), cont_h)
+        n_alvos = len(self.alvos)
+        p.save()
+        p.setClipRect(vis)
         if self.pagina == 1:
             self._pagina_letra(p, area)
         else:
@@ -4356,6 +4367,19 @@ class Ilha(QWidget):
             [None, None, self._pagina_copiados, self._pagina_shelf, self._pagina_notas, self._pagina_trello,
              self._pagina_audio, self._pagina_foco, self._pagina_habitos, self._pagina_lembretes, self._pagina_ajustes, self._pagina_robo, self._pagina_chat, self._pagina_rotinas, self._pagina_memoria, self._pagina_timers, self._pagina_dispositivos,
              self._pagina_sistema, self._pagina_atalhos, self._pagina_todoist, self._pagina_reuniao][self.pagina](p, area)
+        p.restore()
+        # so o que esta visivel recebe clique
+        self.alvos[n_alvos:] = [(a.intersected(vis), f) for a, f in self.alvos[n_alvos:] if a.intersects(vis)]
+        if self._pg_rolagem_max > 1:        # barrinha de rolagem fina na direita
+            h_b = max(24.0, vis.height() * vis.height() / cont_h)
+            y_b = vis.top() + (vis.height() - h_b) * (rol / self._pg_rolagem_max)
+            p.setPen(Qt.NoPen)
+            p.setBrush(_clinha(60))
+            p.drawRoundedRect(QRectF(vis.right() - 3, y_b, 3, h_b), 1.5, 1.5)
+        self._barra_flutuante(p, r, painel_h)
+
+    # altura que cada pagina precisa (as antigas foram feitas para o painel alto de 404 px); as curtas nao rolam
+    _ALTURA_PAGINA = {1: 256, 20: 256, 7: 300, 15: 300, 6: 320}
 
     def _barra_flutuante(self, p, r, painel_h):
         """Coisinhas flutuantes do Inicio (modelo Kobi): pilula busca+microfone a esquerda e
@@ -4379,8 +4403,19 @@ class Ilha(QWidget):
             p.drawRoundedRect(rect, h / 2, h / 2)
 
         # direita: Inicio (destacado, com rotulo) + musica, agenda, WhatsApp, tarefas, arquivos (ordem do Kobi)
-        abas = [(1, "musica"), (9, "calendario"), (12, "whatsapp"), (19, "tarefas"), (3, "pasta")]
-        larg_dir = 104 + len(abas) * 48 + 10
+        # todas as paginas do menu, a atual em destaque; a roda do mouse no painel passa de uma para outra
+        menu = [i for i, _ in self._menu()]
+        nomes = dict(self._menu())
+        svg_de = {0: "inicio", 1: "musica", 9: "calendario", 19: "tarefas", 3: "pasta"}
+        atual = self.pagina if self.pagina in menu else 0
+        cabem = 7
+        k = menu.index(atual)
+        ini_j = max(0, min(len(menu) - cabem, k - 2))
+        janela = [i for i in menu[ini_j:ini_j + cabem] if i != atual]
+        abas = [(i, svg_de.get(i, "")) for i in janela] + [(12, "whatsapp")]
+        fm_n = QFontMetrics(fonte(9.5, QFont.DemiBold))
+        larg_atual = 44 + fm_n.horizontalAdvance(nomes.get(atual, "Início")) + 14
+        larg_dir = larg_atual + 6 + len(abas) * 48 + 10
         larg_esq = 116.0
         total = larg_esq + 10 + larg_dir
         x = r.center().x() - total / 2
@@ -4401,20 +4436,26 @@ class Ilha(QWidget):
                        QPointF(mic.center().x() + 9, mic.center().y() + 10))
         self.alvos.append((mic, self._flutuante_mic))
         # direita: abas clicaveis (alvos, nao self.abas: sem arrastar/reordenar aqui)
-        ini = QRectF(dir_.left() + 5, y + 4, 98, h - 8)
+        ini = QRectF(dir_.left() + 5, y + 4, larg_atual, h - 8)
         p.setPen(Qt.NoPen)
         p.setBrush(com_alfa(acento, 0.92))
         p.drawRoundedRect(ini, ini.height() / 2, ini.height() / 2)
-        desenhar_icone_svg(p, "inicio", ini.left() + 22, ini.center().y(), 22, QColor(10, 14, 8))
+        if atual in svg_de:
+            desenhar_icone_svg(p, svg_de[atual], ini.left() + 22, ini.center().y(), 22, QColor(10, 14, 8))
+        else:
+            desenhar_icone(p, PAGINAS[atual][0], ini.left() + 22, ini.center().y(), 6.8, QColor(10, 14, 8))
         p.setPen(QColor(10, 14, 8))
         p.setFont(fonte(9.5, QFont.DemiBold))
         p.drawText(QRectF(ini.left() + 38, ini.top(), ini.width() - 42, ini.height()),
-                   Qt.AlignVCenter | Qt.AlignLeft, "Início")
+                   Qt.AlignVCenter | Qt.AlignLeft, nomes.get(atual, "Início"))
         self.alvos.append((ini, lambda: setattr(self, "pagina", 0)))
         x = ini.right() + 2
         for idx, nome_ic in abas:
             item = QRectF(x, y + 4, 46, h - 8)
-            desenhar_icone_svg(p, nome_ic, item.center().x(), item.center().y(), 24, icone)
+            if nome_ic:
+                desenhar_icone_svg(p, nome_ic, item.center().x(), item.center().y(), 24, icone)
+            else:
+                desenhar_icone(p, PAGINAS[idx][0], item.center().x(), item.center().y(), 7.0, icone)
             selo = self._selo_menu(idx)
             if idx == 12:
                 try:
@@ -6460,6 +6501,12 @@ class Ilha(QWidget):
 
     def wheelEvent(self, e):
         rect = getattr(self, "_abas_rect", None)
+        pos = e.position() / self.esc
+        vis = getattr(self, "_pg_vis", None)
+        if self.expandida and (self.pagina == 0 or (vis is not None and vis.contains(pos))):
+            self._roda_paginas(e.angleDelta().y())
+            e.accept()
+            return
         if self.expandida and rect is not None and rect.contains(e.position()):
             passo = 39.0 if e.angleDelta().y() < 0 else -39.0
             self._abas_rolagem = max(0.0, min(getattr(self, "_abas_rolagem_max", 0.0),
@@ -6470,6 +6517,28 @@ class Ilha(QWidget):
             e.accept()
         else:
             e.ignore()
+
+    def _roda_paginas(self, dy: int) -> None:
+        """Roda do mouse no painel: primeiro rola o que nao coube na pagina; na ponta, passa de pagina
+        (para baixo = proxima, para cima = anterior), na ordem das Paginas da ilha."""
+        agora = time.time()
+        rol, rmax = getattr(self, "_pg_rolagem", 0.0), getattr(self, "_pg_rolagem_max", 0.0) if self.pagina != 0 else 0.0
+        novo = max(0.0, min(rmax, rol - dy / 2))
+        if abs(novo - rol) > 0.5:
+            self._pg_rolagem, self._t_rolou = novo, agora
+            self.update()
+            return
+        if agora - getattr(self, "_t_rolou", 0.0) < 0.45 or agora - getattr(self, "_t_trocou", 0.0) < 0.35:
+            return                 # acabou de rolar ate a ponta: espera um instante antes de trocar de pagina
+        menu = [i for i, _ in self._menu()]
+        k = menu.index(self.pagina) if self.pagina in menu else 0
+        k2 = max(0, min(len(menu) - 1, k + (1 if dy < 0 else -1)))
+        if k2 != k:
+            self.pagina = menu[k2]
+            self._t_trocou = agora
+            self.ultimo_dentro = agora
+            self._pg_rol_inicial = 0.0 if dy < 0 else 1e9      # voltando, a pagina anterior abre ja no fim
+            self.update()
 
     def _pagina_chat(self, p, area):
         jv = _jv()
