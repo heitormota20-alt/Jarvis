@@ -1,0 +1,77 @@
+name: QA do release
+
+# So testa o instalador que ja esta publicado (baixado do release). Nao gera nem publica nada.
+on:
+  push:
+    branches: [qa-windows]
+    paths: [".github/workflows/qa-release.yml", "qa/conferir_instalado.ps1"]
+
+permissions:
+  contents: read
+
+env:
+  NOVA: v1.0.31
+  ANTERIOR: v1.0.30
+  SHA_NOVA: bead045384f97bb22bec630a50684b982b1f2a45546742bc0a23d930d6e3c814
+
+jobs:
+  instalador:
+    strategy:
+      fail-fast: false
+      matrix:
+        qual: [novo, por_cima]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Baixar do release e conferir o arquivo
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git checkout origin/teste-instalador-limpo -- instalador/testar_por_cima.ps1 instalador/testar_telas.ps1
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          gh release download $env:NOVA --repo ${{ github.repository }} --pattern "JarvisSetup-*.exe" --dir instalador\saida
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          gh release download $env:ANTERIOR --repo ${{ github.repository }} --pattern "JarvisSetup-*.exe" --dir instalador\publicado
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $h = (Get-FileHash (Get-ChildItem instalador\saida\*.exe).FullName -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:SHA_NOVA) { "FALHOU  arquivo diferente: $h"; exit 1 }
+          "PASSOU  arquivo do release confere"
+      - name: Por cima da anterior
+        if: matrix.qual == 'por_cima'
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File instalador\testar_por_cima.ps1
+      - name: Arquivos instalados iguais aos da versao publicada
+        if: always() && matrix.qual == 'por_cima'
+        shell: powershell
+        run: .\qa\conferir_instalado.ps1 -Versao $env:NOVA
+      - name: Primeira vez, telas e ilha
+        if: matrix.qual == 'novo'
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File instalador\testar_telas.ps1
+      - name: Teste completo
+        if: always() && matrix.qual == 'novo'
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File instalador\testar_instalacao.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-${{ matrix.qual }}
+          path: instalador/diag
+
+  atualizar_1030:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: PC com a 1.0.30 atualizando para a main
+        shell: powershell
+        run: .\qa\teste_da_1030.ps1

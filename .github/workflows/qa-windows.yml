@@ -4,6 +4,7 @@ name: QA Windows
 on:
   push:
     branches: [qa-windows]
+    paths-ignore: [".github/workflows/**", "qa/conferir_instalado.ps1"]
 
 permissions:
   contents: read
