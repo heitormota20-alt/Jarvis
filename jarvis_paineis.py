@@ -631,7 +631,7 @@ def _metrica_compacta(il, p, r, icone, titulo, valor, sub, frac, cor) -> None:
     p.drawRoundedRect(QRectF(r.left() + 12, r.top() + 11, 16, 16), 5, 5)
     _m().desenhar_icone(p, icone, r.left() + 20, r.top() + 19, 4.1, cor.lighter(140))
     _texto(p, il, QRectF(r.left() + 34, r.top() + 9, r.width() - 42, 20), titulo, 7.8, CINZA, QFont.DemiBold)
-    _texto(p, il, QRectF(r.left() + 12, r.top() + 31, r.width() - 20, 28), valor, 16, BRANCO, QFont.Bold)
+    _texto(p, il, QRectF(r.left() + 12, r.top() + 28, r.width() - 20, 26), valor, 16, BRANCO, QFont.Bold)
     if frac is not None:
         _barra(p, QRectF(r.left() + 12, r.bottom() - 27, r.width() - 24, 6), max(0.0, min(1.0, frac)), cor, 4)
     _texto(p, il, QRectF(r.left() + 12, r.bottom() - 19, r.width() - 20, 14), sub, 7.3, CINZA2)
@@ -656,7 +656,7 @@ def pagina_sistema(il, p, area) -> None:
         _cartao_vram(rosa),
     ]
     larg = (area.width() - 5 * gap) / 6
-    alt = 98.0
+    alt = 86.0 if area.height() < 220 else 98.0
     for i, (ic, tit, val, sub, fr, cor) in enumerate(cartoes):
         _metrica_compacta(il, p, QRectF(area.left() + i * (larg + gap), area.top(), larg, alt), ic, tit, val, sub, fr, cor)
     y = area.top() + alt + gap
@@ -669,9 +669,9 @@ def pagina_sistema(il, p, area) -> None:
     top = top_processos(5)
     if top:
         mx = max(v for _, v in top) or 1.0
-        lin = min(20.0, (lista.height() - 34) / max(1, len(top)))
+        lin = min(20.0, (lista.height() - 30) / max(1, len(top)))
         for i, (nome, mb) in enumerate(top):
-            yy = lista.top() + 30 + i * lin
+            yy = lista.top() + 26 + i * lin
             _texto(p, il, QRectF(lista.left() + 14, yy, 150, lin), nome, 8.5, BRANCO, QFont.DemiBold)
             _barra(p, QRectF(lista.left() + 172, yy + lin / 2 - 3, lista.width() - 172 - 92, 6), mb / mx, rosa if i == 0 else roxo, 4)
             _texto(p, il, QRectF(lista.right() - 84, yy, 70, lin), f"{mb / 1024:.1f} GB" if mb >= 1024 else f"{mb:.0f} MB",
@@ -984,15 +984,16 @@ def definir_volume_sistema(pct: float) -> None:
     threading.Thread(target=run, daemon=True).start()
 
 
-def pagina_inicio(il, p, area, t) -> None:
-    """Inicio tudo-junto compacto (rascunho aprovado 24/12): topo hora/data + volume;
-    musica | tarefas | calendario | WhatsApp, tudo dentro da area (nada corta na direita)."""
+TOPO_FIXO_H = 32.0      # faixa de cima (hora, Wi-Fi, volume, lua, sino, engrenagem): fica parada em todas as paginas
+
+
+def topo_inicio(il, p, area) -> None:
+    """Faixa de cima do painel (modelo Kobi): hora data Wi-Fi Bluetooth volume bateria | lua sino engrenagem.
+    Desenhada uma vez, fora do deslize das paginas."""
     m = _m()
     acento = m.cor_estado("ocioso")
     txt, txt2, borda = _cores()
     claro = _tema_claro()
-    gap = 10.0
-    # --- topo (modelo Kobi): hora data Wi-Fi Bluetooth volume bateria | lua sino engrenagem
     agora = dt.datetime.now()
     dias = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
     meses_curto = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
@@ -1017,7 +1018,7 @@ def pagina_inicio(il, p, area, t) -> None:
     x += 24
     wifi_x = x
     _item("Wi-Fi" + (f"  ↓ {_vel(am.get('baixa', 0))}" if am.get("baixa") else ""), 9, txt2, folga=16)
-    il.alvos.append((QRectF(wifi_x - 18, area.top(), x - wifi_x, 24), lambda: setattr(il, "pagina", 17)))
+    il.alvos.append((QRectF(wifi_x - 18, area.top(), x - wifi_x, 24), lambda: il._ir_para(17)))
     # Bluetooth: dispositivos ja coletados em il.dados["bluetooth"]
     bt = [d for d in (il.dados.get("bluetooth") or []) if d.get("conectado")]
     m.desenhar_icone_svg(p, "bluetooth", x + 8, cy, 18, acento if bt else txt2)
@@ -1025,7 +1026,7 @@ def pagina_inicio(il, p, area, t) -> None:
     bt_x = x
     bats = [d["bateria"] for d in bt if d.get("bateria") is not None]
     _item(f"{len(bt)}" + (f" · {min(bats)}%" if bats else "") if bt else "—", 9, txt2, folga=16)
-    il.alvos.append((QRectF(bt_x - 16, area.top(), x - bt_x, 24), lambda: setattr(il, "pagina", 16)))
+    il.alvos.append((QRectF(bt_x - 16, area.top(), x - bt_x, 24), lambda: il._ir_para(16)))
     # volume compacto junto das infos (slider pequeno clicavel, nao gigante a direita)
     vol = volume_sistema()
     m.desenhar_icone_svg(p, "audio", x + 9, cy, 19, txt2)
@@ -1053,7 +1054,7 @@ def pagina_inicio(il, p, area, t) -> None:
         il.update()
 
     botoes = [("sol" if claro else "lua", _alternar_tema),
-              ("lembretes", lambda: setattr(il, "pagina", 9)),
+              ("lembretes", lambda: il._ir_para(9)),
               ("engrenagem", lambda: il.abrir_central("inicio"))]
     bx = area.right() - len(botoes) * 40
     for nome_ic, fn in botoes:
@@ -1061,8 +1062,21 @@ def pagina_inicio(il, p, area, t) -> None:
         m.desenhar_icone_svg(p, nome_ic, rect.center().x(), cy, 20, txt2)
         il.alvos.append((rect, fn))
         bx += 40
+
+
+def pagina_inicio(il, p, area, t, com_topo=True) -> None:
+    """Inicio tudo-junto compacto (rascunho aprovado 24/12): musica | tarefas | calendario | WhatsApp.
+    com_topo=False: a faixa de cima ja foi desenhada parada pela ilha (area comeca embaixo dela)."""
+    m = _m()
+    acento = m.cor_estado("ocioso")
+    txt, txt2, borda = _cores()
+    claro = _tema_claro()
+    gap = 10.0
+    agora = dt.datetime.now()
+    if com_topo:
+        topo_inicio(il, p, area)
     # --- 4 colunas inteiras dentro da largura
-    topo = area.top() + 32
+    topo = area.top() + (TOPO_FIXO_H if com_topo else 0)
     alt = max(60.0, area.bottom() - topo)
     larguras = [0.305, 0.255, 0.22, 0.22]
     xs, x = [], area.left()
