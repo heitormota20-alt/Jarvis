@@ -267,7 +267,7 @@ if ($ok) {
 }
 if ($ok) {
     if ($SoBase) {
-        $ok = Passo 2 (2 * $fatia) 1000 1.5 $uv ("pip install --python " + $q + $py + $q + " PySide6-Essentials spotipy")
+        $ok = Passo 2 (2 * $fatia) 1000 1.5 $uv ("pip install --python " + $q + $py + $q + " -c " + $q + $req + $q + " PySide6-Essentials spotipy")
         if ($ok) {
             "[$(Get-Date)] base pronta (tela de boas-vindas)" | Out-File $log -Append -Encoding utf8
             $barra.Value = 1000; $tit.Text = "Pronto!"; $sub.Text = "Agora é com você: escolha como o Jarvis vai funcionar."

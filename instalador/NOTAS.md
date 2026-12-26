@@ -1,4 +1,12 @@
-## Novidades da 1.0.28
+## Novidades da 1.0.31
+
+- **Instalação sempre igual:** o instalador baixa versões fixas das bibliotecas, as mesmas que passaram no teste automático. Antes, cada instalação pegava as mais novas do dia.
+- **Atualização mais segura:** se o Windows bloquear um arquivo no meio da atualização, o Jarvis volta tudo como estava e tenta de novo na próxima vez.
+- **Leitura de PDF escaneado em PC novo:** o leitor já vem na instalação.
+- **E-mail:** corrigido o envio de respostas pelo login do Google. Em Central › Conexões, o Gmail e o Google Agenda agora têm um cartão cada.
+- **Letras legíveis com a ilha em 80%** e origem do compromisso no "A seguir".
+
+## Da 1.0.28
 
 - **O robozinho voltou às telas grandes:** cartão de boas-vindas da Central e tela de primeiro uso, como era antes. O quadradinho fica só na ilha, onde o espaço é pequeno.
 

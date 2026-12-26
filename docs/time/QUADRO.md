@@ -16,6 +16,7 @@ Ao juntar algo na main, anote no status a data do OK do Heitor (ex.: "na main, O
 - [ ] Case para o Behance · não começado
 
 ## Programador
+- [ ] 2026-12-26 · Instalador 1.0.31 com versões fixas das bibliotecas · branch `instalador-1.0.31` · autorizado pelo Heitor em 26/12 (só consertos, se passar nos testes); em teste
 - [ ] 2026-12-26 · Ilha: letras legíveis com o Tamanho em 80% · branch `letras-ilha-80` · na main, OK em 26/12; falta validar no PC
 - [ ] 2026-12-26 · Atualizador troca todos os arquivos ou nenhum · branch `atualizador-tudo-ou-nada` · na main, OK em 26/12; falta o instalador novo e validar no PC
 - [ ] 2026-12-26 · Página Atalhos sai da ilha · branch `sem-pagina-atalhos` · na main (`e35966d`), falta validar no PC
