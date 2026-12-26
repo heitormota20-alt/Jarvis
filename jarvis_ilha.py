@@ -5118,6 +5118,8 @@ class Ilha(QWidget):
         p.setPen(QColor(150, 158, 178))
         p.setFont(fonte(7.5))
         p.drawText(QRectF(area.left() + 14, area.bottom() - 18, area.width() - 28, 12), Qt.AlignLeft, rodape)
+        if len(itens) > 5:
+            p.drawText(QRectF(area.left() + 14, area.bottom() - 18, area.width() - 28, 12), Qt.AlignRight, f"+{len(itens) - 5} mais")
 
     def _pagina_sistema(self, p, area):
         import jarvis_paineis
@@ -5342,7 +5344,8 @@ class Ilha(QWidget):
             return self._vazio(p, area, "Nenhum cartão atrasado ou com prazo nos próximos 7 dias.")
         y = area.top() + 8
         hoje = dt.datetime.now().astimezone().date()
-        for c in cs[:5]:
+        n_tr = max(1, int((area.height() - 28) // 33))
+        for c in cs[:n_tr]:
             rect = QRectF(area.left() + 8, y, area.width() - 16, 29)
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(255, 255, 255, 14))
@@ -5366,10 +5369,10 @@ class Ilha(QWidget):
             p.drawText(QRectF(rect.right() - larg_rot - 10, rect.top(), larg_rot, rect.height()), Qt.AlignVCenter | Qt.AlignRight, rotulo)
             self.alvos.append((rect, lambda u=c.get("url", ""): webbrowser.open(u) if u else None))
             y += 33
-        if len(cs) > 5:
+        if len(cs) > n_tr:
             p.setPen(QColor(150, 158, 178))
             p.setFont(fonte(7.5))
-            p.drawText(QRectF(area.left() + 14, area.bottom() - 16, area.width() - 28, 12), Qt.AlignRight, f"+{len(cs) - 5} cartões")
+            p.drawText(QRectF(area.left() + 14, area.bottom() - 16, area.width() - 28, 12), Qt.AlignRight, f"+{len(cs) - n_tr} cartões")
 
     # --- todoist
     def _todoist_concluir(self, t) -> None:
@@ -5453,8 +5456,13 @@ class Ilha(QWidget):
             return self._vazio(p, QRectF(area.left(), area.top() + 6, area.width(), area.height()),
                                "Procurando os dispositivos...\n(Na primeira vez o Jarvis instala um módulo de áudio do Windows.)")
         y = area.top() + 28
-        for sd in self.saidas[:5]:
-            rect = QRectF(area.left() + 8, y, area.width() - 16, 28)
+        lin_a = max(1, int((area.height() - 28 - 20) // 32))
+        cols_a = 2 if len(self.saidas) > lin_a else 1      # duas colunas: cabe numa tela so
+        col_w = (area.width() - 16 - 8 * (cols_a - 1)) / cols_a
+        y0 = y
+        for n_a, sd in enumerate(self.saidas[:lin_a * cols_a]):
+            y = y0 + (n_a % lin_a) * 32
+            rect = QRectF(area.left() + 8 + (n_a // lin_a) * (col_w + 8), y, col_w, 28)
             ativo = sd.get("padrao")
             p.setPen(QPen(_ac(150) if ativo else QColor(255, 255, 255, 20), 1))
             p.setBrush(_ac(46) if ativo else QColor(255, 255, 255, 12))
@@ -5467,7 +5475,6 @@ class Ilha(QWidget):
             p.drawText(rect.adjusted(30, 0, -12, 0), Qt.AlignVCenter | Qt.AlignLeft,
                        QFontMetrics(p.font()).elidedText(sd["nome"], Qt.ElideRight, int(rect.width() - 44)))
             self.alvos.append((rect, lambda i=sd["id"]: self._trocar_saida(i)))
-            y += 32
         p.setPen(QColor(150, 158, 178))
         p.setFont(fonte(7.5))
         p.drawText(QRectF(area.left() + 14, area.bottom() - 16, area.width() - 28, 12), Qt.AlignLeft,
@@ -5699,7 +5706,7 @@ class Ilha(QWidget):
         p.setFont(fonte(8.5, QFont.DemiBold))
         x0 = x
         for nome, v in itens:
-            w = fm.horizontalAdvance(nome) + 24
+            w = fm.horizontalAdvance(nome) + 20
             if x + w > x0 + larg_max:
                 x, y = x0, y + 28
             rect = QRectF(x, y, w, 22)
@@ -5710,7 +5717,7 @@ class Ilha(QWidget):
             p.setPen(QColor(255, 255, 255) if on else QColor(175, 182, 202))
             p.drawText(rect, Qt.AlignCenter, nome)
             self.alvos.append((rect, lambda f=fn, v=v: f(v)))
-            x += w + 6
+            x += w + 5
         return y + 28
 
     def _pagina_robo(self, p, area):
@@ -5763,7 +5770,7 @@ class Ilha(QWidget):
         # duas colunas: cor, acessorio e estilo | reacoes
         x0 = vit.right() + 20
         larg_tot = area.right() - x0 - 16
-        larg = larg_tot * 0.5 - 10
+        larg = larg_tot * 0.56 - 10
         x1 = x0 + larg + 20
         larg1 = area.right() - x1 - 16
 
@@ -5911,8 +5918,13 @@ class Ilha(QWidget):
             p.setFont(fonte(9))
             p.drawText(QRectF(area.left() + 16, y + 4, area.width() - 32, 20), Qt.AlignLeft | Qt.AlignVCenter, "Nenhum dispositivo conectado.")
             y += 34
-        for d in con[:5]:
-            cartao = QRectF(area.left() + 14, y, area.width() - 28, 46)
+        cols_d = 2 if len(con) > 1 else 1                 # duas colunas: cabe numa tela so
+        col_w = (area.width() - 28 - 10 * (cols_d - 1)) / cols_d
+        lin_d = max(1, int((area.bottom() - 6 - y + 6) // 52))
+        y0 = y
+        for n_d, d in enumerate(con[:cols_d * lin_d]):
+            y = y0 + (n_d // cols_d) * 52
+            cartao = QRectF(area.left() + 14 + (n_d % cols_d) * (col_w + 10), y, col_w, 46)
             p.setPen(QPen(QColor(255, 255, 255, 22), 1))
             p.setBrush(QColor(255, 255, 255, 14))
             p.drawRoundedRect(cartao, 14, 14)
@@ -5941,7 +5953,8 @@ class Ilha(QWidget):
                 p.setPen(QColor(120, 128, 152))
                 p.setFont(fonte(8))
                 p.drawText(QRectF(cartao.right() - 130, cartao.center().y() - 10, 116, 20), Qt.AlignRight | Qt.AlignVCenter, "bateria: sem dados")
-            y += 52
+        if con:
+            y = y0 + ((min(len(con), cols_d * lin_d) - 1) // cols_d + 1) * 52
         if off and y < area.bottom() - 40:
             p.setPen(QColor(120, 128, 152))
             p.setFont(fonte(7.5, QFont.DemiBold))
@@ -6004,9 +6017,17 @@ class Ilha(QWidget):
             p.setFont(fonte(9))
             p.drawText(QRectF(area.left() + 16, y + 6, area.width() - 32, 20), Qt.AlignLeft | Qt.AlignVCenter, "Nenhum timer ativo.")
             y += 40
-        maxn = 4
-        for x in ativos[:maxn]:
-            cartao = QRectF(area.left() + 14, y, area.width() - 28, 48)
+        yb = area.bottom() - 34                            # "novo timer" numa linha so, embaixo
+        cols_t = 3
+        col_w = (area.width() - 28 - 10 * (cols_t - 1)) / cols_t
+        lin_t = max(1, int((yb - 8 - y + 8) // 56))
+        maxn = cols_t * lin_t
+        if len(ativos) > maxn:
+            maxn -= 1
+        y0 = y
+        for n_t, x in enumerate(ativos[:maxn]):
+            y = y0 + (n_t // cols_t) * 56
+            cartao = QRectF(area.left() + 14 + (n_t % cols_t) * (col_w + 10), y, col_w, 48)
             p.setPen(QPen(QColor(255, 255, 255, 22), 1))
             p.setBrush(QColor(255, 255, 255, 14))
             p.drawRoundedRect(cartao, 14, 14)
@@ -6023,12 +6044,12 @@ class Ilha(QWidget):
             tempo = f"{h}:{m:02d}:{sg:02d}" if h else f"{m:02d}:{sg:02d}"
             p.setPen(QColor(245, 247, 252))
             p.setFont(fonte(13, QFont.DemiBold))
-            p.drawText(QRectF(cartao.left() + 54, cartao.top(), 110, cartao.height()), Qt.AlignVCenter | Qt.AlignLeft, tempo)
+            p.drawText(QRectF(cartao.left() + 54, cartao.top() + 4, 110, 22), Qt.AlignVCenter | Qt.AlignLeft, tempo)
             p.setPen(QColor(170, 178, 200))
-            p.setFont(fonte(9))
+            p.setFont(fonte(8))
             rot = x.get("rotulo") or f"Timer de {_jv().duracao_falada(int(x.get('dur', 0)))}"
-            p.drawText(QRectF(cartao.left() + 170, cartao.top(), cartao.width() - 230, cartao.height()), Qt.AlignVCenter | Qt.AlignLeft,
-                       QFontMetrics(p.font()).elidedText(rot, Qt.ElideRight, int(cartao.width() - 230)))
+            p.drawText(QRectF(cartao.left() + 54, cartao.top() + 24, cartao.width() - 100, 18), Qt.AlignVCenter | Qt.AlignLeft,
+                       QFontMetrics(p.font()).elidedText(rot, Qt.ElideRight, int(cartao.width() - 100)))
             xr = QRectF(cartao.right() - 38, cartao.center().y() - 13, 26, 26)
             p.setPen(QPen(QColor(255, 255, 255, 40), 1))
             p.setBrush(QColor(255, 255, 255, 12))
@@ -6038,18 +6059,21 @@ class Ilha(QWidget):
             p.drawLine(QPointF(cc.x() - 3.5, cc.y() - 3.5), QPointF(cc.x() + 3.5, cc.y() + 3.5))
             p.drawLine(QPointF(cc.x() - 3.5, cc.y() + 3.5), QPointF(cc.x() + 3.5, cc.y() - 3.5))
             self.alvos.append((xr, lambda i=x.get("id"): self._timer_cancelar(i)))
-            y += 56
         if len(ativos) > maxn:
-            p.setPen(QColor(150, 158, 182))
-            p.setFont(fonte(8))
-            p.drawText(QRectF(area.left() + 16, y - 2, area.width() - 32, 14), Qt.AlignVCenter | Qt.AlignLeft, f"+ {len(ativos) - maxn} timers")
-        yb = area.bottom() - 70
+            n_t = maxn
+            mais = QRectF(area.left() + 14 + (n_t % cols_t) * (col_w + 10), y0 + (n_t // cols_t) * 56, col_w, 48)
+            p.setPen(QPen(QColor(255, 255, 255, 22), 1, Qt.DashLine))
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(mais, 14, 14)
+            p.setPen(QColor(170, 178, 200))
+            p.setFont(fonte(8.5, QFont.DemiBold))
+            p.drawText(mais, Qt.AlignCenter, f"+{len(ativos) - maxn} timers")
         p.setPen(QColor(200, 206, 224))
         p.setFont(fonte(8, QFont.DemiBold))
-        p.drawText(QRectF(area.left() + 16, yb, 200, 14), Qt.AlignVCenter | Qt.AlignLeft, "NOVO TIMER")
-        self._chips_robo(p, area.left() + 16, yb + 20,
+        p.drawText(QRectF(area.left() + 16, yb, 90, 22), Qt.AlignVCenter | Qt.AlignLeft, "NOVO TIMER")
+        self._chips_robo(p, area.left() + 106, yb,
                          [("1 min", 1), ("5 min", 5), ("10 min", 10), ("15 min", 15), ("25 min", 25), ("30 min", 30), ("45 min", 45), ("1 h", 60)],
-                         lambda v: False, self._timer_novo, area.width() - 32)
+                         lambda v: False, self._timer_novo, area.width() - 122)
 
     # ---- Memoria: o cerebro (grafo) do cofre do Obsidian
     _MEM_CORES = {"00": QColor(160, 168, 190), "01": QColor(255, 180, 84), "02": QColor(180, 140, 255), "03": QColor(79, 209, 245),
@@ -6320,12 +6344,19 @@ class Ilha(QWidget):
         p.setFont(fonte(8.5))
         p.drawText(QRectF(area.left() + 16, area.top() + 29, area.width() - 32, 14), Qt.AlignVCenter | Qt.AlignLeft,
                    "Vários passos com um comando: \"Jarvis, ativa o modo trabalho\"")
-        y = area.top() + 54
-        maxn = 4
+        y = area.top() + 52
+        col_w = (area.width() - 28 - 10) / 2               # duas colunas: cabe numa tela so
+        lin_n = max(1, int((area.bottom() - 30 - y + 6) // 58))
+        maxn = lin_n * 2
+        if len(lista) > maxn:
+            maxn -= 1
         if not lista:
             self._vazio(p, QRectF(area.left(), y - 30, area.width(), 80), "Nenhuma rotina ainda.")
-        for r in lista[:maxn]:
-            cartao = QRectF(area.left() + 14, y, area.width() - 28, 52)
+        y0 = y
+        for n_r, r in enumerate(lista[:maxn]):
+            col, lin = n_r % 2, n_r // 2
+            y = y0 + lin * 58
+            cartao = QRectF(area.left() + 14 + col * (col_w + 10), y, col_w, 52)
             p.setPen(QPen(QColor(255, 255, 255, 22), 1))
             p.setBrush(QColor(255, 255, 255, 14))
             p.drawRoundedRect(cartao, 14, 14)
@@ -6362,14 +6393,19 @@ class Ilha(QWidget):
             p.drawLine(QPointF(c.x() - 3.5, c.y() - 3.5), QPointF(c.x() + 3.5, c.y() + 3.5))
             p.drawLine(QPointF(c.x() - 3.5, c.y() + 3.5), QPointF(c.x() + 3.5, c.y() - 3.5))
             self.alvos.append((xr, lambda n=r["nome"]: self._rot_apagar(n)))
-            y += 60
         if len(lista) > maxn:
-            p.setPen(QColor(150, 158, 182))
-            p.setFont(fonte(8))
-            p.drawText(QRectF(area.left() + 16, y - 4, area.width() - 32, 14), Qt.AlignVCenter | Qt.AlignLeft, f"+ {len(lista) - maxn} rotinas (diga: quais são minhas rotinas)")
+            col, lin = maxn % 2, maxn // 2
+            mais = QRectF(area.left() + 14 + col * (col_w + 10), y0 + lin * 58, col_w, 52)
+            p.setPen(QPen(QColor(255, 255, 255, 22), 1, Qt.DashLine))
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(mais, 14, 14)
+            p.setPen(QColor(170, 178, 200))
+            p.setFont(fonte(8.5, QFont.DemiBold))
+            p.drawText(mais, Qt.AlignCenter, f"+{len(lista) - maxn} rotinas · todas na Central")
+            self.alvos.append((mais, lambda: self.abrir_central("rotinas")))
         p.setPen(QColor(130, 138, 160))
         p.setFont(fonte(8))
-        p.drawText(QRectF(area.left() + 16, area.bottom() - 26, area.width() - 32, 18), Qt.AlignVCenter | Qt.AlignLeft,
+        p.drawText(QRectF(area.left() + 16, area.bottom() - 22, area.width() - 32, 16), Qt.AlignVCenter | Qt.AlignLeft,
                    "Criar: \"cria a rotina modo estudo com abrir o Chrome, tocar lofi e iniciar um foco de 25 minutos\"")
 
     # ---- Conversa dentro da propria ilha
@@ -6547,6 +6583,12 @@ class Ilha(QWidget):
         rect = getattr(self, "_abas_rect", None)
         pos = e.position() / self.esc
         vis = getattr(self, "_pg_vis", None)
+        if (self.expandida and self.pagina == 12 and vis is not None and vis.contains(pos)
+                and abs(e.angleDelta().y()) > abs(e.angleDelta().x())):
+            # Conversa: a roda para cima/baixo rola as mensagens; deslize para o lado troca de pagina
+            self.chat_scroll = max(0, self.chat_scroll + (1 if e.angleDelta().y() > 0 else -1) * 36)
+            e.accept()
+            return
         if self.expandida and (self.pagina == 0 or (vis is not None and vis.contains(pos))):
             self._roda_paginas(e.angleDelta().x(), e.angleDelta().y())
             e.accept()
@@ -6677,7 +6719,47 @@ class Ilha(QWidget):
                               ("todoist", "Todoist"), ("gmail", "Gmail"), ("whatsapp", "WhatsApp"), ("celular", "Celular")]),
                 ("", [("sobre", "Sobre")])]
 
+    _AJ_ATALHOS = [("cerebro", "Cérebro", "✦", "Qual IA responde e o uso de hoje"),
+                   ("comportamento", "Comportamento", "◉", "Personalidade, ditado, alarmes, água"),
+                   ("voz", "Voz", "♪", "Estilo e velocidade da fala"),
+                   ("conexoes", "Conexões", "⇄", "Google, Todoist, Trello, WhatsApp..."),
+                   ("atalhos", "Atalhos", "⊞", "Programas e sites do Início"),
+                   ("rotinas", "Rotinas", "↻", "Vários passos com um comando"),
+                   ("paginas", "Páginas da ilha", "▤", "Ordem e quais aparecem"),
+                   ("sobre", "Sobre", "ⓘ", "Versão e atualizações")]
+
     def _pagina_ajustes(self, p, area):
+        """Ajustes cabem numa tela: atalhos grandes para cada parte da Central (onde tudo tem espaco)."""
+        cols, lins, gap = 4, 2, 10.0
+        x0, y0 = area.left() + 12, area.top() + 12
+        cw = (area.width() - 24 - gap * (cols - 1)) / cols
+        ch = (area.height() - 24 - gap * (lins - 1)) / lins
+        for i, (chave, nome, simb, desc) in enumerate(self._AJ_ATALHOS):
+            c, l_ = i % cols, i // cols
+            r = QRectF(x0 + c * (cw + gap), y0 + l_ * (ch + gap), cw, ch)
+            p.setPen(QPen(QColor(255, 255, 255, 22), 1))
+            p.setBrush(QColor(255, 255, 255, 10))
+            p.drawRoundedRect(r, 14, 14)
+            ic = QRectF(r.left() + 14, r.top() + 14, 30, 30)
+            p.setPen(Qt.NoPen)
+            p.setBrush(_ac(60))
+            p.drawRoundedRect(ic, 9, 9)
+            p.setPen(_ac2())
+            p.setFont(fonte(11, QFont.DemiBold))
+            p.drawText(ic, Qt.AlignCenter, simb)
+            p.setPen(QColor(245, 247, 252))
+            p.setFont(fonte(10, QFont.DemiBold))
+            p.drawText(QRectF(ic.right() + 10, ic.top(), r.width() - 70, 30), Qt.AlignVCenter | Qt.AlignLeft, nome)
+            p.setPen(QColor(150, 158, 182))
+            p.setFont(fonte(8))
+            p.drawText(QRectF(r.left() + 14, ic.bottom() + 6, r.width() - 28, r.bottom() - ic.bottom() - 12),
+                       Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, desc)
+            p.setPen(QColor(120, 128, 152))
+            p.setFont(fonte(11))
+            p.drawText(QRectF(r.right() - 30, r.top() + 14, 18, 30), Qt.AlignCenter, "›")
+            self.alvos.append((r, lambda k=chave: self.abrir_central(k)))
+
+    def _pagina_ajustes_antiga(self, p, area):
         sec = getattr(self, "aj_secao", "cerebro")
         if sec in ("aparencia", "voz"):      # essas duas agora ficam na aba Robo
             sec = self.aj_secao = "cerebro"
@@ -6871,11 +6953,13 @@ class Ilha(QWidget):
             self._slider_aj(p, QRectF(area.left() + 140, y + 2, min(300.0, area.width() - 240), 24), val, lo, hi, ap, chave)
             p.setPen(QColor(235, 239, 248))
             p.drawText(QRectF(area.left() + 140 + min(300.0, area.width() - 240) + 12, y, 70, 28), Qt.AlignVCenter | Qt.AlignLeft, fmt(val))
-            y += 40
-        # restaurar o padrao
+            y += 34
+        # restaurar o padrao (a direita dos controles: tudo numa tela so)
         fm = QFontMetrics(fonte(8.5, QFont.DemiBold))
         rot = "Restaurar padrão"
-        r = QRectF(area.left() + 2, y + 6, fm.horizontalAdvance(rot) + 28, 26)
+        xr = area.left() + 140 + min(300.0, area.width() - 240) + 100
+        y = area.top() + 6
+        r = QRectF(xr, y + 2, fm.horizontalAdvance(rot) + 28, 26)
         p.setPen(QPen(QColor(255, 255, 255, 40), 1))
         p.setBrush(QColor(255, 255, 255, 14))
         p.drawRoundedRect(r, 13, 13)
@@ -6884,7 +6968,7 @@ class Ilha(QWidget):
         self.alvos.append((r, self._restaurar_ilha))
         p.setPen(QColor(130, 138, 160))
         p.setFont(fonte(7.5))
-        p.drawText(QRectF(area.left() + 2, y + 40, area.width() - 4, 16), Qt.AlignVCenter | Qt.AlignLeft,
+        p.drawText(QRectF(xr, y + 40, area.right() - xr, 80), Qt.AlignTop | Qt.AlignLeft | Qt.TextWordWrap,
                    "Distância e brilho mudam na hora; tamanho e margem aplicam ao soltar. Margem interna: espaço entre a borda do painel e o conteúdo.")
 
     def _restaurar_ilha(self):
@@ -6916,11 +7000,15 @@ class Ilha(QWidget):
         ]
         fm = QFontMetrics(fonte(8.5, QFont.DemiBold))
         y = area.top() + 4
-        for rotulo, opcoes, fn, ativa in linhas:
+        meio = area.left() + area.width() / 2 + 10          # duas colunas: tudo numa tela so
+        for n_l, (rotulo, opcoes, fn, ativa) in enumerate(linhas):
+            if n_l == 5:
+                y = area.top() + 4
+            bx = area.left() if n_l < 5 else meio
             p.setPen(QColor(200, 206, 224))
             p.setFont(fonte(8.5, QFont.DemiBold))
-            p.drawText(QRectF(area.left() + 2, y, 100, 24), Qt.AlignVCenter | Qt.AlignLeft, rotulo)
-            x = area.left() + 106
+            p.drawText(QRectF(bx + 2, y, 100, 24), Qt.AlignVCenter | Qt.AlignLeft, rotulo)
+            x = bx + 106
             for nome, v in opcoes:
                 w = fm.horizontalAdvance(nome) + 22
                 rect = QRectF(x, y + 1, w, 22)
@@ -6932,7 +7020,8 @@ class Ilha(QWidget):
                 p.drawText(rect, Qt.AlignCenter, nome)
                 self.alvos.append((rect, lambda f=fn, v=v: f(v)))
                 x += w + 5
-            y += 30
+            y += 28
+        area = QRectF(meio, area.top(), area.right() - meio, area.height())
         p.setPen(QColor(200, 206, 224))
         p.setFont(fonte(8.5, QFont.DemiBold))
         p.drawText(QRectF(area.left() + 2, y, 100, 24), Qt.AlignVCenter | Qt.AlignLeft, "Cor de destaque")
@@ -6950,7 +7039,7 @@ class Ilha(QWidget):
         p.setPen(QColor(150, 158, 182))
         p.setFont(fonte(8))
         p.drawText(QRectF(area.left() + 120 + len(self._ACENTOS) * 28 + 4, y, 120, 24), Qt.AlignVCenter | Qt.AlignLeft, nome_ac)
-        y += 34
+        y += 30
         p.setPen(QColor(200, 206, 224))
         p.setFont(fonte(8.5, QFont.DemiBold))
         p.drawText(QRectF(area.left() + 2, y, 110, 40), Qt.AlignVCenter | Qt.AlignLeft, "Ícone do app")
@@ -6970,11 +7059,11 @@ class Ilha(QWidget):
                 self.alvos.append((rr.adjusted(-4, -4, 4, 14), lambda m=mod: self._set_icone(m)))
         except Exception:  # noqa: BLE001
             pass
-        y += 68
-        p.setPen(QColor(130, 138, 160))
-        p.setFont(fonte(7.5))
-        p.drawText(QRectF(area.left() + 2, y + 4, 420, 16), Qt.AlignVCenter | Qt.AlignLeft,
-                   "O ícone acompanha a cor do robô. Cor e acessórios do robô: aba Robô › Robô")
+        y += 62
+        if y + 18 < area.bottom() + 12:
+            p.setPen(QColor(130, 138, 160))
+            p.setFont(fonte(7.5))
+            p.drawText(QRectF(area.left() + 2, y, 420, 16), Qt.AlignVCenter | Qt.AlignLeft, "O ícone acompanha a cor do robô.")
 
     def _aj_voz(self, p, c):
         try:

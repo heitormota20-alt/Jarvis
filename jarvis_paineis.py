@@ -796,16 +796,13 @@ def pagina_foco(il, p, area) -> None:
                 il._botao_painel(p, QRectF(esq.left() + 16 + k * 62, esq.top() + 114, 56, 22), f"{mins} min", mins == 25,
                                  lambda mm=mins: il._hab_acao("foco_iniciar", mm))
         # hoje: texto + bolinhas na mesma linha
-        _texto(p, il, QRectF(esq.left() + 16, esq.top() + 146, 160, 16), f"Hoje: {f['blocos']} bloco{'s' if f['blocos'] != 1 else ''} · {f['min']} min",
-               8, QColor(200, 206, 224), QFont.DemiBold)
-        p.setPen(Qt.NoPen)
-        for i in range(min(8, max(4, f["blocos"]))):
-            p.setBrush(azul if i < f["blocos"] else QColor(255, 255, 255, 26))
-            p.drawEllipse(QPointF(esq.right() - 22 - i * 14, esq.top() + 154), 4.5, 4.5)
+        _texto(p, il, QRectF(esq.right() - 16 - 150, esq.top() + 14, 150, 24),
+               f"Hoje: {f['blocos']} bloco{'s' if f['blocos'] != 1 else ''} · {f['min']} min",
+               8, QColor(200, 206, 224), QFont.DemiBold, Qt.AlignRight | Qt.AlignVCenter)
         # semana (barrinhas baixas no rodape)
         sem = f["semana"]
         topo = max([v for _, v in sem] + [60])
-        by, bh = esq.bottom() - 18, max(16.0, esq.bottom() - 18 - (esq.top() + 172))
+        by, bh = esq.bottom() - 18, max(16.0, esq.bottom() - 18 - (esq.top() + 146))
         passo = (esq.width() - 32) / 7
         for i, (lab, v) in enumerate(sem):
             hh = bh * v / topo

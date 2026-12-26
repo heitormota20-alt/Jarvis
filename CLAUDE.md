@@ -506,3 +506,11 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   Página que já cabe: `_ALTURA_PAGINA` = 0. Falta validar no PC (fluidez).
 - [ ] **Sistema numa tela** (branch `sistema-compacto`, 26/12, rascunho aprovado): `jarvis_paineis.pagina_sistema` com 6 métricas
   numa fileira (`_metrica_compacta`), "Mais usam memória" em lista e o cartão "Otimizar memória" clicável ao lado. Falta validar no PC.
+- [ ] **Uma tela por pagina + faixa fixa** (branch `paginas-uma-tela`, 26/12, junta o `topo-fixo`): as paginas antigas viravam 2 "telas"
+  lado a lado que pareciam duplicadas. Agora toda pagina cabe numa tela so (`_ALTURA_PAGINA = {}`), embaixo da faixa fixa
+  (hora, Wi-Fi, volume, lua, sino, engrenagem; `topo_inicio`, `TOPO_FIXO_H`). Refeitas para caber: Foco (compacto), Copiados e
+  Rotinas, Dispositivos, Timers e Saida de audio em colunas, com "+N" quando nao cabe; Robo em duas colunas; Aparencia em duas
+  colunas; Ilha com "Restaurar padrao" ao lado; Ajustes virou 8 atalhos para a Central (`_AJ_ATALHOS`; o antigo ficou em
+  `_pagina_ajustes_antiga`). Na Conversa a roda rola as mensagens (deslize de lado troca de pagina). Clique no cartao da musica
+  abre o Inicio (antes ia para a Letra). Renderizado fora da tela; falta validar no PC.
+
