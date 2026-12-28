@@ -1,5 +1,5 @@
 """Exercita jarvis_deezer.py na busca do Deezer na web (mesma tela do programa, sem conta)."""
-import os,sys,time,subprocess,faulthandler; faulthandler.enable()
+import os,sys,time,subprocess 
 sys.path.insert(0,sys.argv[1])
 import jarvis_deezer as d
 import psutil
@@ -9,6 +9,7 @@ PERFIL=os.path.abspath("perfil2")
 print("exe:",d.executavel(),"abertos:",len(d._processos()),flush=True)
 t=time.time(); print("aberto pelo instalador ->",d.tocar("musica","rebirth angra"),round(time.time()-t,1),flush=True)
 t=time.time(); print("reabrir ->",d.tocar("musica","rebirth angra",True),round(time.time()-t,1),flush=True)
+print("pelo processo a parte ->",d.pedir("musica","evidências"),d.pedir("flow",""),flush=True)
 t=time.time(); print("de novo, ja aberto ->",d.tocar("artista","angra"),round(time.time()-t,1),flush=True)
 for p in d._processos(): p.kill()
 time.sleep(2); t=time.time(); print("fechado ->",d.tocar("musica","rebirth angra"),round(time.time()-t,1),flush=True)

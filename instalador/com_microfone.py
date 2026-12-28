@@ -17,7 +17,7 @@ import builtins  # noqa: E402
 PRONTO = [0.0]
 FALAS = {"pedido": ["Jarvis, que horas são?", "Jarvis, quanto é quinze por cento de dois mil e quatrocentos?", "Jarvis, me conta uma curiosidade.",
                     "Jarvis, abre o Bloco de Notas.", "Jarvis, toca minha playlist favorita no Spotify."],
-         "tchau": ["Tchau."] * 4, "despedida": ["Jarvis, tchau."] * 3,
+         "deezer": ["Jarvis, toca Rebirth do Angra no Deezer.", "Jarvis, pode.", "Jarvis, toca a playlist Metal Brasil no Deezer.", "Jarvis, toca músicas do Daft Punk no Deezer."], "tchau": ["Tchau."] * 4, "despedida": ["Jarvis, tchau."] * 3,
          "erro": ["Jarvis, quanto é quinze por cento de dois mil e quatrocentos?"] * 3}.get(cenario, [])
 QUANDO = []
 if cenario == "atalho":      # (segundos, aperta o atalho antes?, frase)
@@ -44,7 +44,7 @@ def teclado():
             apertar()
 
 
-INTERVALO = 5 if cenario == "tchau" else 35          # no "tchau", dentro dos 20 s sem precisar do nome
+INTERVALO = 5 if cenario == "tchau" else 45          # no "tchau", dentro dos 20 s sem precisar do nome
 _print = builtins.print
 
 

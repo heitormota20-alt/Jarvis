@@ -12,7 +12,7 @@ $log = Join-Path $env:RUNNER_TEMP "mic.txt"; $erro = Join-Path $env:RUNNER_TEMP 
 $p = Start-Process (Join-Path $app ".venv\Scripts\python.exe") -ArgumentList "-u ""$PWD\instalador\com_microfone.py"" ""$app"" $Cenario" -PassThru -RedirectStandardOutput $log -RedirectStandardError $erro
 $null = $p.Handle
 $t0 = Get-Date; $pronto = 0
-$depois = 90; if ($Cenario -in "pedido","atalho") { $depois = 230 } elseif ($Cenario -in "despedida", "erro") { $depois = 140 }
+$depois = 90; if ($Cenario -in "pedido","atalho","deezer") { $depois = 230 } elseif ($Cenario -in "despedida", "erro") { $depois = 140 }
 while (((Get-Date) - $t0).TotalSeconds -lt 420 -and -not $p.HasExited) {
   Start-Sleep -Seconds 2
   if (-not $pronto -and (Select-String -Path $log -Pattern "^Pronto\." -Quiet)) { $pronto = [int]((Get-Date) - $t0).TotalSeconds }
