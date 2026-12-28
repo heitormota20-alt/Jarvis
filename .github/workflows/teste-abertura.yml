@@ -1,0 +1,28 @@
+name: Teste de abertura (nao publica)
+on:
+  push:
+    branches: [teste-abertura]
+permissions:
+  contents: read
+jobs:
+  abertura:
+    strategy:
+      fail-fast: false
+      matrix:
+        qual: [v1.0.32, ilha-nao-fecha]
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.qual }}
+          path: jv
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - shell: pwsh
+        run: |
+          pip install -q -r jv\requirements.txt
+          $env:PYTHONIOENCODING = "utf-8"
+          python instalador\testar_abertura.py jv
