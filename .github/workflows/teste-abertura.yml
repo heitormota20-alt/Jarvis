@@ -6,24 +6,21 @@ permissions:
   contents: read
 jobs:
   abertura:
-    strategy:
-      fail-fast: false
-      matrix:
-        qual: [clima-chuva]
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.qual }}
+          ref: atalho-falar
           path: jv
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - shell: pwsh
+      - name: Instalar o release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          pip install -q -r jv\requirements.txt
-          $env:PYTHONIOENCODING = "utf-8"
-          python -u -X faulthandler instalador\testar_clima.py (Resolve-Path jv) --real
-          echo "codigo $LASTEXITCODE"
+          gh release download v1.0.33 --repo ${{ github.repository }} --pattern "JarvisSetup-*.exe" --dir baixado
+          Start-Process (Get-ChildItem baixado\*.exe).FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+          Copy-Item jv\jarvis_*.py "$env:LOCALAPPDATA\Programs\Jarvis" -Force
+      - shell: powershell
+        run: .\instalador\abrir_com_microfone.ps1 -Cenario atalho
