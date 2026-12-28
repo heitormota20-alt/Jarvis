@@ -10,5 +10,16 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - shell: powershell
-        run: .\instalador\testar_deezer.ps1
+      - uses: actions/checkout@v4
+        with:
+          ref: deezer
+          path: jv
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - shell: pwsh
+        run: |
+          choco install deezer -y --no-progress | Select-Object -Last 1
+          pip install -q comtypes==1.5.1 psutil==7.2.2
+          $env:PYTHONIOENCODING = "utf-8"
+          python -u instalador\testar_deezer.py (Resolve-Path jv)
