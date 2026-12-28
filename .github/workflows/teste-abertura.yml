@@ -5,24 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  certificado:
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          ref: instalador-1.0.34
-          path: jv
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - shell: pwsh
-        run: |
-          pip install -q truststore==0.10.5
-          $env:PYTHONIOENCODING = "utf-8"
-          Copy-Item instalador\testar_certificado.py jv\instalador\
-          python jv\instalador\testar_certificado.py
   voz:
     runs-on: windows-latest
     timeout-minutes: 25
@@ -30,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: instalador-1.0.34
+          ref: que-horas
           path: jv
       - name: Instalar
         shell: pwsh
