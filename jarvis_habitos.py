@@ -26,8 +26,15 @@ _DIAS_EN = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 
 def init(ui, falar, nome, acentuar):
     _CB.update(ui=ui, falar=falar, nome=nome, acentuar=acentuar)
-    _carregar()
+    garantir()
     threading.Thread(target=_vigia, daemon=True).start()
+
+
+def garantir() -> None:
+    """Os dados precisam estar carregados antes de qualquer pedido, mesmo que o Jarvis ainda esteja abrindo."""
+    with _L:
+        if not D:
+            _carregar()
 
 
 def _sa(t: str) -> str:
@@ -1048,6 +1055,7 @@ def _disparar(l: dict, h: str) -> None:
 
 # ------------------------------------------------------------------ para a ilha
 def snapshot() -> dict:
+    garantir()
     with _L:
         n, mins = foco_hoje()
         return {
