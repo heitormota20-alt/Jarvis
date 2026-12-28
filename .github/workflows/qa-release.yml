@@ -10,9 +10,9 @@ permissions:
   contents: read
 
 env:
-  NOVA: v1.0.31
-  ANTERIOR: v1.0.30
-  SHA_NOVA: bead045384f97bb22bec630a50684b982b1f2a45546742bc0a23d930d6e3c814
+  NOVA: v1.0.32
+  ANTERIOR: v1.0.31
+  SHA_NOVA: f6aba10789ce7aae3220b491df4f52aea551321637be16d65d2b6704a4029cd3
 
 jobs:
   instalador:
@@ -62,7 +62,11 @@ jobs:
           name: qa-${{ matrix.qual }}
           path: instalador/diag
 
-  atualizar_1030:
+  atualizar:
+    strategy:
+      fail-fast: false
+      matrix:
+        de: [v1.0.30, v1.0.31]
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -72,6 +76,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: PC com a 1.0.30 atualizando para a main
+      - name: PC com a versao antiga atualizando para a main
         shell: powershell
-        run: .\qa\teste_da_1030.ps1
+        run: .\qa\teste_da_1030.ps1 -De ${{ matrix.de }}

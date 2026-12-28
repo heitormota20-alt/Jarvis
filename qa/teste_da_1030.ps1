@@ -1,8 +1,9 @@
 # Simula um PC com a 1.0.30 instalada (do release) abrindo hoje: o atualizador antigo tem que trazer a main inteira.
+param([string]$De = "v1.0.30")
 $ErrorActionPreference = "Stop"
 $t = Join-Path $env:RUNNER_TEMP "jarvis_1030"
-git worktree add $t v1.0.30
-if ($LASTEXITCODE -ne 0) { "FALHOU  nao achei a tag v1.0.30"; exit 1 }
+git worktree add $t $De
+if ($LASTEXITCODE -ne 0) { "FALHOU  nao achei a tag $De"; exit 1 }
 $ErrorActionPreference = "Continue"
 $certo = Join-Path $env:RUNNER_TEMP "jarvis_certo"      # o commit que o atualizador baixou, para comparar com ele (e nao com este ramo)
 [IO.File]::WriteAllText("$t\.jarvis_versao", "velho")
@@ -18,8 +19,8 @@ foreach ($f in $lista) {
   $a = [IO.File]::ReadAllText("$t\$f").Replace("`r`n", "`n"); $b = [IO.File]::ReadAllText("$certo\$f").Replace("`r`n", "`n")
   if ($a -ne $b) { $ruins += "$f (diferente)" }
 }
-if ($versao -match '^[0-9a-f]{40}$' -and $lista.Count -gt 30 -and $ruins.Count -eq 0) { "PASSOU  1.0.30 atualizou os $($lista.Count) arquivos para a main" }
-else { "FALHOU  1.0.30 para a main: $($ruins -join '; ')"; exit 1 }
+if ($versao -match '^[0-9a-f]{40}$' -and $lista.Count -gt 30 -and $ruins.Count -eq 0) { "PASSOU  $De atualizou os $($lista.Count) arquivos para a main" }
+else { "FALHOU  $De para a main: $($ruins -join '; ')"; exit 1 }
 if ((Get-FileHash "$t\jarvis_atualizar.py").Hash -eq $antes) { "AVISO   o proprio atualizador continuou o antigo (esperado ate a 1.0.31)" }
 Push-Location $t
 python -m py_compile (Get-ChildItem jarvis_*.py).FullName
