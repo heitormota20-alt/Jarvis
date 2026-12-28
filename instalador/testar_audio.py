@@ -1,5 +1,6 @@
 """Microfone e saida de audio num Windows de teste com um dispositivo de audio virtual."""
-import sys, time, threading, traceback
+import sys, time, threading, traceback, faulthandler
+faulthandler.dump_traceback_later(120, exit=True)
 import os
 P = sys.argv[1]; sys.path.insert(0, P); os.chdir(P)
 import jarvis_voz as v
