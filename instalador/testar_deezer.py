@@ -14,7 +14,7 @@ t=time.time(); print("de novo, ja aberto ->",d.tocar("artista","angra"),round(ti
 for p in d._processos(): p.kill()
 time.sleep(2); t=time.time(); print("fechado ->",d.tocar("musica","rebirth angra"),round(time.time()-t,1),flush=True)
 # 2) a mesma tela na web
-import re; d._RE_ENTRAR=re.compile('^$')
+import re; d._RE_ENTRAR=re.compile('(?!)')
 d.executavel=lambda:EDGE
 d._processos=lambda:[p for p in psutil.process_iter(["name"]) if (p.info["name"] or "").lower()=="msedge.exe"]
 def abrir(l):
