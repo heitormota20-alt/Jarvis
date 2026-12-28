@@ -49,7 +49,9 @@ class Gravador:
             if self.ativo and not self.pausado:
                 self._mic.append(indata[:, 0].copy())
 
-        self._streams.append(sd.InputStream(samplerate=TAXA, channels=1, dtype="float32", callback=cb_mic))
+        import jarvis_voz
+        self._streams.append(sd.InputStream(samplerate=TAXA, channels=1, dtype="float32", callback=cb_mic,
+                                            device=jarvis_voz._mic_escolhido()))
         # som do sistema: o sounddevice NAO tem loopback (WasapiSettings so aceita exclusive/auto_convert;
         # o "loopback=True" de antes dava erro e a reuniao gravava so o microfone). Quem grava o que sai
         # nas caixas/fone e o pacote "soundcard", numa thread propria.

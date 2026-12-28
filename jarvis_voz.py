@@ -1123,7 +1123,7 @@ def cidade_do_usuario():
     return achar_cidade(cfg["cidade"]) if cfg.get("cidade") else None
 
 
-def definir_cidade(texto: str):
+def definir_cidade(texto: str, mostrar: bool = True):
     """'minha cidade e Salmourao': confere se existe e guarda para o clima."""
     try:
         a = achar_cidade(texto)
@@ -1139,6 +1139,8 @@ def definir_cidade(texto: str):
     _salvar_config(cfg)
     CIDADE_MUDOU.set()                # a ilha busca o clima de novo na hora
     onde = a["name"] + (f", {a['admin1']}" if a.get("admin1") and a["admin1"] != a["name"] else "")
+    if not mostrar:
+        return True, f"Pronto, sua cidade agora é {onde}."
     ok, fala, cartao = _consultar_clima()
     if ok:
         mostrar_clima(cartao)
@@ -2888,7 +2890,6 @@ def _vigia_timers() -> None:
 
 
 # ------------------------------------------------ troca de saida de audio (fone, caixas, TV...)
-_AUDIO_PRONTO = [False]
 _AUDIO_LISTA: dict = {"t": 0.0, "dados": []}
 _ALIAS_AUDIO = [
     ("fone", ["fone", "fones", "headphone", "headphones", "headset", "auricular", "airpods", "buds", "bluetooth", "jbl tune"]),
@@ -2901,53 +2902,31 @@ _PALAVRAS_VAZIAS_AUDIO = {"o", "a", "os", "as", "um", "uma", "de", "do", "da", "
                           "joga", "jogar", "manda", "mandar", "agora", "por favor", "favor", "jarvis", "ai", "ali", "meu", "minha"}
 
 
-def _ps_audio(comando: str, timeout: int = 40):
-    """Roda PowerShell sem abrir janela. Devolve (ok, saida)."""
-    import subprocess
-    try:
-        r = subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
-             "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; " + comando],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
-            creationflags=0x08000000)  # CREATE_NO_WINDOW
-        return r.returncode == 0, (r.stdout or "").strip() or (r.stderr or "").strip()
-    except Exception as e:  # noqa: BLE001
-        return False, str(e)
-
-
-def _garantir_modulo_audio():
-    if _AUDIO_PRONTO[0]:
-        return True, ""
-    ok, saida = _ps_audio("if (Get-Module -ListAvailable -Name AudioDeviceCmdlets) { 'sim' } else { 'nao' }", 30)
-    if ok and saida.strip().endswith("sim"):
-        _AUDIO_PRONTO[0] = True
-        return True, ""
-    print("Instalando o modulo de audio do Windows (so na primeira vez)...")
-    ok, saida = _ps_audio(
-        "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; "
-        "Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -Scope CurrentUser | Out-Null; "
-        "Install-Module AudioDeviceCmdlets -Scope CurrentUser -Force -AllowClobber -Confirm:$false; "
-        "if (Get-Module -ListAvailable -Name AudioDeviceCmdlets) { 'sim' } else { 'nao' }", 150)
-    if ok and saida.strip().endswith("sim"):
-        _AUDIO_PRONTO[0] = True
-        return True, ""
-    return False, saida[-200:]
+def _audio_windows():
+    """Prepara a conversa com o audio do Windows nesta thread (pycaw, que ja vem com o Jarvis)."""
+    import comtypes
+    comtypes.CoInitialize()
+    from pycaw.pycaw import AudioUtilities
+    return AudioUtilities
 
 
 def listar_audio(tipo: str = "Playback", forcar: bool = False):
-    """Lista dispositivos de audio: [{id, nome, padrao, tipo}] (tipo Playback = saida, Recording = microfone)."""
+    """Lista dispositivos de audio: [{id, nome, padrao, tipo}] (tipo Playback = saida, Recording = microfone).
+
+    Pergunta direto ao Windows. Antes dependia de instalar um modulo do PowerShell, que em alguns PCs nao instala."""
     if not forcar and time.time() - _AUDIO_LISTA["t"] < 8 and _AUDIO_LISTA["dados"]:
         return [d for d in _AUDIO_LISTA["dados"] if d["tipo"] == tipo]
-    ok, erro = _garantir_modulo_audio()
-    if not ok:
-        raise RuntimeError("modulo de audio indisponivel: " + erro)
-    ok, saida = _ps_audio("Get-AudioDevice -List | Select-Object Default,Type,Name,ID | ConvertTo-Json -Compress")
-    if not ok or not saida:
-        raise RuntimeError("nao consegui listar os dispositivos: " + saida[:120])
-    dados = json.loads(saida)
-    if isinstance(dados, dict):
-        dados = [dados]
-    lista = [{"id": d["ID"], "nome": d["Name"], "padrao": bool(d["Default"]), "tipo": str(d["Type"])} for d in dados]
+    au = _audio_windows()
+    enum = au.GetDeviceEnumerator()
+    lista = []
+    for fluxo, nome_tipo in ((0, "Playback"), (1, "Recording")):
+        try:
+            padrao = enum.GetDefaultAudioEndpoint(fluxo, 1).GetId()
+        except Exception:  # noqa: BLE001
+            padrao = ""                 # nenhum dispositivo desse tipo ligado
+        for d in au.GetAllDevices(fluxo, 1):          # 1 = so os ligados
+            if d is not None and d.FriendlyName:
+                lista.append({"id": d.id, "nome": d.FriendlyName, "padrao": d.id == padrao, "tipo": nome_tipo})
     _AUDIO_LISTA.update({"t": time.time(), "dados": lista})
     return [d for d in lista if d["tipo"] == tipo]
 
@@ -2994,23 +2973,28 @@ def trocar_audio(destino: str, tipo: str = "Playback"):
     if dev is None:
         nomes = ", ".join(_nome_curto_audio(d["nome"]) for d in devs)
         return False, f"Nao achei esse dispositivo. Tenho: {nomes}."
+    if tipo == "Recording":
+        trocar_audio_id(dev["id"])
+        definir_microfone(dev["nome"])
+        return True, f"Pronto. Agora escuto pelo {_nome_curto_audio(dev['nome'])}."
     if dev["padrao"]:
         return True, f"O audio ja esta em {_nome_curto_audio(dev['nome'])}."
-    ok, saida = _ps_audio(f"Set-AudioDevice -ID '{dev['id']}' | Out-Null")
-    _AUDIO_LISTA["t"] = 0.0
-    if not ok:
-        return False, f"Nao consegui trocar: {saida[:90]}"
+    if not trocar_audio_id(dev["id"]):
+        return False, "Nao consegui trocar a saida de audio agora."
     return True, f"Pronto. Audio no {_nome_curto_audio(dev['nome'])}."
 
 
 def trocar_audio_id(id_dispositivo: str) -> bool:
-    """Usado pela ilha: troca direto pelo ID."""
-    ok, _ = _garantir_modulo_audio()
-    if not ok:
+    """Troca o dispositivo padrao do Windows direto pelo ID."""
+    try:
+        from pycaw.constants import ERole
+        _audio_windows().SetDefaultDevice(id_dispositivo, [ERole.eConsole, ERole.eMultimedia, ERole.eCommunications])
+        return True
+    except Exception as e:  # noqa: BLE001
+        print("Audio: nao consegui trocar o dispositivo:", str(e)[:120])
         return False
-    ok, _ = _ps_audio(f"Set-AudioDevice -ID '{id_dispositivo}' | Out-Null")
-    _AUDIO_LISTA["t"] = 0.0
-    return ok
+    finally:
+        _AUDIO_LISTA["t"] = 0.0
 
 
 def status_audio(tipo: str = "Playback"):
@@ -3020,6 +3004,10 @@ def status_audio(tipo: str = "Playback"):
         return False, f"Nao consegui acessar os dispositivos de audio: {_motivo(e)}"
     atual = next((d for d in devs if d["padrao"]), None)
     nomes = ", ".join(_nome_curto_audio(d["nome"]) for d in devs)
+    if tipo == "Recording":
+        usa = str(_config().get("microfone", "") or "") or (atual or {}).get("nome", "")
+        base = f"Estou escutando pelo {_nome_curto_audio(usa)}." if usa else "Nao encontrei nenhum microfone ligado."
+        return True, base + (f" Disponiveis: {nomes}." if nomes else "")
     base = f"O audio esta saindo por {_nome_curto_audio(atual['nome'])}." if atual else "Nao sei qual saida esta ativa."
     return True, f"{base} Disponiveis: {nomes}."
 
@@ -6455,18 +6443,59 @@ def cancelar_escuta() -> None:
     CANCELAR[0] = True
 
 
+def _nome_mic(nome: str) -> str:
+    """Nome so com letras e numeros: o mesmo microfone aparece com simbolos diferentes em cada lista do Windows."""
+    return re.sub(r"[^a-z0-9]+", " ", _sem_acento(str(nome)).lower()).strip()
+
+
 def _mic_escolhido():
-    """Indice do microfone escolhido no config ("microfone": parte do nome), ou None (padrao)."""
-    nome = str(_config().get("microfone", "") or "").strip().lower()
+    """Indice do microfone escolhido no config ("microfone": nome inteiro ou parte dele), ou None (padrao do Windows)."""
+    nome = _nome_mic(_config().get("microfone", "") or "")
     if not nome:
         return None
     try:
-        for i, d in enumerate(sd.query_devices()):
-            if d["max_input_channels"] > 0 and nome in d["name"].lower():
-                return i
+        apis = [str(a["name"]) for a in sd.query_hostapis()]
+        devs = [(i, _nome_mic(d["name"]), apis[d["hostapi"]]) for i, d in enumerate(sd.query_devices())
+                if d["max_input_channels"] > 0]
     except Exception:  # noqa: BLE001
-        pass
-    return None
+        return None
+    # a lista MME corta os nomes em 31 letras; se dois ficarem iguais, o DirectSound tem o nome inteiro
+    mme = [i for i, n, a in devs if a == "MME" and n and (n == nome or (len(n) >= 12 and nome.startswith(n)))]
+    if len(mme) == 1:
+        return mme[0]
+    for i, n, a in devs:
+        if n == nome and "DirectSound" in a:
+            return i
+    return next((i for i, n, _a in devs if nome in n), mme[0] if mme else None)
+
+
+def microfones_nomes() -> list:
+    """[{nome, padrao}] dos microfones ligados agora, para a Central."""
+    try:
+        return [{"nome": d["nome"], "padrao": d["padrao"]} for d in listar_audio("Recording", forcar=True)]
+    except Exception as e:  # noqa: BLE001
+        print("Audio: nao consegui listar os microfones:", str(e)[:120])
+        return [{"nome": n, "padrao": False} for n in dict.fromkeys(n for _i, n in microfones())]
+
+
+def definir_microfone(nome: str) -> None:
+    """Escolhe o microfone que o Jarvis escuta ("" = o padrao do Windows). Vale na hora."""
+    cfg = _config()
+    cfg["microfone"] = str(nome or "")
+    _salvar_config(cfg)
+    if OUVINTE is not None:
+        OUVINTE.trocar = True           # quem troca e a propria escuta, para nao mexer no audio em duas threads
+
+
+def mic_situacao() -> str:
+    """'preparando' (voz ainda carregando), 'sem' (nenhum microfone), 'mudo', 'quieto' (nao chega som) ou 'ouvindo'."""
+    if STT_ATUAL[0] is None:
+        return "preparando"
+    if OUVINTE is None:
+        return "sem"
+    if MUDO[0]:
+        return "mudo"
+    return "ouvindo" if time.time() - OUVINTE.t_som < 20 else "quieto"
 
 
 def microfones():
@@ -6495,7 +6524,9 @@ class Ouvinte:
         self._t_reabriu = 0.0
         self._reaberturas = 0        # reaberturas seguidas sem som (a espera entre elas dobra)
         self._mudos = 0              # quantas vezes seguidas o microfone voltou mudo depois de reabrir
-        self.dispositivo = _mic_escolhido()  # config "microfone": parte do nome; None = padrao do Windows
+        self.trocar = False          # a pessoa escolheu outro microfone na Central
+        self.t_som = time.time()     # ultima vez que chegou algum som
+        self.dispositivo = _mic_escolhido()  # config "microfone": nome; None = padrao do Windows
         self.stream = self._novo_stream()
 
     def _novo_stream(self):
@@ -6559,7 +6590,40 @@ class Ouvinte:
     def _callback(self, indata, frames, tempo, status):
         if MUDO[0] or DITANDO[0]:
             return          # mudo (ou ditando): nada do microfone e aproveitado pela escuta
+        if float(np.abs(indata).max()) > 5e-4:
+            self.t_som = time.time()
         self.fila.put(indata[:, 0].copy())
+
+    def _trocar_agora(self) -> None:
+        """Passa a escutar pelo microfone que a pessoa escolheu."""
+        self.trocar = False
+        self.parar()
+        try:
+            self.dispositivo = _mic_escolhido()
+            if self.dispositivo is None:      # microfone ligado depois do Jarvis (ou o padrao mudou): atualiza a lista
+                sd._terminate()
+                sd._initialize()
+                self.dispositivo = _mic_escolhido()
+            self.stream = self._novo_stream()
+            self.stream.start()
+        except Exception as e:  # noqa: BLE001
+            print("   (o microfone escolhido nao abriu:", str(e)[:100], ")")
+            _ui("resposta", "Esse microfone não abriu|||Voltei para o padrão do Windows. Confira se ele está ligado e tente "
+                "de novo em Central > Voz.|||Jarvis")
+            cfg = _config()
+            cfg["microfone"] = ""
+            _salvar_config(cfg)
+            self.dispositivo = None
+            try:
+                self.stream = self._novo_stream()
+                self.stream.start()
+            except Exception as e2:  # noqa: BLE001
+                print("   (nem o padrao abriu:", str(e2)[:100], ")")
+        self._mudos = self._reaberturas = 0
+        self._t_reabriu = 0.0
+        self.t_som = time.time()
+        self.limpar()
+        print("   (microfone em uso:", _config().get("microfone") or "padrao do Windows", ")")
 
     def iniciar(self):
         self.stream.start()
@@ -6638,6 +6702,10 @@ class Ouvinte:
         t_vivo = time.time()      # ultima vez que o microfone mostrou algum sinal
         t_bloco = time.time()     # ultima vez que chegou audio
         while True:
+            if self.trocar:
+                self._trocar_agora()
+                antes, fala, silencio, falando = [], [], 0, False
+                t_vivo = t_bloco = time.time()
             if not falando:   # acordado (ouviu o nome ou esta na janela de conversa): mostra "Ouvindo" ate expirar
                 try:
                     ativo = bool(self.mostrar()) and not MUDO[0] and _REUNIAO_GRAVADOR[0] is None
