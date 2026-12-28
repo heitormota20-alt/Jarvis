@@ -570,3 +570,7 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   - `microfone-e-cidade`: Central > Voz > "Microfone" (lista, nível ao vivo, troca na hora: `definir_microfone`, `Ouvinte._trocar_agora`). O ditado e
     a reunião usam o mesmo microfone. `listar_audio`/`trocar_audio_id` falam direto com o Windows (pycaw), sem o módulo AudioDeviceCmdlets.
     Testado num Windows com áudio virtual (ramo `teste-abertura`); falta validar no PC com dois microfones.
+  - `cidade-lista`: em "Sua cidade" a pessoa digita e escolhe numa lista. `jarvis_cidades.py` tem os 5.570 municípios com a posição (MIT, sem internet) e aceita
+    qualquer jeito de escrever, inclusive com erro (`buscar`, `exata`; `--autoteste`). A voz usa a mesma lista; outros países vão pelo Open-Meteo.
+  - `clima-chuva`: a chance de chuva era a do dia inteiro, com a madrugada que já passou (91% às 16h49, pico à 1h). `chuva_que_vem` usa as horas que faltam,
+    diz a hora do pico e só fala do guarda-chuva se for das 7h às 23h; o cartão mostra "CHUVA 17H". A fonte continua o Open-Meteo. Falta validar no PC.

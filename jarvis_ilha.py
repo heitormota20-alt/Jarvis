@@ -3568,7 +3568,8 @@ class Ilha(QWidget):
             bx, by, bw = r.right() - 92, r.top() + 34, 66
             p.setPen(_ctxt2())
             p.setFont(fonte(7.5, QFont.DemiBold))
-            p.drawText(QRectF(bx, by - 15, bw + 10, 12), Qt.AlignLeft, "CHUVA")
+            p.drawText(QRectF(bx, by - 15, bw + 10, 12), Qt.AlignLeft,
+                       f"CHUVA {c['chuva_hora']}H" if c.get("chuva_hora") is not None and chuva >= 30 else "CHUVA")
             p.setPen(_ctxt())
             p.setFont(fonte(13, QFont.DemiBold))
             p.drawText(QRectF(bx, by - 2, bw, 22), Qt.AlignLeft | Qt.AlignVCenter, f"{int(chuva)}%")

@@ -1068,11 +1068,28 @@ def _graus(valor) -> str:
     return f"{n} grau" if abs(n) == 1 else f"{n} graus"
 
 
+def chuva_que_vem(prev: dict, quando: int):
+    """(chance, hora, dia) de chuva: o pico em %, a hora dele e o pico so entre 7h e 23h (para o guarda-chuva).
+
+    Hoje conta apenas daqui para a frente: a chance do dia inteiro inclui a madrugada, que ja passou.
+    A fonte da cada valor pela hora em que ele termina (17:00 = das 16h as 17h)."""
+    h = prev.get("hourly") or {}
+    dia = str(prev["daily"]["time"][quando]) if prev["daily"].get("time") else ""
+    agora = str((prev.get("current") or {}).get("time", "")) if quando == 0 else dia + "T00:00"
+    horas = [(int(c), int(t[11:13])) for t, c in zip(h.get("time") or [], h.get("precipitation_probability") or [])
+             if c is not None and dia and agora and t[:10] == dia and t > agora]
+    if not horas:
+        return None, None, 0
+    chance = max(c for c, _ in horas)
+    return chance, next(t for c, t in horas if c == chance), max([c for c, t in horas if 7 <= t <= 23], default=0)
+
+
 def montar_fala_clima(nome: str, prev: dict, quando: int) -> str:
     daily = prev["daily"]
     desc = CODIGOS_CLIMA.get(int(daily["weather_code"][quando]), "tempo instavel")
     maxima, minima = daily["temperature_2m_max"][quando], daily["temperature_2m_min"][quando]
-    chuva = daily.get("precipitation_probability_max", [None, None])[quando]
+    chuva, hora, de_dia = chuva_que_vem(prev, quando)
+    chovendo = quando == 0 and int((prev.get("current") or {}).get("weather_code", 0)) >= 51
     partes = []
     if quando == 0 and prev.get("current"):
         agora = prev["current"]
@@ -1085,33 +1102,42 @@ def montar_fala_clima(nome: str, prev: dict, quando: int) -> str:
     else:
         partes.append(f"Amanha em {nome}: {desc}, maxima de {_graus(maxima)} e minima de {_graus(minima)}.")
     if chuva is not None:
+        quando_chove = "a 1 da manhã" if hora == 1 else "a meia-noite" if hora == 0 else f"as {hora} horas"
         if chuva >= 60:
-            partes.append(f"A chance de chuva e de {chuva} por cento. Leve o guarda-chuva.")
+            partes.append(f"A chance de chuva e de {chuva} por cento, com pico perto d{quando_chove}."
+                          + (" Leve o guarda-chuva." if de_dia >= 60 else ""))
         elif chuva >= 30:
-            partes.append(f"Ha {chuva} por cento de chance de chuva.")
-        else:
+            partes.append(f"Ha {chuva} por cento de chance de chuva perto d{quando_chove}.")
+        elif not chovendo:
             partes.append("Sem previsao relevante de chuva.")
     return " ".join(partes)
 
 
 def achar_cidade(texto: str):
-    """'Salmourão', 'Salmourão SP' ou 'Salmourão, São Paulo' -> lugar da busca (nome, estado, latitude, longitude) ou None."""
+    """A cidade, escrita de qualquer jeito -> lugar (name, admin1, latitude, longitude) ou None.
+
+    Primeiro a lista do Brasil que vem com o Jarvis (sem internet); depois a busca do Open-Meteo, para outros paises;
+    por ultimo a cidade brasileira de nome mais parecido ("salmorao")."""
     texto = (texto or "").strip(" .,;!?")
-    nome, uf = texto, ""
-    m = re.fullmatch(r"(.+?)(?:\s*[,/(-]\s*|\s+)([A-Za-z]{2})\)?", texto)
-    if m and m.group(2).lower() in _UFS:
-        nome, uf = m.group(1), _UFS[m.group(2).lower()]
-    else:
-        m = re.fullmatch(r"(.+?)\s*[,/(-]\s*([^,/()-]+)\)?", texto)
-        if m and _sem_acento(m.group(2)).strip() in _UFS.values():
-            nome, uf = m.group(1), _sem_acento(m.group(2)).strip()
-    geo = json.loads(_baixar(
-        "https://geocoding-api.open-meteo.com/v1/search?count=10&language=pt&format=json&name="
-        + urllib.parse.quote_plus(nome)))
-    achados = geo.get("results") or []
-    if uf:
-        return next((a for a in achados if _sem_acento(a.get("admin1") or "") == uf), None)
-    return achados[0] if achados else None
+    if not texto:
+        return None
+    import jarvis_cidades as cid
+    a = cid.exata(texto)
+    if a:
+        return a
+    parecidas = cid.buscar(texto, 1)
+    if parecidas and difflib.SequenceMatcher(None, cid.norm(texto), cid.norm(parecidas[0]["name"])).ratio() < 0.8:
+        parecidas = []
+    try:
+        geo = json.loads(_baixar("https://geocoding-api.open-meteo.com/v1/search?count=10&language=pt&format=json&name="
+                                 + urllib.parse.quote_plus(re.split(r"[,/(]", texto)[0].strip())))
+        achados = geo.get("results") or []
+    except Exception:  # noqa: BLE001
+        if parecidas:
+            return parecidas[0]
+        raise
+    igual = next((a for a in achados if cid.norm(a.get("name", "")) == cid.norm(re.split(r"[,/(]", texto)[0])), None)
+    return igual or (parecidas[0] if parecidas else achados[0] if achados else None)
 
 
 def cidade_do_usuario():
@@ -1123,10 +1149,10 @@ def cidade_do_usuario():
     return achar_cidade(cfg["cidade"]) if cfg.get("cidade") else None
 
 
-def definir_cidade(texto: str, mostrar: bool = True):
-    """'minha cidade e Salmourao': confere se existe e guarda para o clima."""
+def definir_cidade(texto: str, mostrar: bool = True, lugar=None):
+    """'minha cidade e Salmourao': confere se existe e guarda para o clima. lugar = a cidade ja escolhida na lista."""
     try:
-        a = achar_cidade(texto)
+        a = lugar or achar_cidade(texto)
     except Exception as e:  # noqa: BLE001
         return False, f"Nao consegui conferir a cidade agora: {_motivo(e)}."
     if not a:
@@ -1161,11 +1187,16 @@ def _consultar_clima(cidade: str = "", quando: str = "hoje"):
         busca = busca or str(_config().get("cidade"))
         if not achado:
             return False, f"Nao encontrei a cidade {busca}.", None
-        prev = json.loads(_baixar(
-            "https://api.open-meteo.com/v1/forecast?timezone=auto&forecast_days=2"
-            f"&latitude={achado['latitude']}&longitude={achado['longitude']}"
-            "&current=temperature_2m,apparent_temperature,weather_code"
-            "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code"))
+        url = ("https://api.open-meteo.com/v1/forecast?timezone=auto&forecast_days=2"
+               f"&latitude={achado['latitude']}&longitude={achado['longitude']}"
+               "&current=temperature_2m,apparent_temperature,weather_code&hourly=precipitation_probability"
+               "&daily=temperature_2m_max,temperature_2m_min,weather_code")
+        try:
+            dados = _baixar(url)
+        except OSError:             # conexao cortada no meio: tenta mais uma vez antes de desistir
+            time.sleep(1)
+            dados = _baixar(url)
+        prev = json.loads(dados)
         nome = achado.get("name", busca)
         fala = montar_fala_clima(nome, prev, dia)
         d, atual = prev["daily"], prev.get("current") or {}
@@ -1173,7 +1204,7 @@ def _consultar_clima(cidade: str = "", quando: str = "hoje"):
         cartao = {"cidade": nome, "quando": "amanha" if dia else "hoje", "codigo": cod,
                   "desc": CODIGOS_CLIMA.get(cod, ""), "min": round(d["temperature_2m_min"][dia]),
                   "max": round(d["temperature_2m_max"][dia]),
-                  "chuva": (d.get("precipitation_probability_max") or [None, None])[dia]}
+                  "chuva": chuva_que_vem(prev, dia)[0], "chuva_hora": chuva_que_vem(prev, dia)[1]}
         if not dia and atual:
             cartao["temp"] = round(atual["temperature_2m"])
             cartao["sens"] = round(atual["apparent_temperature"])
