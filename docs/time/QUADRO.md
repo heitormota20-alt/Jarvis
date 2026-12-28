@@ -16,7 +16,7 @@ Ao juntar algo na main, anote no status a data do OK do Heitor (ex.: "na main, O
 - [ ] Case para o Behance · não começado
 
 ## Programador
-- [ ] 2026-12-28 · Instalador 1.0.34 com tudo de hoje, atualizador que insiste e modelo de voz certo em PC fraco · branch `instalador-1.0.34` · em teste no Windows do GitHub
+- [ ] 2026-12-28 · Instalador 1.0.34 com tudo de hoje, atualizador que insiste e modelo de voz certo em PC fraco · branch `instalador-1.0.34` · passou no Windows do GitHub; espera o OK do Heitor para publicar
 - [ ] 2026-12-28 · Deezer: "toca X no Deezer" pelo programa do PC · branch `deezer` · na main, pedido pelo Heitor; falta validar com conta de verdade
 - [ ] 2026-12-28 · Ctrl+Alt+O: falar com o Jarvis sem dizer o nome · branch `atalho-falar` · na main, pedido pelo Heitor; falta validar no PC
 - [ ] 2026-12-28 · Clima: chance de chuva só das próximas horas, com o horário · branch `clima-chuva` · na main, falta validar no PC
