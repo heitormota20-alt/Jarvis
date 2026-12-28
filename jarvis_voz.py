@@ -1095,23 +1095,30 @@ def montar_fala_clima(nome: str, prev: dict, quando: int) -> str:
 
 
 def achar_cidade(texto: str):
-    """'Salmourão', 'Salmourão SP' ou 'Salmourão, São Paulo' -> lugar da busca (nome, estado, latitude, longitude) ou None."""
+    """A cidade, escrita de qualquer jeito -> lugar (name, admin1, latitude, longitude) ou None.
+
+    Primeiro a lista do Brasil que vem com o Jarvis (sem internet); depois a busca do Open-Meteo, para outros paises;
+    por ultimo a cidade brasileira de nome mais parecido ("salmorao")."""
     texto = (texto or "").strip(" .,;!?")
-    nome, uf = texto, ""
-    m = re.fullmatch(r"(.+?)(?:\s*[,/(-]\s*|\s+)([A-Za-z]{2})\)?", texto)
-    if m and m.group(2).lower() in _UFS:
-        nome, uf = m.group(1), _UFS[m.group(2).lower()]
-    else:
-        m = re.fullmatch(r"(.+?)\s*[,/(-]\s*([^,/()-]+)\)?", texto)
-        if m and _sem_acento(m.group(2)).strip() in _UFS.values():
-            nome, uf = m.group(1), _sem_acento(m.group(2)).strip()
-    geo = json.loads(_baixar(
-        "https://geocoding-api.open-meteo.com/v1/search?count=10&language=pt&format=json&name="
-        + urllib.parse.quote_plus(nome)))
-    achados = geo.get("results") or []
-    if uf:
-        return next((a for a in achados if _sem_acento(a.get("admin1") or "") == uf), None)
-    return achados[0] if achados else None
+    if not texto:
+        return None
+    import jarvis_cidades as cid
+    a = cid.exata(texto)
+    if a:
+        return a
+    parecidas = cid.buscar(texto, 1)
+    if parecidas and difflib.SequenceMatcher(None, cid.norm(texto), cid.norm(parecidas[0]["name"])).ratio() < 0.8:
+        parecidas = []
+    try:
+        geo = json.loads(_baixar("https://geocoding-api.open-meteo.com/v1/search?count=10&language=pt&format=json&name="
+                                 + urllib.parse.quote_plus(re.split(r"[,/(]", texto)[0].strip())))
+        achados = geo.get("results") or []
+    except Exception:  # noqa: BLE001
+        if parecidas:
+            return parecidas[0]
+        raise
+    igual = next((a for a in achados if cid.norm(a.get("name", "")) == cid.norm(re.split(r"[,/(]", texto)[0])), None)
+    return igual or (parecidas[0] if parecidas else achados[0] if achados else None)
 
 
 def cidade_do_usuario():
@@ -1123,10 +1130,10 @@ def cidade_do_usuario():
     return achar_cidade(cfg["cidade"]) if cfg.get("cidade") else None
 
 
-def definir_cidade(texto: str, mostrar: bool = True):
-    """'minha cidade e Salmourao': confere se existe e guarda para o clima."""
+def definir_cidade(texto: str, mostrar: bool = True, lugar=None):
+    """'minha cidade e Salmourao': confere se existe e guarda para o clima. lugar = a cidade ja escolhida na lista."""
     try:
-        a = achar_cidade(texto)
+        a = lugar or achar_cidade(texto)
     except Exception as e:  # noqa: BLE001
         return False, f"Nao consegui conferir a cidade agora: {_motivo(e)}."
     if not a:
