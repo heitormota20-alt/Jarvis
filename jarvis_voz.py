@@ -1068,11 +1068,28 @@ def _graus(valor) -> str:
     return f"{n} grau" if abs(n) == 1 else f"{n} graus"
 
 
+def chuva_que_vem(prev: dict, quando: int):
+    """(chance, hora, dia) de chuva: o pico em %, a hora dele e o pico so entre 7h e 23h (para o guarda-chuva).
+
+    Hoje conta apenas daqui para a frente: a chance do dia inteiro inclui a madrugada, que ja passou.
+    A fonte da cada valor pela hora em que ele termina (17:00 = das 16h as 17h)."""
+    h = prev.get("hourly") or {}
+    dia = str(prev["daily"]["time"][quando]) if prev["daily"].get("time") else ""
+    agora = str((prev.get("current") or {}).get("time", "")) if quando == 0 else dia + "T00:00"
+    horas = [(int(c), int(t[11:13])) for t, c in zip(h.get("time") or [], h.get("precipitation_probability") or [])
+             if c is not None and dia and agora and t[:10] == dia and t > agora]
+    if not horas:
+        return None, None, 0
+    chance = max(c for c, _ in horas)
+    return chance, next(t for c, t in horas if c == chance), max([c for c, t in horas if 7 <= t <= 23], default=0)
+
+
 def montar_fala_clima(nome: str, prev: dict, quando: int) -> str:
     daily = prev["daily"]
     desc = CODIGOS_CLIMA.get(int(daily["weather_code"][quando]), "tempo instavel")
     maxima, minima = daily["temperature_2m_max"][quando], daily["temperature_2m_min"][quando]
-    chuva = daily.get("precipitation_probability_max", [None, None])[quando]
+    chuva, hora, de_dia = chuva_que_vem(prev, quando)
+    chovendo = quando == 0 and int((prev.get("current") or {}).get("weather_code", 0)) >= 51
     partes = []
     if quando == 0 and prev.get("current"):
         agora = prev["current"]
@@ -1085,11 +1102,13 @@ def montar_fala_clima(nome: str, prev: dict, quando: int) -> str:
     else:
         partes.append(f"Amanha em {nome}: {desc}, maxima de {_graus(maxima)} e minima de {_graus(minima)}.")
     if chuva is not None:
+        quando_chove = "a 1 da manhã" if hora == 1 else "a meia-noite" if hora == 0 else f"as {hora} horas"
         if chuva >= 60:
-            partes.append(f"A chance de chuva e de {chuva} por cento. Leve o guarda-chuva.")
+            partes.append(f"A chance de chuva e de {chuva} por cento, com pico perto d{quando_chove}."
+                          + (" Leve o guarda-chuva." if de_dia >= 60 else ""))
         elif chuva >= 30:
-            partes.append(f"Ha {chuva} por cento de chance de chuva.")
-        else:
+            partes.append(f"Ha {chuva} por cento de chance de chuva perto d{quando_chove}.")
+        elif not chovendo:
             partes.append("Sem previsao relevante de chuva.")
     return " ".join(partes)
 
@@ -1171,8 +1190,8 @@ def _consultar_clima(cidade: str = "", quando: str = "hoje"):
         prev = json.loads(_baixar(
             "https://api.open-meteo.com/v1/forecast?timezone=auto&forecast_days=2"
             f"&latitude={achado['latitude']}&longitude={achado['longitude']}"
-            "&current=temperature_2m,apparent_temperature,weather_code"
-            "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code"))
+            "&current=temperature_2m,apparent_temperature,weather_code&hourly=precipitation_probability"
+            "&daily=temperature_2m_max,temperature_2m_min,weather_code"))
         nome = achado.get("name", busca)
         fala = montar_fala_clima(nome, prev, dia)
         d, atual = prev["daily"], prev.get("current") or {}
@@ -1180,7 +1199,7 @@ def _consultar_clima(cidade: str = "", quando: str = "hoje"):
         cartao = {"cidade": nome, "quando": "amanha" if dia else "hoje", "codigo": cod,
                   "desc": CODIGOS_CLIMA.get(cod, ""), "min": round(d["temperature_2m_min"][dia]),
                   "max": round(d["temperature_2m_max"][dia]),
-                  "chuva": (d.get("precipitation_probability_max") or [None, None])[dia]}
+                  "chuva": chuva_que_vem(prev, dia)[0], "chuva_hora": chuva_que_vem(prev, dia)[1]}
         if not dia and atual:
             cartao["temp"] = round(atual["temperature_2m"])
             cartao["sens"] = round(atual["apparent_temperature"])
