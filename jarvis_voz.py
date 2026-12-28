@@ -8868,137 +8868,155 @@ def main() -> None:
                 audio = gravar() if modo_enter else OUVINTE.frase()
             except (KeyboardInterrupt, EOFError):
                 break
-            # quando a fala COMECOU: uma frase longa que comecou dentro da janela sem "Jarvis" vale,
-            # mesmo terminando depois (antes a mensagem ditada era descartada como "nao era comigo")
-            inicio_fala = time.time() - (getattr(audio, "size", 0) or 0) / TAXA
-            if CANCELAR[0]:            # clicou no X da ilha: esquece que estava esperando o pedido
-                esperando_ate = conversa_ate = 0.0
-                CANCELAR[0] = False
-            if modo_enter or time.time() < max(esperando_ate, conversa_ate):
-                _ui("pensando")        # sem o nome, a ilha fica quieta: ele so transcreve para procurar "Jarvis"
-            t_ini = time.time()
-            fala = transcrever(stt, audio)
-            t_stt = time.time() - t_ini
-            if not fala:
-                if modo_enter:
-                    print("(nao entendi nada, tente de novo)")
+            except Exception as e:  # noqa: BLE001
+                print("ERRO ao ouvir o microfone (tentando de novo):", type(e).__name__, str(e)[:200], flush=True)
+                time.sleep(2)
                 continue
-
-            if not modo_enter:
-                ouviu, resto = tirar_chamado(fala)
-                ativo = ouviu or inicio_fala < max(esperando_ate, conversa_ate)
-                if not ativo:
-                    print(f"   (ouvi, mas nao era comigo: {fala})")
+            try:
+                # quando a fala COMECOU: uma frase longa que comecou dentro da janela sem "Jarvis" vale,
+                # mesmo terminando depois (antes a mensagem ditada era descartada como "nao era comigo")
+                inicio_fala = time.time() - (getattr(audio, "size", 0) or 0) / TAXA
+                if CANCELAR[0]:            # clicou no X da ilha: esquece que estava esperando o pedido
+                    esperando_ate = conversa_ate = 0.0
+                    CANCELAR[0] = False
+                if modo_enter or time.time() < max(esperando_ate, conversa_ate):
+                    _ui("pensando")        # sem o nome, a ilha fica quieta: ele so transcreve para procurar "Jarvis"
+                t_ini = time.time()
+                fala = transcrever(stt, audio)
+                t_stt = time.time() - t_ini
+                if not fala:
+                    if modo_enter:
+                        print("(nao entendi nada, tente de novo)")
                     continue
-                if ouviu and not resto:
-                    print("Voce: Jarvis")
-                    esperando_ate = time.time() + 14
+
+                if not modo_enter:
+                    ouviu, resto = tirar_chamado(fala)
+                    ativo = ouviu or inicio_fala < max(esperando_ate, conversa_ate)
+                    if not ativo:
+                        print(f"   (ouvi, mas nao era comigo: {fala})")
+                        continue
+                    if ouviu and not resto:
+                        print("Voce: Jarvis")
+                        esperando_ate = time.time() + 14
+                        _ui("ouvindo")
+                        falar(_frase_chamado())
+                        esperando_ate = time.time() + 10
+                        continue
+                    _ui("pensando")
+                    esperando_ate = 0.0
+                    fala = resto if ouviu else fala
+                fala = _refinar_pedido(audio, fala)
+
+                # "Jarvis, calcule" / "abre a calculadora": abre o cartao vazio e o microfone para voce ditar a conta
+                if CALC is not None and _RE_SO_CALCULE.fullmatch(_sem_acento(fala.lower()).strip(" .!?,")):
+                    print(f"Voce: {fala}")
+                    CALC_MODO[0] = time.time() + 20
+                    _ui("calc_vivo", json.dumps({"expr": "", "valor": "", "pronta": False, "final": False}))
+                    falar(random.choice(["Pode falar a conta.", "Manda a conta.", "Fala os números."]))
+                    esperando_ate = time.time() + 15
                     _ui("ouvindo")
-                    falar(_frase_chamado())
-                    esperando_ate = time.time() + 10
                     continue
-                _ui("pensando")
-                esperando_ate = 0.0
-                fala = resto if ouviu else fala
-            fala = _refinar_pedido(audio, fala)
 
-            # "Jarvis, calcule" / "abre a calculadora": abre o cartao vazio e o microfone para voce ditar a conta
-            if CALC is not None and _RE_SO_CALCULE.fullmatch(_sem_acento(fala.lower()).strip(" .!?,")):
                 print(f"Voce: {fala}")
-                CALC_MODO[0] = time.time() + 20
-                _ui("calc_vivo", json.dumps({"expr": "", "valor": "", "pronta": False, "final": False}))
-                falar(random.choice(["Pode falar a conta.", "Manda a conta.", "Fala os números."]))
-                esperando_ate = time.time() + 15
-                _ui("ouvindo")
-                continue
+                registrar_chat("voce", fala, "voz")
+                if re.sub(r"[^\w]", "", fala.lower()) in {"sair", "tchau", "encerrar"}:
+                    if not modo_enter and not ouviu:
+                        # sem o nome, e conversa com outra pessoa ou o Whisper inventando "Tchau." num ruido: nao fecha o Jarvis
+                        print("   (so fecho com o nome: 'Jarvis, tchau')")
+                        esperando_ate = conversa_ate = 0.0
+                        continue
+                    falar(random.choice(["Falou! Até mais.", "Valeu, até mais!"]) if _tom() == "amigo" else f"Ate logo, {NOME}.")
+                    break
 
-            print(f"Voce: {fala}")
-            registrar_chat("voce", fala, "voz")
-            if re.sub(r"[^\w]", "", fala.lower()) in {"sair", "tchau", "encerrar"}:
-                falar(random.choice(["Falou! Até mais.", "Valeu, até mais!"]) if _tom() == "amigo" else f"Ate logo, {NOME}.")
-                break
+                if _ATA_PENDENTE[0] is not None and re.search(r"\bcliente\b", fala, re.I):
+                    msg = ata_definir_cliente(fala)
+                    registrar_chat("jarvis", msg, "reuniao")
+                    falar(msg)
+                    continue
 
-            if _ATA_PENDENTE[0] is not None and re.search(r"\bcliente\b", fala, re.I):
-                msg = ata_definir_cliente(fala)
-                registrar_chat("jarvis", msg, "reuniao")
-                falar(msg)
-                continue
+                direto = atalho_direto(fala)
+                if direto:
+                    texto_fala, acao = direto
+                    print(f"(atalho direto: {acao})")
+                    t_stt_llm = 0.0
+                    if acao.get("tipo") in ACOES_COM_RESPOSTA and acao.get("tipo") not in SEM_ESPERA and acao.get("op") != "perguntar_titulo":
+                        falar(texto_fala)  # "Um instante." enquanto busca na internet
+                    adiantar_voz(texto_fala)
+                    ok, detalhe = executar_acao(acao)
+                    if not ok:
+                        print(f"(falhou: {detalhe})")
+                    elif acao.get("tipo") not in ("conversa",):
+                        som_comando()
+                    texto_fala = aplicar_resultado(acao, ok, detalhe, texto_fala)
+                    print(f"Jarvis: {acentuar(texto_fala)}")
+                    registrar_chat("jarvis", acentuar(texto_fala), "voz")
+                    falar(texto_fala)
+                    print(f"   (tempos: transcrever {t_stt:.1f}s | sem modelo | voz comecou em {ESPERA_VOZ[0]:.1f}s)")
+                    conversa_ate = time.time() + _janela_sem_nome()
+                    continue
 
-            direto = atalho_direto(fala)
-            if direto:
-                texto_fala, acao = direto
-                print(f"(atalho direto: {acao})")
-                t_stt_llm = 0.0
-                if acao.get("tipo") in ACOES_COM_RESPOSTA and acao.get("tipo") not in SEM_ESPERA and acao.get("op") != "perguntar_titulo":
-                    falar(texto_fala)  # "Um instante." enquanto busca na internet
-                adiantar_voz(texto_fala)
-                ok, detalhe = executar_acao(acao)
-                if not ok:
-                    print(f"(falhou: {detalhe})")
-                elif acao.get("tipo") not in ("conversa",):
-                    som_comando()
-                texto_fala = aplicar_resultado(acao, ok, detalhe, texto_fala)
+                t_ini = time.time()
+                notas = buscar_notas(memoria, fala) if _precisa_notas(fala) else ""
+                t_notas = time.time() - t_ini
+                if notas:
+                    print("(consultei suas notas)")
+                    conteudo = f"{fala}\n\nNotas do Obsidian (use so se forem relevantes):\n{notas}"
+                else:
+                    conteudo = fala
+                partes = _partes_pedido(fala)
+                tipo_pedido("pensar" if len(partes) >= 2 or len(fala) > 160 else "rapido")
+                if len(partes) >= 2:   # o cerebro costumava fazer so o primeiro: lista as partes para ele nao pular nenhuma
+                    conteudo += ("\n\n(Este pedido tem " + str(len(partes)) + " partes. Responda com \"acao\" como LISTA, "
+                                 "uma acao para cada parte, nesta ordem: " + " | ".join(f"{i + 1}) {pt}" for i, pt in enumerate(partes)) + ")")
+
+                # No historico fica so a fala; as notas vao apenas na pergunta atual.
+                t_ini = time.time()
+                try:
+                    recente = historico[:1] + historico[1:][-4:]  # so as ultimas 2 trocas (prompt menor = resposta mais rapida)
+                    resposta = perguntar(recente + [{"role": "user", "content": conteudo}])
+                except Exception as e:  # noqa: BLE001
+                    print("Erro ao falar com o cerebro:", e)
+                    if cerebro_atual() == "local" and not _ERROS_CEREBRO:
+                        _ERROS_CEREBRO.append("Gemma local: " + _motivo_curto(e))
+                    aviso = acentuar(aviso_cerebro_falhou())
+                    _ui("humor", "triste")
+                    registrar_chat("jarvis", aviso, "voz")
+                    falar(aviso)
+                    conversa_ate = time.time() + _janela_sem_nome()
+                    continue
+                t_llm = time.time() - t_ini
+                texto_fala, acao = interpretar(resposta)
+                if not acao and _sem_acesso(texto_fala):
+                    acao = {"tipo": "responder", "consulta": fala}
+                t_ini = time.time()
+                if acao:
+                    print(f"(acao: {acao})")
+                    adiantar_voz(texto_fala)
+                    ok, detalhe = executar_acao(acao)
+                    if not ok:
+                        print(f"(falhou: {detalhe})")
+                    elif str(acao.get("tipo", "")).lower() not in ("", "nada", "conversa", "responder"):
+                        som_comando()
+                    texto_fala = aplicar_resultado(acao, ok, detalhe, texto_fala)
+                historico.append({"role": "user", "content": fala})
+                historico.append({"role": "assistant", "content": resposta})
+                t_acao = time.time() - t_ini
                 print(f"Jarvis: {acentuar(texto_fala)}")
                 registrar_chat("jarvis", acentuar(texto_fala), "voz")
                 falar(texto_fala)
-                print(f"   (tempos: transcrever {t_stt:.1f}s | sem modelo | voz comecou em {ESPERA_VOZ[0]:.1f}s)")
-                conversa_ate = time.time() + _janela_sem_nome()
-                continue
-
-            t_ini = time.time()
-            notas = buscar_notas(memoria, fala) if _precisa_notas(fala) else ""
-            t_notas = time.time() - t_ini
-            if notas:
-                print("(consultei suas notas)")
-                conteudo = f"{fala}\n\nNotas do Obsidian (use so se forem relevantes):\n{notas}"
-            else:
-                conteudo = fala
-            partes = _partes_pedido(fala)
-            tipo_pedido("pensar" if len(partes) >= 2 or len(fala) > 160 else "rapido")
-            if len(partes) >= 2:   # o cerebro costumava fazer so o primeiro: lista as partes para ele nao pular nenhuma
-                conteudo += ("\n\n(Este pedido tem " + str(len(partes)) + " partes. Responda com \"acao\" como LISTA, "
-                             "uma acao para cada parte, nesta ordem: " + " | ".join(f"{i + 1}) {pt}" for i, pt in enumerate(partes)) + ")")
-
-            # No historico fica so a fala; as notas vao apenas na pergunta atual.
-            t_ini = time.time()
-            try:
-                recente = historico[:1] + historico[1:][-4:]  # so as ultimas 2 trocas (prompt menor = resposta mais rapida)
-                resposta = perguntar(recente + [{"role": "user", "content": conteudo}])
-            except Exception as e:  # noqa: BLE001
-                print("Erro ao falar com o cerebro:", e)
-                if cerebro_atual() == "local" and not _ERROS_CEREBRO:
-                    _ERROS_CEREBRO.append("Gemma local: " + _motivo_curto(e))
-                aviso = acentuar(aviso_cerebro_falhou())
-                _ui("humor", "triste")
-                registrar_chat("jarvis", aviso, "voz")
+                print(f"   (tempos: transcrever {t_stt:.1f}s | notas {t_notas:.1f}s | pensar {t_llm:.1f}s | acao {t_acao:.1f}s | "
+                      f"voz comecou em {ESPERA_VOZ[0]:.1f}s)")
+                if LLM_STATS and cerebro_atual() == "local":
+                    print("   (gemma: carga {carga:.1f}s | prompt {p_tok} tok em {p_seg:.1f}s | resposta {g_tok} tok em {g_seg:.1f}s)".format(**LLM_STATS))
+                conversa_ate = time.time() + _janela_sem_nome()  # janela para continuar sem dizer "Jarvis"
+            except Exception:  # noqa: BLE001
+                # um pedido que da erro nao pode derrubar a escuta (antes, qualquer erro aqui fechava o Jarvis inteiro, sem aviso)
+                import traceback
+                print("ERRO neste pedido (o Jarvis continua aberto):\n" + traceback.format_exc(), flush=True)
+                aviso = "Tive um erro nesse pedido. Pode tentar de novo."
+                _ui("resposta", f"Não consegui|||{aviso}|||Jarvis")
                 falar(aviso)
-                conversa_ate = time.time() + _janela_sem_nome()
-                continue
-            t_llm = time.time() - t_ini
-            texto_fala, acao = interpretar(resposta)
-            if not acao and _sem_acesso(texto_fala):
-                acao = {"tipo": "responder", "consulta": fala}
-            t_ini = time.time()
-            if acao:
-                print(f"(acao: {acao})")
-                adiantar_voz(texto_fala)
-                ok, detalhe = executar_acao(acao)
-                if not ok:
-                    print(f"(falhou: {detalhe})")
-                elif str(acao.get("tipo", "")).lower() not in ("", "nada", "conversa", "responder"):
-                    som_comando()
-                texto_fala = aplicar_resultado(acao, ok, detalhe, texto_fala)
-            historico.append({"role": "user", "content": fala})
-            historico.append({"role": "assistant", "content": resposta})
-            t_acao = time.time() - t_ini
-            print(f"Jarvis: {acentuar(texto_fala)}")
-            registrar_chat("jarvis", acentuar(texto_fala), "voz")
-            falar(texto_fala)
-            print(f"   (tempos: transcrever {t_stt:.1f}s | notas {t_notas:.1f}s | pensar {t_llm:.1f}s | acao {t_acao:.1f}s | "
-                  f"voz comecou em {ESPERA_VOZ[0]:.1f}s)")
-            if LLM_STATS and cerebro_atual() == "local":
-                print("   (gemma: carga {carga:.1f}s | prompt {p_tok} tok em {p_seg:.1f}s | resposta {g_tok} tok em {g_seg:.1f}s)".format(**LLM_STATS))
-            conversa_ate = time.time() + _janela_sem_nome()  # janela para continuar sem dizer "Jarvis"
+                time.sleep(1)
     finally:
         if OUVINTE is not None:
             OUVINTE.parar()

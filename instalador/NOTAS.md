@@ -1,4 +1,10 @@
-## Novidades da 1.0.32
+## Novidades da 1.0.33
+
+- **O Jarvis não fecha mais por causa de um erro:** antes, qualquer erro num pedido por voz, ou ao preparar o reconhecimento de fala, fechava tudo sem aviso. Agora ele avisa e continua aberto.
+- **"Tchau" só fecha com o nome:** "Jarvis, tchau". Um "tchau" solto na conversa não fecha mais o Jarvis.
+- **Registro guardado:** ao abrir de novo, o registro da vez anterior fica em `jarvis_log_anterior.txt`.
+
+## Da 1.0.32
 
 - **IA sem chave já no primeiro uso:** quem entra na conta durante a instalação vê "Sua IA já está pronta". Antes, a tela pedia uma chave sem precisar.
 - **Conexão segura conferida pelo Windows:** o Jarvis passa a aceitar os mesmos certificados que o navegador aceita, inclusive com antivírus que inspeciona a internet. Site falso continua recusado.
