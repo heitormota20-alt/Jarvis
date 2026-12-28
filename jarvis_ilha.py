@@ -3568,7 +3568,8 @@ class Ilha(QWidget):
             bx, by, bw = r.right() - 92, r.top() + 34, 66
             p.setPen(_ctxt2())
             p.setFont(fonte(7.5, QFont.DemiBold))
-            p.drawText(QRectF(bx, by - 15, bw + 10, 12), Qt.AlignLeft, "CHUVA")
+            p.drawText(QRectF(bx, by - 15, bw + 10, 12), Qt.AlignLeft,
+                       f"CHUVA {c['chuva_hora']}H" if c.get("chuva_hora") is not None and chuva >= 30 else "CHUVA")
             p.setPen(_ctxt())
             p.setFont(fonte(13, QFont.DemiBold))
             p.drawText(QRectF(bx, by - 2, bw, 22), Qt.AlignLeft | Qt.AlignVCenter, f"{int(chuva)}%")
@@ -8085,10 +8086,7 @@ def _laco_audio(ponte) -> None:
 
 def _buscar_clima():
     jv = _jv()
-    busca = jv._config().get("cidade") or jv.CIDADE_PADRAO
-    geo = json.loads(jv._baixar("https://geocoding-api.open-meteo.com/v1/search?count=1&language=pt&format=json&name="
-                                + urllib.parse.quote_plus(busca)))
-    a = (geo.get("results") or [None])[0]
+    a = jv.cidade_do_usuario()          # None = a pessoa ainda nao disse a cidade: nao mostra a de outra pessoa
     if not a:
         return None
     prev = json.loads(jv._baixar(
@@ -8098,7 +8096,7 @@ def _buscar_clima():
     cod = prev["current"]["weather_code"]
     return {"temp": round(prev["current"]["temperature_2m"]), "codigo": cod, "desc": jv.CODIGOS_CLIMA.get(cod, ""),
             "min": round(prev["daily"]["temperature_2m_min"][0]), "max": round(prev["daily"]["temperature_2m_max"][0]),
-            "cidade": a.get("name", busca)}
+            "cidade": a.get("name", "")}
 
 
 def _buscar_noticia():
@@ -8138,10 +8136,14 @@ def _hotkey(ponte: Ponte) -> None:
         u.RegisterHotKey(None, 6, 0x0002 | 0x0001 | 0x4000, ord("S"))   # Ctrl+Alt+S: selecionar trecho da tela
         u.RegisterHotKey(None, 7, 0x0002 | 0x0001 | 0x4000, ord("R"))   # Ctrl+Alt+R: gravar/encerrar reuniao
         u.RegisterHotKey(None, 8, 0x0002 | 0x0001 | 0x4000, ord("T"))   # Ctrl+Alt+T: traducao lado a lado
+        if not u.RegisterHotKey(None, 9, 0x0002 | 0x0001 | 0x4000, ord("O")):   # Ctrl+Alt+O: falar sem dizer "Jarvis"
+            print("Ctrl+Alt+O ja esta em uso por outro programa: o atalho de falar nao ligou", flush=True)
         msg = wintypes.MSG()
         while u.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
             if msg.message == 0x0312:
-                if msg.wParam == 1:
+                if msg.wParam == 9:
+                    threading.Thread(target=_jv().ouvir_agora, daemon=True).start()
+                elif msg.wParam == 1:
                     ponte.abrir.emit()
                 elif msg.wParam == 4:
                     ponte.abrir.emit()
@@ -8218,7 +8220,8 @@ def _laco_dados(ponte: Ponte) -> None:
                         ultima_capa = capa_url
             except Exception:  # noqa: BLE001
                 pass
-        if agora >= prox["clima"]:
+        if agora >= prox["clima"] or jv.CIDADE_MUDOU.is_set():
+            jv.CIDADE_MUDOU.clear()
             prox["clima"] = agora + 900
             try:
                 c = _buscar_clima()
@@ -9533,6 +9536,9 @@ def iniciar(funcao_jarvis) -> None:
     abrir_chat = QAction("Abrir chat  (Ctrl+Alt+C)")
     abrir_chat.triggered.connect(ponte.abrir.emit)
     menu.addAction(abrir_chat)
+    falar_ja = QAction("Falar com o Jarvis  (Ctrl+Alt+O)")
+    falar_ja.triggered.connect(lambda _c=False: threading.Thread(target=jv.ouvir_agora, daemon=True).start())
+    menu.addAction(falar_ja)
     bandeja.activated.connect(lambda motivo: ponte.abrir.emit() if motivo == QSystemTrayIcon.DoubleClick else None)
     acao_mudo = QAction("Mutar o Jarvis  (Ctrl+Alt+M)")
     acao_mudo.setCheckable(True)

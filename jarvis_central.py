@@ -53,10 +53,12 @@ INDICE_BUSCA = [
     ("Parakeet", "Cérebro", "cerebro", "parakeet nvidia offline preciso"),
     ("Nome do assistente", "Cérebro", "cerebro", "nome chamar jarvis apelido palavra ativacao max"),
     ("Voz do Jarvis", "Voz", "voz", "voz falar fala kokoro edge microsoft dora"),
+    ("Microfone", "Voz", "voz", "microfone mic trocar escolher escutar ouvir headset webcam entrada audio"),
     ("Voz mais grave, aguda, rápida ou lenta", "Voz", "voz", "tom grave aguda velocidade efeito robotico"),
     ("Atalhos rápidos da ilha", "Atalhos", "atalhos", "atalhos apps programas inicio sites"),
     ("Tamanho e posição da ilha", "Visual", "visual", "tamanho escala margem distancia topo posicao"),
     ("Brilho e cor", "Visual", "visual", "brilho cor destaque visual aparencia"),
+    ("Sua cidade (clima)", "Comportamento", "comportamento", "cidade regiao local localizacao clima tempo previsao"),
     ("Esconder em tela cheia", "Comportamento", "comportamento", "tela cheia jogo video esconder"),
     ("Alertas de memória (RAM)", "Comportamento", "comportamento", "ram memoria alerta saude limpeza"),
     ("Atualizar sozinho", "Comportamento", "comportamento", "atualizar atualizacao versao reiniciar"),
@@ -396,6 +398,18 @@ class Central(QWidget):
         self.nome_ia.setPlaceholderText("Jarvis")
         self.nome_ia.setMaxLength(20)
         self.nome_ia.returnPressed.connect(self._salvar_nome_ia)
+        self.cidade_ed = QLineEdit(self)
+        self.cidade_ed.setPlaceholderText("Digite o nome da cidade")
+        self.cidade_ed.setMaxLength(60)
+        self.cidade_ed.returnPressed.connect(self._cidade_salvar)
+        QShortcut(QKeySequence("Escape"), self.cidade_ed, activated=self._cidade_fechar, context=Qt.WidgetShortcut)
+        self.cidade_ed.textChanged.connect(self._cidade_digitou)
+        for tecla, d in (("Down", 1), ("Up", -1)):
+            QShortcut(QKeySequence(tecla), self.cidade_ed, activated=lambda d=d: self._cidade_seta(d), context=Qt.WidgetShortcut)
+        self._cidade_txt = ""       # aviso do cartao "Sua cidade" (procurando, nao achei)
+        self._cidade_sug, self._cidade_pos = [], 0      # cidades que combinam com o que foi digitado, e a marcada
+        self._r_cidade = QRectF()
+        self._mics = [0.0, None]    # quando a lista foi pedida e a lista
         self.rot_nome = QLineEdit(self)
         self.rot_nome.setPlaceholderText("Nome (ex.: Modo estudo)")
         self.rot_passos = QLineEdit(self)
@@ -410,7 +424,7 @@ class Central(QWidget):
         self.rot_a.returnPressed.connect(lambda: self.rot_b.setFocus() if self.rot_b.isVisible() else self._rot_bloco_ok())
         self.rot_b.returnPressed.connect(self._rot_bloco_ok)
         self.rot_frase.textChanged.connect(lambda _t: self.update())     # a dica "Diga: Jarvis, ..." acompanha
-        for c in (self.cb_chave, self.nome_ia, self.rot_nome, self.rot_passos, self.rot_frase, self.rot_hora, self.rot_a, self.rot_b):
+        for c in (self.cb_chave, self.nome_ia, self.cidade_ed, self.rot_nome, self.rot_passos, self.rot_frase, self.rot_hora, self.rot_a, self.rot_b):
             c.setStyleSheet(estilo)
             c.hide()
         self.rot_ed = None          # criador de rotinas aberto: {"antigo", "quando", "blocos", "escolher", "novo", "erro"}
@@ -435,6 +449,13 @@ class Central(QWidget):
                 self.update(self._r_robo.toAlignedRect())
                 if time.time() - getattr(self, "_ult_total", 0.0) < 1.0:
                     return
+            self._ult_total = time.time()
+        elif self.pagina == "voz" and not self.isMinimized():
+            if self._t.interval() != 120:           # so as barrinhas do microfone; a pagina inteira, 1 vez por segundo
+                self._t.setInterval(120)
+            if time.time() - getattr(self, "_ult_total", 0.0) < 1.0 and getattr(self, "_r_mic", None) is not None:
+                self.update(self._r_mic.toAlignedRect())
+                return
             self._ult_total = time.time()
         elif self._t.interval() != 1000:
             self._t.setInterval(1000)
@@ -518,6 +539,8 @@ class Central(QWidget):
         self.busca.setVisible(pagina == "atalhos")
         self.cb_chave.setVisible(False)
         self.nome_ia.setVisible(False)
+        self.cidade_ed.setVisible(False)
+        self._cidade_txt = ""
         self._nome_ok = ""
         self.rot_ed = None
         self._rot_widgets()
@@ -654,6 +677,8 @@ class Central(QWidget):
         self.alvos, self.sliders = [], []
         if self.pagina != "cerebro" and self.cb_chave.isVisible():
             self.cb_chave.hide()
+        if self.pagina != "comportamento" and self.cidade_ed.isVisible():
+            self.cidade_ed.hide()
         if self.pagina != "cerebro" and self.nome_ia.isVisible():
             self.nome_ia.hide()
         ac = self._acento()
@@ -701,6 +726,7 @@ class Central(QWidget):
             self._pg_visual(p, area, ac)
         elif self.pagina == "comportamento":
             self._pg_comportamento(p, area, ac)
+            self._lista_cidades(p)
         elif self.pagina == "cerebro":
             self._pg_cerebro(p, area, ac)
         elif self.pagina == "voz":
@@ -1577,7 +1603,7 @@ class Central(QWidget):
                 pass
         threading.Thread(target=run, daemon=True).start()
 
-    _VOZ_DESC = {"parceiro": "Natural e próximo, do jeito que você aprovou", "formal": "Sério e educado, para o trabalho",
+    _VOZ_DESC = {"parceiro": "Natural e próximo, como um colega", "formal": "Sério e educado, para o trabalho",
                  "robo": "Com efeito metálico, bem Jarvis", "calmo": "Mais lento e tranquilo"}
 
     def _voz_valores(self) -> dict:
@@ -1629,7 +1655,8 @@ class Central(QWidget):
     def _pg_voz(self, p, area, ac) -> None:
         """Rascunho aprovado em 21/12: 4 estilos grandes com ouvir, lista das outras vozes e ajuste fino com barrinhas."""
         jv = _jv()
-        self._cabecalho(p, area, "Voz", "Clique numa voz para usar e ouvir como ela fala. Nada para instalar.")
+        self._cabecalho(p, area, "Voz", "Clique numa voz para usar e ouvir como ela fala.")
+        self._cartao_mic(p, area)
         try:
             atual = jv.voz_atual()
             vozes = list(jv.VOZES.items())
@@ -2346,10 +2373,185 @@ class Central(QWidget):
                     alin=Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap, elide=False)
         return lr
 
+    # --- cartoes no alto da pagina: microfone (Voz) e cidade (Comportamento)
+    def _cartao_topo(self, p, area, rotulo, valor, sub="") -> QRectF:
+        w = (area.width() - 14) / 2
+        r = QRectF(area.right() - w, area.top() - 12, w, 64)
+        self._cartao(p, r, 14)
+        self._rotulo_secao(p, r.left() + 16, r.top() + 11, rotulo, w=120)
+        self._texto(p, QRectF(r.left() + 16, r.top() + 31, r.width() - 32 - 100, 20), valor, 0, BRANCO, fonte=_fm(13, 600))
+        if sub:
+            x = r.left() + 16 + QFontMetrics(_fm(10.5, 500, "mono", 1.1)).horizontalAdvance(rotulo) + 10
+            self._texto(p, QRectF(x, r.top() + 10, r.right() - 116 - x, 18), sub, 0, CINZA2, fonte=_fm(11))
+        return r
+
+    def _mic_lista(self) -> list:
+        """Microfones ligados; pede de novo ao Windows a cada 5 s, fora da tela para nao travar."""
+        if time.time() - self._mics[0] > 5:
+            self._mics[0] = time.time()
+
+            def run():
+                self._mics[1] = _jv().microfones_nomes()
+            threading.Thread(target=run, daemon=True).start()
+        return self._mics[1] or []
+
+    def _cartao_mic(self, p, area) -> None:
+        jv = _jv()
+        lista = self._mic_lista()
+        escolhido = str(_cfg().get("microfone", "") or "")
+        padrao = next((m["nome"] for m in lista if m["padrao"]), "")
+        if escolhido:
+            nome = escolhido
+        elif padrao:
+            nome = padrao
+        else:
+            nome = "Procurando..." if self._mics[1] is None else "Nenhum microfone ligado"
+        sit = {"preparando": "preparando a escuta…", "sem": "não abriu, tentando de novo", "mudo": "mudo",
+               "quieto": "não está chegando som", "ouvindo": "fale: as barras mexem"}[jv.mic_situacao()]
+        if escolhido and lista and not any(jv._nome_mic(escolhido) in jv._nome_mic(m["nome"]) for m in lista):
+            sit = "desligado, uso o padrão"
+        r = self._cartao_topo(p, area, "MICROFONE", nome, sit)
+        nivel = float(jv.NIVEL_MIC[0]) if sit.startswith("fale") else 0.0
+        self._r_mic = r
+        bx = r.right() - 16 - 78
+        p.setPen(Qt.NoPen)
+        for k in range(12):
+            p.setBrush(VERDE if nivel * 12 > k else LINHA)
+            p.drawRoundedRect(QRectF(bx + k * 6.6, r.top() + 10, 4, 8), 1.5, 1.5)
+        self._botao(p, QRectF(r.right() - 16 - 78, r.top() + 27, 78, 27), "Trocar", self._mic_menu, forte=False)
+
+    def _mic_menu(self) -> None:
+        from PySide6.QtGui import QCursor
+        from PySide6.QtWidgets import QMenu
+        lista = self._mics[1] or []
+        atual = str(_cfg().get("microfone", "") or "")
+        padrao = next((m["nome"] for m in lista if m["padrao"]), "")
+        m = QMenu(self)
+        opcoes = [("Padrão do Windows" + (f" ({padrao})" if padrao else ""), "")] + [(d["nome"], d["nome"]) for d in lista]
+        for rot, nome in opcoes:
+            a = m.addAction(rot.replace("&", "&&"))
+            a.setCheckable(True)
+            a.setChecked(nome == atual)
+            a.triggered.connect(lambda _c=False, n=nome: (_jv().definir_microfone(n), self.update()))
+        m.exec(QCursor.pos())
+
+    def _cartao_cidade(self, p, area, cfg) -> None:
+        local = cfg.get("cidade_local") if isinstance(cfg.get("cidade_local"), dict) else {}
+        cidade = str(cfg.get("cidade") or "")
+        if cidade and local.get("name") == cidade and local.get("admin1") and local["admin1"] != cidade:
+            cidade += f", {local['admin1']}"
+        editando = self.cidade_ed.isVisible()
+        r = self._cartao_topo(p, area, "SUA CIDADE", "" if editando else cidade or "Ainda não informada",
+                              "" if editando else self._cidade_txt or "para o clima e a previsão")
+        bt = QRectF(r.right() - 16 - 78, r.top() + 27, 78, 27)
+        if editando:
+            self._r_cidade = r
+            self.cidade_ed.setGeometry(int(r.left() + 12), int(r.top() + 27), int(bt.left() - r.left() - 22), 27)
+            self._botao(p, bt, "Cancelar", self._cidade_fechar, forte=False)
+        else:
+            self._botao(p, bt, "Mudar" if cidade else "Informar", self._cidade_editar, forte=False)
+
+    def _lista_cidades(self, p) -> None:
+        """A lista que abre embaixo do campo: por cima do resto da pagina, um clique salva."""
+        if not self.cidade_ed.isVisible() or not self.cidade_ed.text().strip():
+            return
+        r, itens = self._r_cidade, self._cidade_sug
+        alt = 38.0
+        caixa = QRectF(r.left(), r.bottom() + 6, r.width(), 12 + alt * max(1, len(itens)))
+        for k in range(6, 0, -1):                   # sombra leve
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(20, 28, 19, 7))
+            p.drawRoundedRect(caixa.adjusted(-k, -k + 3, k, k + 3), 14 + k, 14 + k)
+        p.setPen(QPen(LINHA, 1))
+        p.setBrush(QColor("#FFFFFF"))
+        p.drawRoundedRect(caixa, 14, 14)
+        self.alvos.append((caixa.adjusted(0, -6, 0, 0), lambda: None))     # clique na lista nao vaza para os botoes de baixo
+        if not itens:
+            aviso = self._cidade_txt or "Não é do Brasil? Aperte Enter para procurar"
+            self._texto(p, caixa.adjusted(18, 0, -18, 0), aviso, 0, CINZA, fonte=_fm(12.5), alin=Qt.AlignLeft | Qt.AlignVCenter)
+            return
+        for k, c in enumerate(itens):
+            lr = QRectF(caixa.left() + 6, caixa.top() + 6 + k * alt, caixa.width() - 12, alt)
+            if self._sob(lr) or k == self._cidade_pos:
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor("#EEF7D8") if k == self._cidade_pos else QColor("#F6F8F3"))
+                p.drawRoundedRect(lr, 10, 10)
+            f = _fm(13.5, 600)
+            self._texto(p, QRectF(lr.left() + 12, lr.top(), lr.width() - 24, alt), c["name"], 0, BRANCO, fonte=f,
+                        alin=Qt.AlignLeft | Qt.AlignVCenter)
+            x = lr.left() + 12 + QFontMetrics(f).horizontalAdvance(c["name"]) + 10
+            if x < lr.right() - 60:
+                self._texto(p, QRectF(x, lr.top(), lr.right() - 12 - x, alt), c["admin1"], 0, CINZA, fonte=_fm(12.5),
+                            alin=Qt.AlignLeft | Qt.AlignVCenter)
+            self.alvos.append((lr, lambda cc=c: self._cidade_escolher(cc)))
+
+    def _cidade_digitou(self, texto) -> None:
+        import jarvis_cidades
+        self._cidade_txt = ""
+        self._cidade_sug = jarvis_cidades.buscar(texto)
+        self._cidade_pos = 0
+        self.update()
+
+    def _cidade_seta(self, d) -> None:
+        if self._cidade_sug:
+            self._cidade_pos = (self._cidade_pos + d) % len(self._cidade_sug)
+            self.update()
+
+    def _cidade_escolher(self, c) -> None:
+        _jv().definir_cidade("", mostrar=False, lugar=c)
+        self._cidade_fechar()
+        self._cidade_txt = "✓ salva"
+        self.update()
+
+    def _cidade_editar(self) -> None:
+        self._cidade_txt = ""
+        self._cidade_sug = []
+        self.cidade_ed.setText("")
+        self.cidade_ed.show()
+        self.cidade_ed.setFocus()
+        self.update()
+
+    def _cidade_fechar(self) -> None:
+        self.cidade_ed.hide()
+        self._cidade_txt = ""
+        self.update()
+
+    def _cidade_salvar(self) -> None:
+        """Enter: a cidade marcada na lista; se nao ha nenhuma do Brasil, procura no resto do mundo."""
+        texto = self.cidade_ed.text().strip()
+        if not texto:
+            self._cidade_fechar()
+            return
+        if self._cidade_sug:
+            self._cidade_escolher(self._cidade_sug[self._cidade_pos])
+            return
+        self._cidade_txt = "Procurando…"
+        self.update()
+
+        def run():
+            self._cidade_res = _jv().definir_cidade(texto, mostrar=False)
+        self._cidade_res = None
+        threading.Thread(target=run, daemon=True).start()
+        QTimer.singleShot(150, self._cidade_ver)
+
+    def _cidade_ver(self) -> None:
+        if self._cidade_res is None:
+            QTimer.singleShot(150, self._cidade_ver)
+            return
+        ok, fala = self._cidade_res
+        if ok:
+            self.cidade_ed.hide()
+            self._cidade_txt = "✓ salva"
+        else:
+            self._cidade_txt = ("Não encontrei essa cidade. Confira o nome" if "ncontrei" in fala
+                                else "Sem internet para procurar fora do Brasil")
+        self.update()
+
     def _pg_comportamento(self, p, area, ac) -> None:
         """Rascunho aprovado em 21/12: 4 grupos (Personalidade, Ilha na tela, Desempenho, Ditado e alarmes)."""
         self._cabecalho(p, area, "Comportamento", "Como o Jarvis age e fala. Tudo vale na hora.")
         cfg = _cfg()
+        self._cartao_cidade(p, area, cfg)
         il = self.ilha
 
         def lig(chave, padrao=True):

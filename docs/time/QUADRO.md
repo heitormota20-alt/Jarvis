@@ -16,6 +16,15 @@ Ao juntar algo na main, anote no status a data do OK do Heitor (ex.: "na main, O
 - [ ] Case para o Behance · não começado
 
 ## Programador
+- [ ] 2026-12-28 · Instalador 1.0.34 com tudo de hoje, atualizador que insiste e modelo de voz certo em PC fraco · branch `instalador-1.0.34` · em teste no Windows do GitHub
+- [ ] 2026-12-28 · Deezer: "toca X no Deezer" pelo programa do PC · branch `deezer` · na main, pedido pelo Heitor; falta validar com conta de verdade
+- [ ] 2026-12-28 · Ctrl+Alt+O: falar com o Jarvis sem dizer o nome · branch `atalho-falar` · na main, pedido pelo Heitor; falta validar no PC
+- [ ] 2026-12-28 · Clima: chance de chuva só das próximas horas, com o horário · branch `clima-chuva` · na main, falta validar no PC
+- [ ] 2026-12-28 · Cidade: lista enquanto digita, aceita qualquer jeito de escrever · branch `cidade-lista` · na main, pedido pelo Heitor; falta validar no PC
+- [ ] 2026-12-28 · Escolher o microfone (Central > Voz) e áudio sem módulo extra · branch `microfone-e-cidade` · na main, pedido pelo Heitor; falta validar no PC
+- [ ] 2026-12-28 · Clima com a cidade de quem usa (Central > Comportamento) · branch `cidade-do-usuario` · na main (`a3720df`), pedido pelo Heitor; falta validar no PC
+- [x] 2026-12-28 · Voz baixa do nosso endereço · branch `voz-endereco-nosso` · na main (`5239df5`); confirmado pelo Heitor no PC do cliente
+- [ ] 2026-12-28 · Foco, timers e rotinas sem esperar a voz; erros claros · branch `erros-claros` · na main (`ac37e90`); pedidos confirmados no PC do cliente, falta o foco
 - [ ] 2026-12-28 · Instalador 1.0.33: erro num pedido não fecha mais o Jarvis · branch `ilha-nao-fecha` · na main em 28/12, urgência no PC do cliente; falta validar no PC
 - [ ] 2026-12-28 · Instalador 1.0.32: certificado pelo Windows e IA sem chave no primeiro uso · branch `instalador-1.0.32` · na main em 28/12, pedido pelo Heitor; passou no Windows do GitHub; falta validar no PC
 - [ ] 2026-12-26 · Instalador 1.0.31 com versões fixas das bibliotecas · branch `instalador-1.0.31` · publicado em 26/12 (`9a6020d`), autorizado pelo Heitor (só consertos, se passar nos testes); passou no Windows do GitHub e nos testes do QA; falta validar no PC

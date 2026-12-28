@@ -307,7 +307,7 @@ def rotinas_enviar(lista: list, alterado: float) -> None:
 # Entrou em outro PC com a mesma conta: o Jarvis ja vem com nome, voz, cerebro (e as chaves de IA), conexoes e frases.
 # Ficam SO no PC: senha de app do Gmail, WhatsApp (WAHA), token do Claude Code, login do Google e caminhos de pastas.
 CONFIG_CHAVES = {"usuario_nome", "objetivos", "acento", "voz", "efeito", "tom", "sarcasmo", "cerebro", "cerebro_reserva_local",
-                 "gemini_api_key", "groq_api_key", "openai_api_key", "anthropic_api_key", "cidade", "frases", "contagens",
+                 "gemini_api_key", "groq_api_key", "openai_api_key", "anthropic_api_key", "cidade", "cidade_local", "frases", "contagens",
                  "ditado", "abaixar_musica", "abaixar_musica_nivel", "trocar_ia_sozinho", "trocar_microfone_sozinho",
                  "agenda_ics", "assistente_nome", "nome_assistente", "atualizar_sozinho", "prints_esconder", "vidro"}
 CONFIG_PREFIXOS = ("voz_", "velocidade_", "tom_", "modelo_", "alarme_", "trello_", "todoist_", "spotify_", "ilha_", "mascote_")

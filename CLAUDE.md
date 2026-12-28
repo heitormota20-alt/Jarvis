@@ -559,3 +559,29 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   código 0 e nada no log. Agora cada pedido tem o próprio try, `falar` nunca derruba a escuta, o Whisper tenta de novo se não carregar, e
   erro fora disso só avisa na ilha. "Tchau"/"sair" só fecham com o nome. `jarvis_silencioso.cmd` guarda `jarvis_log_anterior.txt`. A causa
   exata naquele PC não foi confirmada (falta o log). Teste com microfone simulado: ramo `teste-abertura` (não publica). Falta validar no PC.
+- [ ] **PC do cliente, 28/12** (na main; voz e pedidos confirmados lá pelo dono):
+  - `erros-claros` (`ac37e90`): foco dava "Deu erro ao executar: 'foco'" porque hábitos, timers, rotinas e agenda só ligavam depois de a voz
+    carregar. Agora `_ligar_servicos()` roda antes; `_erro_claro` troca o texto técnico (fica só no log); `_abrir_atalho` abre programas do menu
+    Iniciar sem PowerShell.
+  - `voz-endereco-nosso` (`5239df5`): o Hugging Face recusava o modelo de voz (429). `modelo_whisper()` baixa do release `modelos-de-voz` deste
+    repositório (pré-lançamento, **não apagar**), confere o sha256 e continua download interrompido; o Hugging Face virou reserva.
+  - `cidade-do-usuario` (`a3720df`): sem cidade fixa. Central > Comportamento > "Sua cidade" ou "minha cidade é X, UF" (`definir_cidade`,
+    `cidade_local`). Sem cidade, o Jarvis pergunta em vez de inventar.
+  - `microfone-e-cidade`: Central > Voz > "Microfone" (lista, nível ao vivo, troca na hora: `definir_microfone`, `Ouvinte._trocar_agora`). O ditado e
+    a reunião usam o mesmo microfone. `listar_audio`/`trocar_audio_id` falam direto com o Windows (pycaw), sem o módulo AudioDeviceCmdlets.
+    Testado num Windows com áudio virtual (ramo `teste-abertura`); falta validar no PC com dois microfones.
+  - `cidade-lista`: em "Sua cidade" a pessoa digita e escolhe numa lista. `jarvis_cidades.py` tem os 5.570 municípios com a posição (MIT, sem internet) e aceita
+    qualquer jeito de escrever, inclusive com erro (`buscar`, `exata`; `--autoteste`). A voz usa a mesma lista; outros países vão pelo Open-Meteo.
+  - `clima-chuva`: a chance de chuva era a do dia inteiro, com a madrugada que já passou (91% às 16h49, pico à 1h). `chuva_que_vem` usa as horas que faltam,
+    diz a hora do pico e só fala do guarda-chuva se for das 7h às 23h; o cartão mostra "CHUVA 17H". A fonte continua o Open-Meteo. Falta validar no PC.
+  - `atalho-falar`: Ctrl+Alt+O (de "ouvir") abre a escuta na hora, sem dizer "Jarvis" (`ouvir_agora`, `FALAR_ATE`, 15 s; também na bandeja). Corta a fala em
+    andamento, desliga o mudo e joga fora o que o microfone pegou antes. Ctrl+Alt+J continua abrindo a conversa. O Ctrl+Alt+Espaço não voltou porque
+    o dono já tinha tirado ele na 1.0.25. Falta validar no PC.
+  - `deezer`: "toca X no Deezer" (música, artista, álbum, playlist, favoritas, Flow). A API do Deezer não aceita apps novos, então `jarvis_deezer.py` abre a busca do
+    programa (`deezer://`) e aperta o Tocar pela acessibilidade do Windows, num processo à parte. O Deezer só mostra os botões se abrir com
+    `--force-renderer-accessibility`: se já estava aberto sem isso, o Jarvis pergunta antes de fechar e reabrir. Sem senha, cookie nem chave. Sem o Spotify
+    conectado e com o Deezer instalado, "toca X" vai para o Deezer. Testado até a tela de login e, na versão web (mesma tela), até apertar o Tocar;
+    **o som com conta de verdade, as favoritas e o Flow faltam validar no PC**. O log mostra "[deezer]" quando não acha o botão.
+  - Clima do Google: a Weather API exige conta de cobrança (cartão). O dono decide; a chave ficaria no Supabase, nunca no app.
+  - `instalador-1.0.34`: instalador com tudo acima. O atualizador insiste até 3 vezes quando o GitHub responde 503/429 (só chega com instalador novo) e, sem placa
+    NVIDIA (`_tem_nvidia`), a voz escolhe o modelo antes de baixar (o PC fraco não baixa mais o "small" à toa).
