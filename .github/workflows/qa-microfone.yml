@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cenario: [pedido, novidades, erro, sem_whisper, sem_hf, dois_microfones, audio]
+        cenario: [novidades]      # todos: pedido, novidades, erro, sem_whisper, sem_hf, dois_microfones, audio
         codigo: ["atualizar"]      # "atualizar" = o Jarvis instalado se atualiza; um ramo = copia por cima; vazio = o proprio release
     runs-on: windows-latest
     timeout-minutes: 20

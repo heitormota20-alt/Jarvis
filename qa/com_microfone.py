@@ -17,7 +17,7 @@ import builtins  # noqa: E402
 PRONTO = [0.0]
 FALAS = {"pedido": ["Jarvis, que horas são?", "Jarvis, quanto é quinze por cento de dois mil e quatrocentos?", "Jarvis, me conta uma curiosidade.",
                     "Jarvis, abre o Bloco de Notas.", "Jarvis, toca minha playlist favorita no Spotify."],
-         "novidades": ["Jarvis, minha cidade é Salmourão, São Paulo.", "Jarvis, como está o clima hoje?", "Jarvis, modo foco de cinco minutos.",
+         "novidades": ["Jarvis, minha cidade é Campinas.", "Jarvis, como está o clima hoje?", "Jarvis, modo foco de cinco minutos.",
                        "Jarvis, me lembra de beber água a cada quarenta minutos.", "Jarvis, timer de dois minutos."],
          "sem_hf": ["Jarvis, que horas são?"] * 2,
          "dois_microfones": ["Jarvis, que horas são?", "Jarvis, quanto é dez mais cinco?", "Jarvis, que dia é hoje?"],
