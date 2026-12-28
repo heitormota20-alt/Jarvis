@@ -1,0 +1,4 @@
+[Mon 12/28/2026 21:06:17.72] iniciando --ilha --sem-setup 
+Nao encontrei microfone: Error querying device -1
+Atalhos antigos do Jarvis corrigidos: Inicio com o Windows criado
+   nao achei o Ollama instalado neste PC
