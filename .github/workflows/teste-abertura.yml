@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        qual: [main, voz-endereco-nosso]
+        qual: [cidade-do-usuario]
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -25,4 +25,5 @@ jobs:
         run: |
           pip install -q -r jv\requirements.txt
           $env:PYTHONIOENCODING = "utf-8"
-          python instalador\testar_voz.py jv
+          python instalador\testar_cidade.py (Resolve-Path jv) --real
+          python instalador\testar_audio.py
