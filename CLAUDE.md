@@ -583,3 +583,4 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
     conectado e com o Deezer instalado, "toca X" vai para o Deezer. Testado até a tela de login e, na versão web (mesma tela), até apertar o Tocar;
     **o som com conta de verdade, as favoritas e o Flow faltam validar no PC**. O log mostra "[deezer]" quando não acha o botão.
   - Clima do Google: a Weather API exige conta de cobrança (cartão). O dono decide; a chave ficaria no Supabase, nunca no app.
+  - `que-horas`: em PC simples o modelo de voz leve escreve "que aora são"; `_resposta_hora` agora aceita, em vez de mandar para o cérebro.

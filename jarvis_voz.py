@@ -6086,7 +6086,8 @@ def _resposta_hora(t: str):
     if len(t) > 60:
         return None   # frase inteira tem que bater: "que horas sao em Toquio" continua com o cerebro
     agora = dt.datetime.now()
-    if re.fullmatch(r"(?:me )?(?:diz |fala |ve )?(?:que|quais?) (?:horas?|hora) (?:sao|e|tem|ta|esta)(?: agora)?|"
+    # "aora", "ora": o modelo de voz leve (PC simples) escreve "horas" assim
+    if re.fullmatch(r"(?:me )?(?:diz |fala |ve )?(?:que|quais?) (?:a ?)?h?oras? (?:sao|e|tem|ta|esta)(?: agora)?|"
                     r"(?:me )?(?:diz|fala) (?:as|a) horas?(?: agora)?|horas,? por favor", t):
         _ui("hora_card", "")
         return f"São {_hora_falada(agora)}." if agora.hour != 1 else f"É 1 hora{'' if agora.minute == 0 else f' e {agora.minute:02d}'}."
