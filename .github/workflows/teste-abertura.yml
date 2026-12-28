@@ -3,7 +3,7 @@ on:
   push:
     branches: [teste-abertura]
 permissions:
-  contents: read
+  contents: write
 jobs:
   abertura:
     runs-on: windows-latest
@@ -24,3 +24,14 @@ jobs:
           Copy-Item jv\jarvis_*.py "$env:LOCALAPPDATA\Programs\Jarvis" -Force
       - shell: powershell
         run: .\instalador\abrir_com_microfone.ps1 -Cenario atalho
+  deezer:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: .\instalador\testar_deezer.ps1
+      - shell: bash
+        run: |
+          git checkout -q --orphan teste-fotos; git rm -rqf --cached . ; git add -f fotos
+          git -c user.name=teste -c user.email=teste@users.noreply.github.com commit -qm "Fotos do teste"; git push -qf origin teste-fotos

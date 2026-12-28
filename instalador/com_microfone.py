@@ -21,9 +21,9 @@ FALAS = {"pedido": ["Jarvis, que horas são?", "Jarvis, quanto é quinze por cen
          "erro": ["Jarvis, quanto é quinze por cento de dois mil e quatrocentos?"] * 3}.get(cenario, [])
 QUANDO = []
 if cenario == "atalho":      # (segundos, aperta o atalho antes?, frase)
-    ROTEIRO = [(35, False, "Que horas são?"), (60, True, "Que horas são?"), (90, False, "Jarvis, quais são as notícias?"),
+    ROTEIRO = [(35, False, "Me diz que horas são agora."), (60, True, "Me diz que horas são agora."), (90, False, "Jarvis, quais são as notícias?"),
                (112, True, "Quanto é quinze por cento de dois mil e quatrocentos?"), (150, True, "Jarvis, que dia é hoje?"),
-               (185, False, "Que horas são?")]
+               (185, False, "Me diz que horas são agora.")]
     FALAS, QUANDO = [f for _, _, f in ROTEIRO], [t for t, _, _ in ROTEIRO]
 
 
