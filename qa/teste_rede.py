@@ -72,8 +72,10 @@ url = antivirus(pasta)                             # antes do jarvis_rede: o ser
 raiz = os.path.join(pasta, "raiz.cer")
 sem = subprocess.run(["certutil", "-addstore", "-f", "Root", raiz], capture_output=True, text=True, errors="replace")
 print("raiz de teste no Windows:", "ok" if sem.returncode == 0 else sem.stdout[-200:])
-r = abre(url)
-print("AVISO   sem o conserto, com o antivirus de teste -", str(r)[:170])
+# num processo a parte: o urllib guarda a conexao da 1a vez, e o teste de baixo tem que comecar do zero, como no Jarvis
+r = subprocess.run([sys.executable, "-c", "import sys,urllib.request as u\ntry: u.urlopen(sys.argv[1], timeout=20); print('aceito')\n"
+                    "except Exception as e: print(e)", url], capture_output=True, text=True, errors="replace")
+print("AVISO   sem o conserto, com o antivirus de teste -", (r.stdout or r.stderr).strip()[:170])
 subprocess.run(["certutil", "-delstore", "Root", "QA Jarvis Antivirus"], capture_output=True)
 
 import jarvis_rede  # noqa: E402
