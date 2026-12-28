@@ -4,7 +4,7 @@ name: QA Windows
 on:
   push:
     branches: [qa-windows]
-    paths-ignore: [".github/workflows/**", "qa/conferir_instalado.ps1"]
+    paths-ignore: [".github/workflows/**", "qa/conferir_instalado.ps1", "qa/com_microfone.py", "qa/abrir_com_microfone.ps1"]
 
 permissions:
   contents: read
