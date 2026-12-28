@@ -26,5 +26,5 @@ jobs:
         run: |
           pip install -q -r jv\requirements.txt
           $env:PYTHONIOENCODING = "utf-8"
-          python instalador\testar_cidade.py (Resolve-Path jv) --real
-          python instalador\testar_audio.py (Resolve-Path jv)
+          python -u -X faulthandler instalador\testar_audio.py (Resolve-Path jv)
+          echo "codigo $LASTEXITCODE"

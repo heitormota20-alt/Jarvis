@@ -42,4 +42,4 @@ for d in v.listar_audio("Playback", forcar=True):
     print("SAIDA", d["nome"], v.trocar_audio_id(d["id"]), [x["nome"] for x in v.listar_audio("Playback", forcar=True) if x["padrao"]])
 print("voz:", v.executar_acao({"tipo": "audio_trocar", "destino": "cable", "entrada": True}))
 print(v.executar_acao({"tipo": "audio_status", "entrada": True}))
-print("FIM"); os._exit(0)
+print("FIM"); sys.stdout.flush(); os._exit(0)
