@@ -563,7 +563,7 @@ Quando o usuario pedir algo que uma acao resolve, preencha "acao". As acoes poss
 5. {"tipo":"tocar_spotify","busca":"playlist" ou "artista" ou "musica" ou "album" ou "curtidas","consulta":"nome do que tocar"} - toca no Spotify. Use quando o usuario pedir para tocar/reproduzir musica, playlist ou artista e nao disser outro lugar. Verbos como tocar, reproduzir, colocar, botar significam a mesma coisa. Para "minhas musicas favoritas/curtidas/playlist de favoritos" use busca "favoritas".
 6. {"tipo":"tocar_youtube","consulta":"o que tocar","playlist":true ou false} - toca no YouTube, so quando o usuario pedir YouTube.
 
-7. {"tipo":"clima","cidade":"nome da cidade ou vazio para a cidade do usuario","quando":"hoje" ou "amanha"} - previsao do tempo.
+7. {"tipo":"clima","cidade":"nome da cidade ou vazio para a cidade do usuario","quando":"hoje" ou "amanha"} - previsao do tempo. Quando ele disser em que cidade mora ou esta ("moro em Salmourao", "estou em Salmourao, nao em Campinas"), use {"tipo":"minha_cidade","cidade":"nome, estado se ele disser"} para guardar.
 8. {"tipo":"noticias","assunto":"geral" ou "tecnologia" ou "jogos" ou "economia" ou "esportes" ou "mundo"} - principais manchetes.
 9. {"tipo":"resumo_dia"} - bom dia completo: clima, compromissos de hoje, noticias de tecnologia e de jogos. Nas acoes 7, 8 e 9 o resultado e lido automaticamente; em "fala" diga apenas algo curto como "Um instante.".
 
@@ -1023,8 +1023,14 @@ def tocar_youtube(acao):
 
 
 # ------------------------------------------------------------ clima e noticias
-CIDADE_PADRAO = "São Bernardo do Campo"  # troque com "cidade" em jarvis_config.json
-ACOES_COM_RESPOSTA = {"futebol", "calc", "volume_app","whatsapp", "todoist", "clima", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
+SEM_CIDADE = "Ainda nao sei a sua cidade. Me diga, por exemplo: minha cidade é Campinas."
+_CIDADE_PEND = [0.0]          # perguntou a cidade agora ha pouco: a proxima resposta curta e o nome dela
+_UFS = {"ac": "acre", "al": "alagoas", "ap": "amapa", "am": "amazonas", "ba": "bahia", "ce": "ceara", "df": "distrito federal",
+        "es": "espirito santo", "go": "goias", "ma": "maranhao", "mt": "mato grosso", "ms": "mato grosso do sul",
+        "mg": "minas gerais", "pa": "para", "pb": "paraiba", "pr": "parana", "pe": "pernambuco", "pi": "piaui",
+        "rj": "rio de janeiro", "rn": "rio grande do norte", "rs": "rio grande do sul", "ro": "rondonia", "rr": "roraima",
+        "sc": "santa catarina", "sp": "sao paulo", "se": "sergipe", "to": "tocantins"}
+ACOES_COM_RESPOSTA = {"futebol", "calc", "volume_app","whatsapp", "todoist", "clima", "minha_cidade", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
 SEM_ESPERA = {"todoist", "resumo_dia", "habito", "rotina", "memoria", "chat", "claude_perm", "versao", "letra_notch", "trocar_voz", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler"}  # nao precisam do "Um instante"  # o resultado delas e falado em voz alta
 
 CODIGOS_CLIMA = {
@@ -1088,15 +1094,69 @@ def montar_fala_clima(nome: str, prev: dict, quando: int) -> str:
     return " ".join(partes)
 
 
+def achar_cidade(texto: str):
+    """'Salmourão', 'Salmourão SP' ou 'Salmourão, São Paulo' -> lugar da busca (nome, estado, latitude, longitude) ou None."""
+    texto = (texto or "").strip(" .,;!?")
+    nome, uf = texto, ""
+    m = re.fullmatch(r"(.+?)(?:\s*[,/(-]\s*|\s+)([A-Za-z]{2})\)?", texto)
+    if m and m.group(2).lower() in _UFS:
+        nome, uf = m.group(1), _UFS[m.group(2).lower()]
+    else:
+        m = re.fullmatch(r"(.+?)\s*[,/(-]\s*([^,/()-]+)\)?", texto)
+        if m and _sem_acento(m.group(2)).strip() in _UFS.values():
+            nome, uf = m.group(1), _sem_acento(m.group(2)).strip()
+    geo = json.loads(_baixar(
+        "https://geocoding-api.open-meteo.com/v1/search?count=10&language=pt&format=json&name="
+        + urllib.parse.quote_plus(nome)))
+    achados = geo.get("results") or []
+    if uf:
+        return next((a for a in achados if _sem_acento(a.get("admin1") or "") == uf), None)
+    return achados[0] if achados else None
+
+
+def cidade_do_usuario():
+    """O lugar que a pessoa informou, ou None se ela ainda nao disse (nunca inventa uma cidade)."""
+    cfg = _config()
+    local = cfg.get("cidade_local")
+    if isinstance(local, dict) and "latitude" in local and local.get("name") == cfg.get("cidade"):
+        return local
+    return achar_cidade(cfg["cidade"]) if cfg.get("cidade") else None
+
+
+def definir_cidade(texto: str):
+    """'minha cidade e Salmourao': confere se existe e guarda para o clima."""
+    try:
+        a = achar_cidade(texto)
+    except Exception as e:  # noqa: BLE001
+        return False, f"Nao consegui conferir a cidade agora: {_motivo(e)}."
+    if not a:
+        _CIDADE_PEND[0] = time.time()
+        return False, f"Nao encontrei a cidade {texto}. Pode repetir com o estado? Por exemplo: Campinas, SP."
+    _CIDADE_PEND[0] = 0.0
+    cfg = _config()
+    cfg["cidade"] = a["name"]
+    cfg["cidade_local"] = {k: a.get(k) for k in ("name", "admin1", "latitude", "longitude")}
+    _salvar_config(cfg)
+    CIDADE_MUDOU.set()                # a ilha busca o clima de novo na hora
+    onde = a["name"] + (f", {a['admin1']}" if a.get("admin1") and a["admin1"] != a["name"] else "")
+    ok, fala, cartao = _consultar_clima()
+    if ok:
+        mostrar_clima(cartao)
+    return True, f"Pronto, sua cidade agora é {onde}." + (f" {fala}" if ok else "")
+
+
+CIDADE_MUDOU = threading.Event()
+
+
 def _consultar_clima(cidade: str = "", quando: str = "hoje"):
     """(ok, fala, cartao). O cartao alimenta o widget de clima da ilha."""
     dia = 1 if "amanha" in _sem_acento(str(quando)) else 0
-    busca = (cidade or "").strip() or _config().get("cidade") or CIDADE_PADRAO
+    busca = (cidade or "").strip()
+    if not busca and not _config().get("cidade"):
+        return False, SEM_CIDADE, None
     try:
-        geo = json.loads(_baixar(
-            "https://geocoding-api.open-meteo.com/v1/search?count=1&language=pt&format=json&name="
-            + urllib.parse.quote_plus(busca)))
-        achado = (geo.get("results") or [None])[0]
+        achado = achar_cidade(busca) if busca else cidade_do_usuario()
+        busca = busca or str(_config().get("cidade"))
         if not achado:
             return False, f"Nao encontrei a cidade {busca}.", None
         prev = json.loads(_baixar(
@@ -1128,6 +1188,8 @@ def mostrar_clima(cartao) -> None:
 
 def obter_clima(cidade: str = "", quando: str = "hoje"):
     ok, fala, cartao = _consultar_clima(cidade, quando)
+    if fala == SEM_CIDADE:
+        _CIDADE_PEND[0] = time.time()
     if ok:
         mostrar_clima(cartao)
     return ok, fala
@@ -3991,7 +4053,7 @@ def resumo_dia():
     partes = []
     if ok_c:
         mostrar_clima(cartao_clima)       # o cartao aparece na ilha enquanto ele fala do tempo
-    partes.append(clima if ok_c else "Nao consegui consultar o clima agora.")
+    partes.append(clima if ok_c or clima == SEM_CIDADE else "Nao consegui consultar o clima agora.")
     if tem_agenda:
         partes.append(agenda if ok_a else "Nao consegui ler a sua agenda agora.")
     else:
@@ -5686,6 +5748,17 @@ def atalho_direto(fala: str):
                 r"\b(musica|faixa|som|spotify|video)\b", t) and len(t.split()) <= 5:
             noticias_proxima()
             return "", {"tipo": "nada"}           # sem "ta na mao": a proxima noticia ja comeca
+    # a cidade da pessoa (para o clima)
+    m = re.search(r"\b(?:minha cidade (?:agora )?(?:e|eh|fica em)|(?:eu )?moro (?:em|no|na)|"
+                  r"(?:muda|mude|troca|troque|coloca|coloque) (?:a )?(?:minha )?cidade (?:para|pra|em))\s+(.{2,50})$", _sem_acento(fala))
+    if m:
+        return f"{ok} Um instante.", {"tipo": "minha_cidade", "cidade": fala[m.start(1):].strip(" .!?")}
+    if time.time() - _CIDADE_PEND[0] < 90:
+        _CIDADE_PEND[0] = 0.0
+        resp = re.sub(r"(?i)^\s*(?:(?:eu )?(?:estou|to|tô|tou|fico|é|e) (?:em |no |na )?|em )", "", fala).strip(" .!?")
+        if 2 <= len(resp) <= 50 and len(resp.split()) <= 6 and not re.search(
+                r"\b(" + _VERBO_PEDIDO + r"|cancela|esquece|deixa|nao|que|qual|quanto|clima|tempo)\b", _sem_acento(resp)):
+            return f"{ok} Um instante.", {"tipo": "minha_cidade", "cidade": resp}
     # resumo do dia, clima e noticias
     if re.search(r"\b(resumo do dia|resumo da manha|resumo de hoje|briefing|como esta meu dia|o que tem pra hoje)\b", t):
         return f"{ok} Um instante.", {"tipo": "resumo_dia"}
@@ -6145,6 +6218,8 @@ def executar_acao(acao):
             url = base + urllib.parse.quote_plus(termo)
             _abrir_url(url)
             return True, url
+        if tipo == "minha_cidade":
+            return definir_cidade(str(acao.get("cidade") or ""))
         if tipo == "clima":
             return obter_clima(str(acao.get("cidade", "")), str(acao.get("quando", "hoje")))
         if tipo == "calc":

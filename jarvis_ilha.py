@@ -8085,10 +8085,7 @@ def _laco_audio(ponte) -> None:
 
 def _buscar_clima():
     jv = _jv()
-    busca = jv._config().get("cidade") or jv.CIDADE_PADRAO
-    geo = json.loads(jv._baixar("https://geocoding-api.open-meteo.com/v1/search?count=1&language=pt&format=json&name="
-                                + urllib.parse.quote_plus(busca)))
-    a = (geo.get("results") or [None])[0]
+    a = jv.cidade_do_usuario()          # None = a pessoa ainda nao disse a cidade: nao mostra a de outra pessoa
     if not a:
         return None
     prev = json.loads(jv._baixar(
@@ -8098,7 +8095,7 @@ def _buscar_clima():
     cod = prev["current"]["weather_code"]
     return {"temp": round(prev["current"]["temperature_2m"]), "codigo": cod, "desc": jv.CODIGOS_CLIMA.get(cod, ""),
             "min": round(prev["daily"]["temperature_2m_min"][0]), "max": round(prev["daily"]["temperature_2m_max"][0]),
-            "cidade": a.get("name", busca)}
+            "cidade": a.get("name", "")}
 
 
 def _buscar_noticia():
@@ -8218,7 +8215,8 @@ def _laco_dados(ponte: Ponte) -> None:
                         ultima_capa = capa_url
             except Exception:  # noqa: BLE001
                 pass
-        if agora >= prox["clima"]:
+        if agora >= prox["clima"] or jv.CIDADE_MUDOU.is_set():
+            jv.CIDADE_MUDOU.clear()
             prox["clima"] = agora + 900
             try:
                 c = _buscar_clima()
