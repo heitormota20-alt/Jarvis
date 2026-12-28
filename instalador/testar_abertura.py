@@ -63,8 +63,33 @@ SEM_SOM = falas("raise RuntimeError('PC sem saida de som (simulado)')", "Jarvis,
 ERRO = falas("pass", "Jarvis, que horas são?", "ERRO", "Jarvis, que dia é hoje?")
 TCHAU = falas("pass", "Jarvis, que horas são?", "Tchau.", "Jarvis, que dia é hoje?")
 TCHAU2 = falas("pass", "Jarvis, que horas são?", "Jarvis, tchau.")
+PEDIDOS = """
+import threading, time, json, subprocess
+def pedir():
+    time.sleep(25)
+    m = sys.modules.get("jarvis_voz") or sys.modules["__main__"]
+    m.perguntar = lambda msgs: json.dumps({"fala": "Beleza.", "acao": [{"tipo": "abrir_app", "alvo": "Firefox"}, {"tipo": "habito", "op": "foco_iniciar", "min": "5 minutos"}]})
+    rc = m.registrar_chat
+    m.registrar_chat = lambda q, t, *a, **k: (print("### CHAT", q, "->", t, flush=True), rc(q, t, *a, **k))[1]
+    fim = m._ui
+    m._ui = lambda *a, **k: (print("### ALARME", a, flush=True) if a and a[0] == "alarme" else None, fim(*a, **k))[1]
+    for f in ("Abra o firefox no google chrome e coloue no modo foco de 5 mintuso", "modo foco de 5 mintuso", "abre o Firefox",
+              "quanto eu bebi de agua hoje", "timer de 5 segundos", "abre o bloco de notas", "me lembra de tomar agua a cada 40 minutos"):
+        t = time.time()
+        try: m.processar_texto(f)
+        except BaseException as e: print("### EXC", repr(e), flush=True)
+        print("### levou %.1f s" % (time.time() - t), flush=True)
+        time.sleep(2)
+    time.sleep(8)
+    print("### firefox aberto:", "firefox.exe" in subprocess.run(["tasklist"], capture_output=True, text=True).stdout, flush=True)
+threading.Thread(target=pedir, daemon=True).start()
+"""
+SEM_MIC = """
+def _sem(*a, **k): raise RuntimeError("sem microfone (simulado)")
+sd.query_devices = _sem; sd.InputStream = _sem
+"""
 open(os.path.join(P, "jarvis_config.json"), "w").write('{"atualizar_sozinho": false, "usuario_nome": "Teste"}')
-for nome, extra, seg in (("modelo de voz nao baixa", SEM_MODELO, 60), ("PC sem saida de som", SEM_SOM, 75), ("erro no meio de um pedido", ERRO, 75), ("tchau sem o nome", TCHAU, 75), ("Jarvis, tchau (tem de fechar)", TCHAU2, 75), ("reconhecimento de verdade, com ruido", MIC, 150)):
+for nome, extra, seg in (("pedidos escritos sem o modelo de voz", SEM_MODELO + PEDIDOS, 150), ("pedidos escritos sem microfone", SEM_MIC + PEDIDOS, 150), ("pedidos falados", falas("pass", "Jarvis, que horas são?", "Jarvis, modo foco de 5 minutos", "Jarvis, abre o Firefox"), 90)):
     log = open("saida.txt", "wb")
     p = subprocess.Popen([sys.executable, "-u", "-c", COMUM % (P, P, extra, P)], stdout=log, stderr=subprocess.STDOUT, env=ENV)
     t = time.time()
@@ -74,5 +99,5 @@ for nome, extra, seg in (("modelo de voz nao baixa", SEM_MODELO, 60), ("PC sem s
     print(f"=== {nome}: " + ("ABERTO depois de %d s" % seg if cod is None else f"FECHOU em {time.time() - t:.0f} s, codigo {cod}"), flush=True)
     p.kill()
     log.close()
-    print(open("saida.txt", encoding="utf-8", errors="replace").read()[-2500:], flush=True)
+    print(open("saida.txt", encoding="utf-8", errors="replace").read()[-7000:], flush=True)
     time.sleep(3)

@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        qual: [v1.0.32, ilha-nao-fecha]
+        qual: [v1.0.33, erros-claros]
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
