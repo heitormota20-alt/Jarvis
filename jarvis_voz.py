@@ -10,6 +10,7 @@ v3: o Jarvis agora executa acoes no PC (abrir programas e sites, pesquisar no
 Google/YouTube, controlar musica e volume). So existem as acoes listadas em
 ACOES; ele nao roda comandos livres.
 """
+import jarvis_rede  # noqa: F401  (antes de tudo que usa a rede: certificados pelo Windows)
 import base64
 import os
 

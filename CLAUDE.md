@@ -540,7 +540,7 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   volta para o Inicio, e antes do Inicio vem a ultima. Falta validar no PC.
 - [ ] **Página Atalhos sai da ilha** (branch `sem-pagina-atalhos`, 26/12, pedido do dono): `_menu` deixa de fora "atalhos" (como "chat"); os
   atalhos continuam em Central > Atalhos e no cartão "Atalhos" da página Ajustes. Falta validar no PC.
-- [ ] **Instalador 1.0.31** (branch `instalador-1.0.31`, 26/12, autorizado pelo dono para a viagem, só consertos): `requirements.txt` com
+- [ ] **Instalador 1.0.31** (branch `instalador-1.0.31`, publicado em 26/12, autorizado pelo dono para a viagem, só consertos): `requirements.txt` com
   versões fixas (em 5 dias o kokoro-onnx e o edge-tts já tinham mudado sozinhos); a etapa `-SoBase` usa as mesmas versões; `pypdfium2`
   já vem instalado e `_instalar_pacote` usa o `uv.exe` da pasta (PC novo não tem uv nem pip). Para atualizar uma biblioteca, troque a
   versão e rode o teste do branch `teste-instalador-limpo` (não publica). Falta validar no PC.
@@ -549,3 +549,8 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   lado, troca e, se um falhar, devolve os outros e não grava a versão (tenta de novo na próxima). `python jarvis_atualizar.py
   --autoteste` simula arquivo em uso e queda de internet. O atualizador não atualiza a si mesmo: só chega aos PCs com um
   instalador novo. Falta validar no PC.
+- [ ] **Certificado pelo Windows e IA sem chave no primeiro uso** (branch `instalador-1.0.32`, 28/12): num PC novo a etapa do cérebro pedia
+  chave e o Groq dava "Confira a internet (CERTIFICATE_VERIFY_FAILED)". (1) As telas do `jarvis_setup` são montadas antes do login, então quem
+  entrava na conta ali nunca via a IA do Jarvis; agora `_ir(CEREBRO)` remonta a tela (`_refazer_cerebro`) quando o login muda. (2) `jarvis_rede.py`
+  (truststore) faz todo o app conferir certificados pelo Windows, com a conferência ligada; **importe-o antes de usar a rede** em qualquer
+  arquivo que rode sozinho. `erro_certificado`/`aviso_certificado` dão a mensagem certa. Falta validar no PC.
