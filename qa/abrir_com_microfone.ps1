@@ -12,10 +12,11 @@ $log = Join-Path $env:RUNNER_TEMP "mic.txt"; $erro = Join-Path $env:RUNNER_TEMP 
 $p = Start-Process (Join-Path $app ".venv\Scripts\python.exe") -ArgumentList "-u ""$PWD\qa\com_microfone.py"" ""$app"" $Cenario" -PassThru -RedirectStandardOutput $log -RedirectStandardError $erro
 $null = $p.Handle
 $t0 = Get-Date; $pronto = 0
-while (((Get-Date) - $t0).TotalSeconds -lt 240 -and -not $p.HasExited) {
+$depois = 90; if ($Cenario -eq "pedido") { $depois = 230 }
+while (((Get-Date) - $t0).TotalSeconds -lt 420 -and -not $p.HasExited) {
   Start-Sleep -Seconds 2
   if (-not $pronto -and (Select-String -Path $log -Pattern "^Pronto\." -Quiet)) { $pronto = [int]((Get-Date) - $t0).TotalSeconds }
-  if ($pronto -and ((Get-Date) - $t0).TotalSeconds -gt $pronto + 90) { break }
+  if ($pronto -and ((Get-Date) - $t0).TotalSeconds -gt $pronto + $depois) { break }
 }
 "--- log"; Get-Content $log -Encoding UTF8; "--- erros"; Get-Content $erro -Encoding UTF8 | Select-Object -Last 60; "---"
 $seg = [int]((Get-Date) - $t0).TotalSeconds

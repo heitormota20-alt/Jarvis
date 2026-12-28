@@ -11,14 +11,14 @@ permissions:
 
 env:
   RELEASE: v1.0.32
-  CODIGO: ""            # commit ou ramo para por os jarvis_*.py por cima do instalado (vazio = o proprio release)
 
 jobs:
   abrir:
     strategy:
       fail-fast: false
       matrix:
-        cenario: [normal, sem_saida, sem_whisper]
+        cenario: [pedido, tchau, sem_whisper]
+        codigo: ["", "origin/ilha-nao-fecha"]      # ramo por cima do instalado (vazio = o proprio release)
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -29,6 +29,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          CODIGO: ${{ matrix.codigo }}
         run: |
           gh release download $env:RELEASE --repo ${{ github.repository }} --pattern "JarvisSetup-*.exe" --dir baixado
           if ($LASTEXITCODE -ne 0) { exit 1 }

@@ -12,6 +12,50 @@ os.chdir(pasta)
 import numpy as np  # noqa: E402
 import sounddevice as sd  # noqa: E402
 
+import builtins  # noqa: E402
+
+PRONTO = [0.0]
+FALAS = {"pedido": ["Jarvis, que horas são?", "Jarvis, quanto é quinze por cento de dois mil e quatrocentos?", "Jarvis, me conta uma curiosidade.",
+                    "Jarvis, abre o Bloco de Notas.", "Jarvis, toca minha playlist favorita no Spotify."],
+         "tchau": ["Tchau."] * 4}.get(cenario, [])
+INTERVALO = 35 if cenario == "pedido" else 5          # no "tchau", dentro dos 20 s sem precisar do nome
+_print = builtins.print
+
+
+def _espiar(*a, **k):
+    if a and str(a[0]).startswith("Pronto."):
+        PRONTO[0] = time.time()
+    _print(*a, **k)
+
+
+builtins.print = _espiar
+
+
+def _gerar(frase):
+    """A frase falada pela voz da Microsoft, em 16 kHz."""
+    import asyncio
+    import io
+    import edge_tts
+    import soundfile as sf
+
+    async def baixar():
+        return b"".join([p["data"] async for p in edge_tts.Communicate(frase, "pt-BR-FranciscaNeural").stream() if p["type"] == "audio"])
+    for t in range(4):
+        try:
+            x, sr = sf.read(io.BytesIO(asyncio.run(baixar())), dtype="float32")
+            x = x if x.ndim == 1 else x[:, 0]
+            n = int(len(x) * 16000 / sr)
+            return np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), x).astype("float32") * 0.8
+        except Exception as e:  # noqa: BLE001
+            _print("[qa] gerando a fala de novo:", repr(e)[:120], flush=True)
+            time.sleep(5)
+    sys.exit("[qa] sem as falas de teste")
+
+
+SONS = {f: None for f in FALAS}
+for f in SONS:
+    SONS[f] = _gerar(f)
+
 MIC = {"name": "Microfone de teste", "max_input_channels": 1, "max_output_channels": 0, "default_samplerate": 48000.0, "index": 0, "hostapi": 0}
 CAIXA = {"name": "Caixa de teste", "max_input_channels": 0, "max_output_channels": 2, "default_samplerate": 48000.0, "index": 1, "hostapi": 0}
 
@@ -26,10 +70,17 @@ class Entrada:
 
     def _rodar(self):
         r = np.random.default_rng(1)
+        fila, dita = np.zeros(0, "float32"), 0
         while self.active:
             time.sleep(self.bloco / self.taxa)
+            if self.taxa == 16000 and dita < len(FALAS) and PRONTO[0] and time.time() - PRONTO[0] > (dita + 1) * INTERVALO:
+                _print(f"[qa] falando no microfone: {FALAS[dita]}", flush=True)
+                fila, dita = SONS[FALAS[dita]], dita + 1
+            b = r.normal(0, 0.002, self.bloco).astype("float32")
+            b[:min(len(fila), self.bloco)] += fila[:self.bloco]
+            fila = fila[self.bloco:]
             if self.cb and self.active:
-                self.cb((r.normal(0, 0.002, (self.bloco, 1))).astype("float32"), self.bloco, None, None)
+                self.cb(b[:, None], self.bloco, None, None)
 
     def stop(self):
         self.active = False
