@@ -15,6 +15,7 @@ Autoteste: python jarvis_reuniao.py --autoteste
 import datetime as dt
 import json
 import os
+import sys
 import re
 import threading
 import time
@@ -48,7 +49,9 @@ class Gravador:
             if self.ativo and not self.pausado:
                 self._mic.append(indata[:, 0].copy())
 
-        self._streams.append(sd.InputStream(samplerate=TAXA, channels=1, dtype="float32", callback=cb_mic))
+        import jarvis_voz
+        self._streams.append(sd.InputStream(samplerate=TAXA, channels=1, dtype="float32", callback=cb_mic,
+                                            device=jarvis_voz._mic_escolhido()))
         # som do sistema: o sounddevice NAO tem loopback (WasapiSettings so aceita exclusive/auto_convert;
         # o "loopback=True" de antes dava erro e a reuniao gravava so o microfone). Quem grava o que sai
         # nas caixas/fone e o pacote "soundcard", numa thread propria.
@@ -188,7 +191,8 @@ def _salvar_wav(caminho, audio):
 def transcrever(mic, sistema, modelo="small"):
     """Devolve lista [{inicio, fim, quem, texto}] ordenada no tempo."""
     from faster_whisper import WhisperModel
-    wm = WhisperModel(modelo, device="cpu", compute_type="int8")
+    jv = sys.modules.get("jarvis_voz")
+    wm = WhisperModel(jv.modelo_whisper(modelo) if jv is not None else modelo, device="cpu", compute_type="int8")
     trechos = []
     for quem, audio in (("eu", mic), ("outros", sistema)):
         if audio is None or len(audio) < TAXA // 2:
