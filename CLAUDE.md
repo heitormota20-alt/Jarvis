@@ -574,3 +574,6 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
     qualquer jeito de escrever, inclusive com erro (`buscar`, `exata`; `--autoteste`). A voz usa a mesma lista; outros países vão pelo Open-Meteo.
   - `clima-chuva`: a chance de chuva era a do dia inteiro, com a madrugada que já passou (91% às 16h49, pico à 1h). `chuva_que_vem` usa as horas que faltam,
     diz a hora do pico e só fala do guarda-chuva se for das 7h às 23h; o cartão mostra "CHUVA 17H". A fonte continua o Open-Meteo. Falta validar no PC.
+  - `atalho-falar`: Ctrl+Alt+O (de "ouvir") abre a escuta na hora, sem dizer "Jarvis" (`ouvir_agora`, `FALAR_ATE`, 15 s; também na bandeja). Corta a fala em
+    andamento, desliga o mudo e joga fora o que o microfone pegou antes. Ctrl+Alt+J continua abrindo a conversa. O Ctrl+Alt+Espaço não voltou porque
+    o dono já tinha tirado ele na 1.0.25. Falta validar no PC.

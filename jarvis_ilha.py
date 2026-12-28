@@ -8136,10 +8136,14 @@ def _hotkey(ponte: Ponte) -> None:
         u.RegisterHotKey(None, 6, 0x0002 | 0x0001 | 0x4000, ord("S"))   # Ctrl+Alt+S: selecionar trecho da tela
         u.RegisterHotKey(None, 7, 0x0002 | 0x0001 | 0x4000, ord("R"))   # Ctrl+Alt+R: gravar/encerrar reuniao
         u.RegisterHotKey(None, 8, 0x0002 | 0x0001 | 0x4000, ord("T"))   # Ctrl+Alt+T: traducao lado a lado
+        if not u.RegisterHotKey(None, 9, 0x0002 | 0x0001 | 0x4000, ord("O")):   # Ctrl+Alt+O: falar sem dizer "Jarvis"
+            print("Ctrl+Alt+O ja esta em uso por outro programa: o atalho de falar nao ligou", flush=True)
         msg = wintypes.MSG()
         while u.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
             if msg.message == 0x0312:
-                if msg.wParam == 1:
+                if msg.wParam == 9:
+                    threading.Thread(target=_jv().ouvir_agora, daemon=True).start()
+                elif msg.wParam == 1:
                     ponte.abrir.emit()
                 elif msg.wParam == 4:
                     ponte.abrir.emit()
@@ -9532,6 +9536,9 @@ def iniciar(funcao_jarvis) -> None:
     abrir_chat = QAction("Abrir chat  (Ctrl+Alt+C)")
     abrir_chat.triggered.connect(ponte.abrir.emit)
     menu.addAction(abrir_chat)
+    falar_ja = QAction("Falar com o Jarvis  (Ctrl+Alt+O)")
+    falar_ja.triggered.connect(lambda _c=False: threading.Thread(target=jv.ouvir_agora, daemon=True).start())
+    menu.addAction(falar_ja)
     bandeja.activated.connect(lambda motivo: ponte.abrir.emit() if motivo == QSystemTrayIcon.DoubleClick else None)
     acao_mudo = QAction("Mutar o Jarvis  (Ctrl+Alt+M)")
     acao_mudo.setCheckable(True)
