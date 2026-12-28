@@ -11,6 +11,19 @@ permissions:
   contents: write      # so para guardar fotos e logs no ramo teste-resultado
 
 jobs:
+  certificado:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - shell: pwsh
+        run: |
+          pip install -q truststore==0.10.5
+          $env:PYTHONIOENCODING = "utf-8"
+          python instalador\testar_certificado.py
   teste:
     strategy:
       fail-fast: false
