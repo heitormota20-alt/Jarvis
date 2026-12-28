@@ -16,6 +16,7 @@ Ao juntar algo na main, anote no status a data do OK do Heitor (ex.: "na main, O
 - [ ] Case para o Behance · não começado
 
 ## Programador
+- [ ] 2026-12-28 · Ctrl+Alt+O: falar com o Jarvis sem dizer o nome · branch `atalho-falar` · na main, pedido pelo Heitor; falta validar no PC
 - [ ] 2026-12-28 · Clima: chance de chuva só das próximas horas, com o horário · branch `clima-chuva` · na main, falta validar no PC
 - [ ] 2026-12-28 · Cidade: lista enquanto digita, aceita qualquer jeito de escrever · branch `cidade-lista` · na main, pedido pelo Heitor; falta validar no PC
 - [ ] 2026-12-28 · Escolher o microfone (Central > Voz) e áudio sem módulo extra · branch `microfone-e-cidade` · na main, pedido pelo Heitor; falta validar no PC
