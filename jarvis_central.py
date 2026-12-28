@@ -2402,6 +2402,8 @@ class Central(QWidget):
             nome = "Procurando..." if self._mics[1] is None else "Nenhum microfone ligado"
         sit = {"preparando": "preparando a escuta…", "sem": "não abriu, tentando de novo", "mudo": "mudo",
                "quieto": "não está chegando som", "ouvindo": "fale: as barras mexem"}[jv.mic_situacao()]
+        if escolhido and lista and not any(jv._nome_mic(escolhido) in jv._nome_mic(m["nome"]) for m in lista):
+            sit = "desligado, uso o padrão"
         r = self._cartao_topo(p, area, "MICROFONE", nome, sit)
         nivel = float(jv.NIVEL_MIC[0]) if sit.startswith("fale") else 0.0
         self._r_mic = r
