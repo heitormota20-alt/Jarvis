@@ -5,15 +5,9 @@ on:
 permissions:
   contents: read
 jobs:
-  deezer:
-    runs-on: windows-latest
-    timeout-minutes: 15
+  clima:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - shell: powershell
-        run: ./instalador/testar_deezer.ps1
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: deezer
-          path: fotos
+      - run: python3 instalador/testar_clima.py
