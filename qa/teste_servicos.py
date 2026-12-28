@@ -5,6 +5,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.stdout.reconfigure(encoding="utf-8")
+import jarvis_rede  # noqa: E402,F401  (como no Jarvis: antes de tudo que usa a rede)
 ruim = 0
 
 

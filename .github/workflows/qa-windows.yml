@@ -66,6 +66,13 @@ jobs:
           git diff --quiet FETCH_HEAD -- jarvis_atualizar.py
           if ($LASTEXITCODE -ne 0) { "FALHOU  o teste 28 usou um atualizador diferente"; exit 1 }
           "PASSOU  mesmo atualizador do teste 28"
+      - name: Conexao segura pelo Windows
+        if: always()
+        shell: powershell
+        run: |
+          python -m pip install -q --disable-pip-version-check cryptography
+          python qa\teste_rede.py
+          exit $LASTEXITCODE
       - name: Voz e cotacao com as versoes fixas
         if: always()
         shell: powershell
