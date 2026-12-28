@@ -10,15 +10,15 @@ permissions:
   contents: read
 
 env:
-  RELEASE: v1.0.32
+  RELEASE: v1.0.33
 
 jobs:
   abrir:
     strategy:
       fail-fast: false
       matrix:
-        cenario: [despedida, erro]
-        codigo: ["", "origin/ilha-nao-fecha"]      # ramo por cima do instalado (vazio = o proprio release)
+        cenario: [pedido, erro, sem_whisper]
+        codigo: [""]      # ramo por cima do instalado (vazio = o proprio release)
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
