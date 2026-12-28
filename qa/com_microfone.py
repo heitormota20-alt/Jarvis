@@ -17,8 +17,9 @@ import builtins  # noqa: E402
 PRONTO = [0.0]
 FALAS = {"pedido": ["Jarvis, que horas são?", "Jarvis, quanto é quinze por cento de dois mil e quatrocentos?", "Jarvis, me conta uma curiosidade.",
                     "Jarvis, abre o Bloco de Notas.", "Jarvis, toca minha playlist favorita no Spotify."],
-         "tchau": ["Tchau."] * 4}.get(cenario, [])
-INTERVALO = 35 if cenario == "pedido" else 5          # no "tchau", dentro dos 20 s sem precisar do nome
+         "tchau": ["Tchau."] * 4, "despedida": ["Jarvis, tchau."] * 3,
+         "erro": ["Jarvis, quanto é quinze por cento de dois mil e quatrocentos?"] * 3}.get(cenario, [])
+INTERVALO = 5 if cenario == "tchau" else 35          # no "tchau", dentro dos 20 s sem precisar do nome
 _print = builtins.print
 
 
@@ -135,6 +136,18 @@ def tocar(dados, taxa=24000, **_k):
 
 sd.InputStream, sd.OutputStream, sd.query_devices, sd.play = Entrada, Saida, dispositivos, tocar
 sd.wait = sd.stop = sd._terminate = sd._initialize = lambda *_a, **_k: None
+if cenario == "erro":            # o reconhecimento de fala quebra no meio do 1o pedido (como um antivirus ou driver faria)
+    import faster_whisper
+    _ouvir = faster_whisper.WhisperModel.transcribe
+    CAIU = [False]
+
+    def _quebrar(self, audio, *a, **k):
+        if PRONTO[0] and time.time() - PRONTO[0] > INTERVALO and not CAIU[0]:
+            CAIU[0] = True
+            _print("[qa] erro de proposito no reconhecimento de fala", flush=True)
+            raise RuntimeError("erro de teste do QA")
+        return _ouvir(self, audio, *a, **k)
+    faster_whisper.WhisperModel.transcribe = _quebrar
 print("[qa] microfone de teste ligado, cenario:", cenario, flush=True)
 sys.argv = [os.path.join(pasta, "jarvis_voz.py"), "--ilha", "--sem-setup"]
 runpy.run_path(sys.argv[0], run_name="__main__")
