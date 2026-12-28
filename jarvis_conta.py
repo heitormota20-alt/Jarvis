@@ -17,6 +17,8 @@ import urllib.error
 import urllib.request
 from datetime import date, datetime, timezone
 
+import jarvis_rede
+
 URL = "https://tsajciqqvpuuejarkiwj.supabase.co"
 CHAVE_PUBLICA = "sb_publishable_Sg81ZG6eFZL3EyT4RTP4vQ_RTW3gL60"
 
@@ -108,7 +110,9 @@ def _req(metodo, caminho, corpo=None, token="", extra=None, timeout=20):
         except ValueError:
             det = txt
         raise ErroConta(f"Não deu certo ({e.code}): {str(det)[:120]}", "http") from None
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        if jarvis_rede.erro_certificado(e):
+            raise ErroConta(jarvis_rede.aviso_certificado("a conta do Jarvis"), "rede") from None
         raise ErroConta("Sem conexão com a internet. Confira e tente de novo.", "rede") from None
 
 

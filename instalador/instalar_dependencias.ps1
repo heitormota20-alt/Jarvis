@@ -218,6 +218,8 @@ function Passo($i, $ini, $fim, $minutos, $exe, $argumentos, $verifica = $null) {
     while ($true) {
         for ($t = 1; $t -le 3; $t++) {
             Marcar $i "fazendo"
+            # da 2a tentativa em diante, o uv confere os certificados pelo Windows (antivirus que inspeciona a internet)
+            if ($t -gt 1) { $env:UV_NATIVE_TLS = "1"; $env:UV_SYSTEM_CERTS = "1" }
             $r = Rodar $exe $argumentos $ini $fim $minutos
             if ($script:acao -eq "desistir") { return $false }
             if (($r -ne 0) -and $verifica -and (& $verifica)) {
@@ -267,7 +269,7 @@ if ($ok) {
 }
 if ($ok) {
     if ($SoBase) {
-        $ok = Passo 2 (2 * $fatia) 1000 1.5 $uv ("pip install --python " + $q + $py + $q + " -c " + $q + $req + $q + " PySide6-Essentials spotipy")
+        $ok = Passo 2 (2 * $fatia) 1000 1.5 $uv ("pip install --python " + $q + $py + $q + " -c " + $q + $req + $q + " PySide6-Essentials spotipy truststore")
         if ($ok) {
             "[$(Get-Date)] base pronta (tela de boas-vindas)" | Out-File $log -Append -Encoding utf8
             $barra.Value = 1000; $tit.Text = "Pronto!"; $sub.Text = "Agora é com você: escolha como o Jarvis vai funcionar."
