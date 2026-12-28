@@ -53,6 +53,7 @@ INDICE_BUSCA = [
     ("Parakeet", "Cérebro", "cerebro", "parakeet nvidia offline preciso"),
     ("Nome do assistente", "Cérebro", "cerebro", "nome chamar jarvis apelido palavra ativacao max"),
     ("Voz do Jarvis", "Voz", "voz", "voz falar fala kokoro edge microsoft dora"),
+    ("Microfone", "Voz", "voz", "microfone mic trocar escolher escutar ouvir headset webcam entrada audio"),
     ("Voz mais grave, aguda, rápida ou lenta", "Voz", "voz", "tom grave aguda velocidade efeito robotico"),
     ("Atalhos rápidos da ilha", "Atalhos", "atalhos", "atalhos apps programas inicio sites"),
     ("Tamanho e posição da ilha", "Visual", "visual", "tamanho escala margem distancia topo posicao"),
@@ -1649,6 +1650,7 @@ class Central(QWidget):
         """Rascunho aprovado em 21/12: 4 estilos grandes com ouvir, lista das outras vozes e ajuste fino com barrinhas."""
         jv = _jv()
         self._cabecalho(p, area, "Voz", "Clique numa voz para usar e ouvir como ela fala.")
+        self._cartao_mic(p, area)
         try:
             atual = jv.voz_atual()
             vozes = list(jv.VOZES.items())
@@ -2400,6 +2402,8 @@ class Central(QWidget):
             nome = "Procurando..." if self._mics[1] is None else "Nenhum microfone ligado"
         sit = {"preparando": "preparando a escuta…", "sem": "não abriu, tentando de novo", "mudo": "mudo",
                "quieto": "não está chegando som", "ouvindo": "fale: as barras mexem"}[jv.mic_situacao()]
+        if escolhido and lista and not any(jv._nome_mic(escolhido) in jv._nome_mic(m["nome"]) for m in lista):
+            sit = "desligado, uso o padrão"
         r = self._cartao_topo(p, area, "MICROFONE", nome, sit)
         nivel = float(jv.NIVEL_MIC[0]) if sit.startswith("fale") else 0.0
         self._r_mic = r

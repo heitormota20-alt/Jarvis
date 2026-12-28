@@ -284,6 +284,7 @@ class _Gravador:
         jv = _jv
         self.pedacos = []
         self.stream = jv.sd.InputStream(samplerate=jv.TAXA, channels=1, dtype="float32", blocksize=int(jv.TAXA * 0.05),
+                                        device=jv._mic_escolhido(),
                                         callback=lambda indata, f, t, s: self.pedacos.append(indata[:, 0].copy()))
         self.stream.start()
 

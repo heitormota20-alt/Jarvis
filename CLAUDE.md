@@ -559,3 +559,14 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   código 0 e nada no log. Agora cada pedido tem o próprio try, `falar` nunca derruba a escuta, o Whisper tenta de novo se não carregar, e
   erro fora disso só avisa na ilha. "Tchau"/"sair" só fecham com o nome. `jarvis_silencioso.cmd` guarda `jarvis_log_anterior.txt`. A causa
   exata naquele PC não foi confirmada (falta o log). Teste com microfone simulado: ramo `teste-abertura` (não publica). Falta validar no PC.
+- [ ] **PC do cliente, 28/12** (na main; voz e pedidos confirmados lá pelo dono):
+  - `erros-claros` (`ac37e90`): foco dava "Deu erro ao executar: 'foco'" porque hábitos, timers, rotinas e agenda só ligavam depois de a voz
+    carregar. Agora `_ligar_servicos()` roda antes; `_erro_claro` troca o texto técnico (fica só no log); `_abrir_atalho` abre programas do menu
+    Iniciar sem PowerShell.
+  - `voz-endereco-nosso` (`5239df5`): o Hugging Face recusava o modelo de voz (429). `modelo_whisper()` baixa do release `modelos-de-voz` deste
+    repositório (pré-lançamento, **não apagar**), confere o sha256 e continua download interrompido; o Hugging Face virou reserva.
+  - `cidade-do-usuario` (`a3720df`): sem cidade fixa. Central > Comportamento > "Sua cidade" ou "minha cidade é X, UF" (`definir_cidade`,
+    `cidade_local`). Sem cidade, o Jarvis pergunta em vez de inventar.
+  - `microfone-e-cidade`: Central > Voz > "Microfone" (lista, nível ao vivo, troca na hora: `definir_microfone`, `Ouvinte._trocar_agora`). O ditado e
+    a reunião usam o mesmo microfone. `listar_audio`/`trocar_audio_id` falam direto com o Windows (pycaw), sem o módulo AudioDeviceCmdlets.
+    Testado num Windows com áudio virtual (ramo `teste-abertura`); falta validar no PC com dois microfones.
