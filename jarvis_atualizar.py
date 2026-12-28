@@ -11,6 +11,8 @@ import json
 import os
 import shutil
 import sys
+import time
+import urllib.error
 import urllib.request
 
 try:
@@ -26,8 +28,14 @@ CABECALHO = {"User-Agent": "jarvis-atualizador"}
 
 def _get(url: str, aceita: str = "", tempo: float = 8.0) -> bytes:
     req = urllib.request.Request(url, headers={**CABECALHO, **({"Accept": aceita} if aceita else {})})
-    with urllib.request.urlopen(req, timeout=tempo) as r:
-        return r.read()
+    for espera in (1.5, 3.0, None):
+        try:
+            with urllib.request.urlopen(req, timeout=tempo) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:     # GitHub cheio por um instante (503, 429): insiste; o resto nao adianta repetir
+            if espera is None or (e.code != 429 and e.code < 500):
+                raise
+            time.sleep(espera)
 
 
 def _sha_blob(dados: bytes) -> str:
@@ -136,6 +144,30 @@ def main(forcar: bool = False) -> str:
     return "atualizado" if mudou else "em_dia"
 
 
+def _autoteste_insistir() -> None:
+    """GitHub respondendo 503 duas vezes: a terceira tentativa vale. 404 nao se repete."""
+    import io
+    abrir, dormir, pedidos = urllib.request.urlopen, time.sleep, []
+    respostas = [503, 503, 200, 404]
+
+    def falso(req, timeout=0):
+        codigo = respostas[len(pedidos)]
+        pedidos.append(codigo)
+        if codigo != 200:
+            raise urllib.error.HTTPError(req.full_url, codigo, "teste", None, None)
+        return io.BytesIO(b"ok")
+    urllib.request.urlopen, time.sleep = falso, lambda _s: None
+    try:
+        assert _get("https://exemplo") == b"ok" and len(pedidos) == 3
+        try:
+            _get("https://exemplo")
+            raise AssertionError("404 deveria falhar")
+        except urllib.error.HTTPError:
+            assert len(pedidos) == 4
+    finally:
+        urllib.request.urlopen, time.sleep = abrir, dormir
+
+
 def _autoteste() -> None:
     """Sem internet e numa pasta temporaria: atualizacao normal, arquivo bloqueado e queda no meio do download."""
     import tempfile
@@ -195,6 +227,7 @@ def _autoteste() -> None:
 
 if __name__ == "__main__":
     if "--autoteste" in sys.argv:
+        _autoteste_insistir()
         _autoteste()
         sys.exit(0)
     try:

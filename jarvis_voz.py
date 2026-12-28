@@ -7085,10 +7085,20 @@ def modelo_whisper(nome: str) -> str:
             return nome
 
 
+def _tem_nvidia() -> bool:
+    try:
+        import ctranslate2
+        return ctranslate2.get_cuda_device_count() > 0
+    except Exception:  # noqa: BLE001
+        return True          # na duvida, tenta a placa como antes
+
+
 def _carregar_stt():
     """Whisper na placa NVIDIA quando possivel (muito mais rapido e alivia a CPU); senao, CPU. Config: stt_dispositivo."""
     global MODELO_STT
     pref = str(_config().get("stt_dispositivo", "auto")).lower()
+    if pref == "auto" and not _tem_nvidia():      # sem isto, o PC fraco baixava o modelo grande so para descobrir que nao tem placa
+        pref = "cpu"
     if pref in ("auto", "cuda", "gpu"):
         t0 = time.time()
         try:

@@ -583,3 +583,5 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
     conectado e com o Deezer instalado, "toca X" vai para o Deezer. Testado até a tela de login e, na versão web (mesma tela), até apertar o Tocar;
     **o som com conta de verdade, as favoritas e o Flow faltam validar no PC**. O log mostra "[deezer]" quando não acha o botão.
   - Clima do Google: a Weather API exige conta de cobrança (cartão). O dono decide; a chave ficaria no Supabase, nunca no app.
+  - `instalador-1.0.34`: instalador com tudo acima. O atualizador insiste até 3 vezes quando o GitHub responde 503/429 (só chega com instalador novo) e, sem placa
+    NVIDIA (`_tem_nvidia`), a voz escolhe o modelo antes de baixar (o PC fraco não baixa mais o "small" à toa).

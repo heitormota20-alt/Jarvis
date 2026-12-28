@@ -1,4 +1,14 @@
-## Novidades da 1.0.33
+## Novidades da 1.0.34
+
+- **Falar por atalho:** Ctrl+Alt+O faz o Jarvis ouvir na hora, sem dizer "Jarvis". O Ctrl+Alt+J continua abrindo a conversa.
+- **Deezer:** "toca Rebirth do Angra no Deezer". Usa o programa do Deezer, com a conta que já está logada nele.
+- **Clima da sua cidade:** escolha numa lista em Central › Comportamento. A chance de chuva agora conta só as próximas horas e diz o horário.
+- **Escolha do microfone:** em Central › Voz, com o nível ao vivo.
+- **Voz que baixa em qualquer internet:** o reconhecimento de fala vem do endereço do próprio Jarvis. Em PC mais simples, já baixa direto a versão leve.
+- **Atualização mais insistente:** se o GitHub estiver cheio por um instante, o Jarvis tenta de novo.
+- **Modo foco, timers e abrir programas** funcionam mesmo enquanto a voz ainda está sendo preparada.
+
+## Da 1.0.33
 
 - **O Jarvis não fecha mais por causa de um erro:** antes, qualquer erro num pedido por voz, ou ao preparar o reconhecimento de fala, fechava tudo sem aviso. Agora ele avisa e continua aberto.
 - **"Tchau" só fecha com o nome:** "Jarvis, tchau". Um "tchau" solto na conversa não fecha mais o Jarvis.
