@@ -728,6 +728,34 @@ def _abrir_app_rapido(alvo: str) -> str:
     except OSError:
         return ""
     return app["nome"]
+
+
+def _abrir_atalho(alvo: str) -> str:
+    """Abre pelo atalho do menu Iniciar ou da area de trabalho, sem PowerShell (lento em PC novo, e ha antivirus que o
+    bloqueia). Devolve o nome do programa, ou "" se nao achou."""
+    if not hasattr(os, "startfile"):
+        return ""
+    chave = _sem_acento(alvo).strip()
+    pastas = [os.path.join(os.environ.get(v, ""), r"Microsoft\Windows\Start Menu\Programs")
+              for v in ("ProgramData", "APPDATA") if os.environ.get(v)]
+    pastas += [os.path.join(os.environ[v], "Desktop") for v in ("PUBLIC", "USERPROFILE") if os.environ.get(v)]
+    achados = []
+    for pasta in pastas:
+        for raiz, _, nomes in os.walk(pasta):
+            achados += [(n[:-4], os.path.join(raiz, n)) for n in nomes if n.lower().endswith((".lnk", ".url"))]
+    for q in (_APELIDOS_APP.get(chave, ""), chave):
+        perto = [a for a in achados if q and re.search(r"\b" + re.escape(q) + r"\b", _sem_acento(a[0]))
+                 and not re.search(r"\b(desinstalar|uninstall|remover)\b", _sem_acento(a[0]))]
+        if perto:
+            nome, arq = min(perto, key=lambda a: len(a[0]))
+            try:
+                os.startfile(arq)  # noqa: S606
+                return nome
+            except OSError as e:
+                print("   (atalho nao abriu:", nome, str(e)[:120] + ")", flush=True)
+    return ""
+
+
 # Teclas de midia do Windows (codigos virtuais): play/pause 179, proxima 176, anterior 177,
 # volume+ 175, volume- 174, mudo 173.
 TECLAS_MIDIA = {
@@ -1089,7 +1117,7 @@ def _consultar_clima(cidade: str = "", quando: str = "hoje"):
             cartao["sens"] = round(atual["apparent_temperature"])
         return True, fala, cartao
     except Exception as e:  # noqa: BLE001
-        return False, f"Nao consegui consultar a previsao do tempo agora: {str(e)[:80]}", None
+        return False, f"Nao consegui consultar a previsao do tempo agora: {_motivo(e)}", None
 
 
 def mostrar_clima(cartao) -> None:
@@ -1133,7 +1161,7 @@ def _buscar_manchetes(chave: str, quantas: int):
         try:
             itens = ler_manchetes(_baixar(url), quantas)
         except Exception as e:  # noqa: BLE001
-            ultimo_erro = str(e)[:80]
+            ultimo_erro = _motivo(e)
             continue
         if itens:
             if "news.google" in url:   # o Google Noticias acrescenta " - Veiculo" no fim
@@ -1207,7 +1235,7 @@ def _buscar_noticias_ricas(chave: str, quantas: int):
         try:
             itens, fonte = ler_noticias_ricas(_baixar(url), quantas)
         except Exception as e:  # noqa: BLE001
-            ultimo_erro = str(e)[:80]
+            ultimo_erro = _motivo(e)
             continue
         if itens:
             if "news.google" in url:
@@ -1354,7 +1382,7 @@ def obter_eventos(dias: int = 7, url: str = ""):
                 return True, lista
         except Exception as e:  # noqa: BLE001
             if not _config().get("agenda_ics"):
-                return False, f"Nao consegui ler a agenda do Google: {str(e)[:80]}"
+                return False, f"Nao consegui ler a agenda do Google: {_motivo(e)}"
     da_agenda = not url                    # com url e outra lista (ex.: iCal do Todoist)
     url = url or _config().get("agenda_ics")
     if not url:
@@ -1396,7 +1424,7 @@ def obter_eventos(dias: int = 7, url: str = ""):
         saida.sort(key=lambda e: (e["inicio"], e["titulo"]))
         return True, saida
     except Exception as e:  # noqa: BLE001
-        return False, f"Nao consegui ler a agenda: {str(e)[:80]}"
+        return False, f"Nao consegui ler a agenda: {_motivo(e)}"
 
 
 def _hora_falada(d) -> str:
@@ -1832,7 +1860,7 @@ def responder_pergunta(consulta: str):
                 origem = nome
                 break
     except Exception as e:  # noqa: BLE001
-        return False, f"Nao consegui pesquisar agora: {str(e)[:80]}"
+        return False, f"Nao consegui pesquisar agora: {_motivo(e)}"
     if not fontes:
         return False, "Nao encontrei uma resposta boa para isso."
     contexto = "\n".join(f"- {t[:600]}" for t in fontes)
@@ -1845,7 +1873,7 @@ def responder_pergunta(consulta: str):
                               {"role": "user", "content": pedido}])
         texto, _ = interpretar(resposta)
     except Exception as e:  # noqa: BLE001
-        return False, f"Nao consegui resumir a resposta: {str(e)[:80]}"
+        return False, f"Nao consegui resumir a resposta: {_motivo(e)}"
     texto = (texto or "").strip()
     if not texto:
         return False, "Nao consegui montar uma resposta."
@@ -2548,7 +2576,7 @@ def gmail_enviar():
     except Exception as e:  # noqa: BLE001
         if "Authentication" in str(e) or "Username and Password" in str(e):
             return False, "O Gmail recusou o envio. Reconecte em Central > Conexões > Gmail."
-        return False, f"Nao consegui enviar agora: {str(e)[:80]}"
+        return False, f"Nao consegui enviar agora: {_motivo(e)}"
     RASCUNHO.clear()
     registrar_chat("jarvis", f"Resposta enviada para {r['de']} <{r['para']}>.", "email")
     return True, f"Enviei a resposta para {r['de']}."
@@ -2604,7 +2632,7 @@ def gmail_acao(acao):
     except Exception as e:  # noqa: BLE001
         if "AUTHENTICATIONFAILED" in str(e) or "Invalid credentials" in str(e):
             return False, "O Gmail recusou o login. Reconecte em Central > Conexões > Gmail."
-        return False, f"Nao consegui acessar o Gmail agora: {str(e)[:80]}"
+        return False, f"Nao consegui acessar o Gmail agora: {_motivo(e)}"
     return False, "Nao entendi o que fazer com o e-mail."
 
 
@@ -2756,7 +2784,7 @@ def salvar_nota(texto: str):
         with open(_arq_notas(), "a", encoding="utf-8") as f:
             f.write(f"- {time.strftime('%d/%m %H:%M')} - {texto}\n")
     except OSError as e:
-        return False, f"Nao consegui salvar a anotacao: {str(e)[:60]}"
+        return False, f"Nao consegui salvar a anotacao: {_motivo(e)}"
     return True, "Anotado."
 
 
@@ -2894,7 +2922,7 @@ def trocar_audio(destino: str, tipo: str = "Playback"):
     try:
         devs = listar_audio(tipo, forcar=True)
     except Exception as e:  # noqa: BLE001
-        return False, f"Nao consegui acessar os dispositivos de audio: {str(e)[:90]}"
+        return False, f"Nao consegui acessar os dispositivos de audio: {_motivo(e)}"
     if not devs:
         return False, "Nao encontrei dispositivos de audio."
     dev, empate = escolher_audio(destino, devs)
@@ -2927,7 +2955,7 @@ def status_audio(tipo: str = "Playback"):
     try:
         devs = listar_audio(tipo, forcar=True)
     except Exception as e:  # noqa: BLE001
-        return False, f"Nao consegui acessar os dispositivos de audio: {str(e)[:90]}"
+        return False, f"Nao consegui acessar os dispositivos de audio: {_motivo(e)}"
     atual = next((d for d in devs if d["padrao"]), None)
     nomes = ", ".join(_nome_curto_audio(d["nome"]) for d in devs)
     base = f"O audio esta saindo por {_nome_curto_audio(atual['nome'])}." if atual else "Nao sei qual saida esta ativa."
@@ -3012,7 +3040,7 @@ def conectar_trello_login():
         _salvar_config(cfg)
         return True, f"Trello conectado como {eu.get('fullName', '')}, {len(quadros)} quadro(s)."
     except Exception as e:  # noqa: BLE001
-        return False, f"Autorizado, mas nao consegui ler os quadros: {str(e)[:80]}"
+        return False, f"Autorizado, mas nao consegui ler os quadros: {_motivo(e)}"
 
 
 def conectar_trello() -> None:
@@ -3395,7 +3423,7 @@ def trello_acao(acao: dict):
     except urllib.error.HTTPError as e:
         return False, f"O Trello recusou o pedido (erro {e.code})."
     except Exception as e:  # noqa: BLE001
-        return False, f"Nao consegui falar com o Trello: {str(e)[:80]}"
+        return False, f"Nao consegui falar com o Trello: {_motivo(e)}"
 
 
 _REUNIAO_GRAVADOR = [None]
@@ -3424,7 +3452,7 @@ def ata_trello_acao(acao: dict):
         else:
             texto = open(caminho, encoding="utf-8", errors="ignore").read()
     except Exception as e:  # noqa: BLE001
-        return False, f"Nao consegui ler a ata: {str(e)[:80]}"
+        return False, f"Nao consegui ler a ata: {_motivo(e)}"
     if not texto.strip():
         return False, "A ata veio sem texto legivel."
     ata = REUNIAO.montar_ata([], perguntar_longo, texto=texto[:12000], limite=_limite_ata())
@@ -3541,7 +3569,7 @@ def reuniao_acao(acao: dict):
             return ok > 0, f"Criei {ok} de {len(criados)} cartoes no Trello, com a ata citada na descricao."
         return False, "Nao entendi o que fazer com a reuniao."
     except Exception as e:  # noqa: BLE001
-        return False, f"Deu erro na reuniao: {str(e)[:100]}"
+        return False, f"Deu erro na reuniao: {_motivo(e)}"
 
 
 def _copiar_texto(texto: str) -> bool:
@@ -3641,7 +3669,7 @@ def ocr_acao(acao: dict):
     try:
         import jarvis_ocr as OCR
     except Exception as e:  # noqa: BLE001
-        return False, f"OCR indisponivel: {str(e)[:60]}"
+        return False, f"OCR indisponivel: {_motivo(e)}"
     if acao.get("op") == "arquivo":
         caminho = ARQUIVO_ATUAL[0]
         if not caminho:
@@ -3667,7 +3695,7 @@ def shelf_acao(acao: dict):
     try:
         import jarvis_shelf as SHELF
     except Exception as e:  # noqa: BLE001
-        return False, f"Conversao indisponivel: {str(e)[:60]}"
+        return False, f"Conversao indisponivel: {_motivo(e)}"
     ok, resultado = SHELF.converter(caminho, str(acao.get("formato", "pdf")))
     if not ok:
         return False, resultado
@@ -4299,7 +4327,7 @@ def todoist_acao(acao: dict):
     except urllib.error.HTTPError as e:
         return False, f"O Todoist recusou o pedido (erro {e.code})."
     except Exception as e:  # noqa: BLE001
-        return False, f"Nao consegui falar com o Todoist: {str(e)[:80]}"
+        return False, f"Nao consegui falar com o Todoist: {_motivo(e)}"
 
 
 _PALAVRA_OK = {"timer": "Timer ligado", "timer_cancelar": "Cancelado", "nota": "Anotado", "trocar_voz": "Voz trocada",
@@ -4838,7 +4866,7 @@ def rotina_executar(nome: str) -> str:
                     else:
                         time.sleep(1.2)
                 except Exception as e:  # noqa: BLE001
-                    falar(f"Um passo da rotina falhou: {str(e)[:60]}")
+                    falar("Um passo da rotina falhou. " + _erro_claro(e, "rotina"))
             falar(f"Rotina {r['nome']} concluida.")
         finally:
             _ROT_RODANDO[0] = False
@@ -5010,9 +5038,24 @@ _RE_COMPOSTO = re.compile(r"\b(?:e|e depois|depois|e tambem|e ja|e ai|ai|entao)\
 _RE_COMECA_PEDIDO = re.compile(r"^\s*(?:jarvis\W*\s*)?(?:por favor\s*)?" + _VERBO_PEDIDO + r"\b")
 
 
+_VERBOS_LONGOS = ("coloca", "coloque", "pesquisa", "pesquise", "procura", "reproduz", "aumenta", "abaixa", "diminui",
+                  "adiciona", "inicia", "comeca", "mostra")
+
+
+def _corrigir_verbos(fala: str) -> str:
+    """'abra o Firefox e coloue no modo foco': conserta o verbo digitado errado depois de 'e', 'depois' ou virgula."""
+    def troca(m):
+        p = _sem_acento(m.group(2)).lower()
+        if re.fullmatch(_VERBO_PEDIDO, p):
+            return m.group(0)
+        perto = difflib.get_close_matches(p, _VERBOS_LONGOS, 1, 0.87)
+        return m.group(1) + perto[0] if perto else m.group(0)
+    return re.sub(r"(?i)((?:\be\s+|\bdepois\s+|,\s*))(\w{5,})", troca, fala)
+
+
 def _pedido_composto(t: str) -> bool:
     """'abre o claude e toca iron man' = dois pedidos; 'toca chitaozinho e xororo' = um (depois do 'e' nao vem verbo)."""
-    t = _sem_acento(t).lower()
+    t = _corrigir_verbos(_sem_acento(t).lower())
     if _RE_COMECA_PEDIDO.search(t) and _RE_COMPOSTO.search(t):
         return True
     # "Spotify, toque minha playlist, depois abra o YouTube": comeca pelo app, mas tem um pedido antes do "depois"
@@ -5042,6 +5085,7 @@ def _partes_pedido(fala: str) -> list:
     So corta antes de um verbo de pedido que vem depois de virgula ou de 'e / depois / em seguida / entao'."""
     if not _pedido_composto(fala):
         return [fala]
+    fala = _corrigir_verbos(fala)
     corte = re.compile(r"(?:\s*,\s*|\s+)(?:(?:e\s+)?depois\s+|em seguida\s+|e\s+tambem\s+|e\s+ai\s+|entao\s+|e\s+)?"
                        r"(?=" + _VERBO_PEDIDO + r"\b)", re.I)
     base = _sem_acento(fala).lower()
@@ -5357,7 +5401,7 @@ def atalho_direto(fala: str):
             import jarvis_disco
             jarvis_disco.analisar_e_perguntar(avisar=falar)
         except Exception as e:  # noqa: BLE001
-            return f"Não consegui analisar o disco: {e}", {"tipo": "nada"}
+            return f"Não consegui analisar o disco: {_motivo(e)}", {"tipo": "nada"}
         return "Beleza, varrendo Downloads e Área de Trabalho. Só leio, nada some sem o seu Aprovar.", {"tipo": "nada"}
 
     # bateria dos dispositivos Bluetooth ("qual a bateria do meu fone?")
@@ -5553,6 +5597,9 @@ def atalho_direto(fala: str):
             if re.search(r"\b(como|quanto|falta|status)\b", t):
                 return f"{ok}", {"tipo": "habito", "op": "foco_status"}
             seg = parse_duracao(t)
+            if not seg:                              # "foco de 5 mintuso": o numero vale como minutos
+                m = re.search(r"\b(\d{1,3})\b(?!\s*h)", _num_digitos(t))
+                seg = int(m.group(1)) * 60 if m else 0
             return f"{ok}", {"tipo": "habito", "op": "foco_iniciar", "min": max(1, round(seg / 60)) if seg else 25}
         if re.search(r"\b(lembretes|lembrete)\b", t) and re.search(r"\b(quais|lista|listar|mostra|meus|tenho)\b", t) and not re.search(r"\b(cria|criar|me lembra)\b", t):
             return f"{ok}", {"tipo": "habito", "op": "lembretes"}
@@ -5926,7 +5973,7 @@ def _resposta_saude(t: str):
     try:
         import jarvis_paineis as _JP
     except Exception as e:  # noqa: BLE001
-        return f"Não consegui ler o sistema agora: {str(e)[:60]}"
+        return f"Não consegui ler o sistema agora: {_motivo(e)}"
     _JP.amostra()
     _JP.top_processos(3)          # dispara a leitura em segundo plano
     time.sleep(0.6)               # a CPU precisa de duas leituras para dar o uso
@@ -5975,8 +6022,51 @@ def controlar_midia(alvo: str, vezes=1):
     try:
         _tecla_midia(codigo, vezes)
     except Exception as e:  # noqa: BLE001
-        return False, f"Nao consegui enviar o comando de midia: {str(e)[:80]}"
+        return False, f"Nao consegui enviar o comando de midia: {_motivo(e)}"
     return True, ""
+
+
+def _inteiro(v, padrao: int = 0) -> int:
+    """O cerebro as vezes manda "5 minutos", "25" ou nada no lugar do numero."""
+    if isinstance(v, (int, float)) and v == v and abs(v) < 1e9:
+        return int(v)
+    m = re.search(r"-?\d{1,9}", str(v or ""))
+    return int(m.group(0)) if m else padrao
+
+
+def _motivo(e) -> str:
+    """O motivo de um erro em palavras comuns, para a tela e a voz. O texto tecnico fica so no log."""
+    print("   (erro tecnico:", type(e).__name__, str(e)[:300] + ")", flush=True)
+    t = str(e)
+    if isinstance(e, RuntimeError) and t and "HTTP" not in t and "Error" not in t and "[" not in t:
+        return t[:160].rstrip(".")                       # aviso escrito por nos
+    if "CERTIFICATE_VERIFY_FAILED" in t:
+        return "o Windows não confirmou que a conexão é segura; confira a data e a hora do PC"
+    if isinstance(e, TimeoutError) or "timed out" in t or type(e).__name__ in ("TimeoutExpired", "Timeout", "ReadTimeout"):
+        return "demorou demais para responder"
+    cod = getattr(e, "code", None) or (re.search(r"HTTP (?:Error )?(\d{3})", t) or [None, None])[1]
+    if str(cod) in ("401", "403"):
+        return "o acesso foi recusado; conecte de novo em Central > Conexões"
+    if str(cod) == "429":
+        return "o limite de pedidos foi atingido; tente daqui a pouco"
+    if cod:
+        return "o serviço respondeu com erro; tente daqui a pouco"
+    if isinstance(e, PermissionError):
+        return "o Windows não deixou acessar"
+    if isinstance(e, FileNotFoundError):
+        return "não achei o arquivo ou o programa"
+    if isinstance(e, (urllib.error.URLError, ConnectionError)) or "getaddrinfo" in t or "Max retries" in t:
+        return "não consegui falar com a internet"
+    return "tive um problema interno"
+
+
+def _erro_claro(e, tipo: str = "") -> str:
+    """Um pedido deu erro inesperado: registra tudo no log e devolve uma frase que qualquer pessoa entende."""
+    import traceback
+    print(f"ERRO na acao '{tipo}':\n" + traceback.format_exc(), flush=True)
+    m = _motivo(e)
+    return ("Não consegui fazer isso agora. Tenta pedir de outro jeito." if m == "tive um problema interno"
+            else f"Não consegui fazer isso agora: {m}.")
 
 
 def _executar_varias(acoes: list):
@@ -5993,7 +6083,7 @@ def _executar_varias(acoes: list):
         try:
             ok, det = executar_acao(sub)
         except Exception as e:  # noqa: BLE001
-            ok, det = False, f"Deu erro: {str(e)[:80]}"
+            ok, det = False, _erro_claro(e, str(sub.get("tipo", "")))
         aplicar_resultado(sub, ok, det, "")          # mesmo efeito na ilha (Abrindo, Anotado...) de um pedido sozinho
         if not ok:
             falhas.append(str(det or "Nao consegui fazer um dos pedidos.").strip())
@@ -6024,7 +6114,8 @@ def executar_acao(acao):
             alvo = str(acao.get("alvo", "")).strip()
             if not alvo:
                 return False, "Nao entendi qual programa abrir."
-            nome_rapido = _abrir_app_rapido(alvo)          # lista em cache: abre na hora, sem PowerShell
+            # lista em cache ou atalho do menu Iniciar: abre na hora, sem PowerShell
+            nome_rapido = _abrir_app_rapido(alvo) or _abrir_atalho(alvo)
             if nome_rapido:
                 return True, nome_rapido
             try:
@@ -6064,7 +6155,7 @@ def executar_acao(acao):
         if tipo == "whatsapp":
             return _zap().preparar(str(acao.get("contato", "")), str(acao.get("texto", "")))
         if tipo == "noticias":
-            return obter_noticias(str(acao.get("assunto", "geral")), acao.get("quantas", 5))
+            return obter_noticias(str(acao.get("assunto", "geral")), _inteiro(acao.get("quantas"), 5))
         if tipo == "resumo_dia":
             return resumo_dia()
         if tipo == "futebol":
@@ -6079,7 +6170,7 @@ def executar_acao(acao):
         if tipo == "tocar_youtube":
             return tocar_youtube(acao)
         if tipo == "timer":
-            return criar_timer(int(acao.get("segundos", 0)), str(acao.get("rotulo", "")))
+            return criar_timer(_inteiro(acao.get("segundos"), 0), str(acao.get("rotulo", "")))
         if tipo == "timer_cancelar":
             return cancelar_timers()
         if tipo == "timer_status":
@@ -6102,7 +6193,7 @@ def executar_acao(acao):
             if op == "executar":
                 return True, rotina_executar(str(acao.get("nome", "")))
             if op == "criar":
-                return True, rotina_criar(str(acao.get("nome", "")), list(acao.get("passos") or []))
+                return True, rotina_criar(str(acao.get("nome", "")), [p for p in acao["passos"]] if isinstance(acao.get("passos"), (list, tuple)) else [])
             if op == "apagar":
                 return True, rotina_apagar(str(acao.get("nome", "")))
             if op == "listar":
@@ -6111,17 +6202,18 @@ def executar_acao(acao):
         if tipo == "habito":
             if HAB is None:
                 return False, "O modulo de habitos nao carregou."
+            HAB.garantir()
             op = acao.get("op", "")
             if op == "agua_add":
-                return HAB.agua_add(int(acao.get("ml", 0)))
+                return HAB.agua_add(_inteiro(acao.get("ml"), 0))
             if op == "agua_status":
                 return HAB.agua_status()
             if op == "agua_intervalo":
-                return HAB.agua_intervalo(int(acao.get("min", 60)), acao.get("inicio"), acao.get("fim"))
+                return HAB.agua_intervalo(_inteiro(acao.get("min"), 60), acao.get("inicio"), acao.get("fim"))
             if op == "agua_meta":
-                return HAB.agua_meta(int(acao.get("ml", 0)))
+                return HAB.agua_meta(_inteiro(acao.get("ml"), 0))
             if op == "foco_iniciar":
-                return HAB.foco_iniciar(int(acao.get("min", 25)))
+                return HAB.foco_iniciar(_inteiro(acao.get("min"), 25))
             if op == "foco_parar":
                 return HAB.foco_parar()
             if op == "foco_status":
@@ -6130,8 +6222,8 @@ def executar_acao(acao):
                 _ponte_enfileirar("lembrete", str(acao.get("fala", "")))
                 return HAB.lembrete_criar(str(acao.get("fala", "")))
             if op == "lembrete_em":
-                _ponte_enfileirar("lembrete", str(acao.get("texto", "")), {"em_segundos": int(acao.get("seg", 0))})
-                return HAB.lembrete_em(str(acao.get("texto", "")), int(acao.get("seg", 0)))
+                _ponte_enfileirar("lembrete", str(acao.get("texto", "")), {"em_segundos": _inteiro(acao.get("seg"), 0)})
+                return HAB.lembrete_em(str(acao.get("texto", "")), _inteiro(acao.get("seg"), 0))
             if op == "lembrete_perguntar":
                 _LEMB_PEND.update(texto=str(acao.get("texto", "")), quando=time.time())
                 return True, "Claro. Para quando? Pode dizer, por exemplo, daqui a 20 minutos ou amanha as 9."
@@ -6149,7 +6241,7 @@ def executar_acao(acao):
             if op == "alarme_adiar":
                 ks = list(HAB._TOCANDO)
                 _ui("alarme_fechar", "")
-                return HAB.alarme_adiar(ks[-1], int(acao.get("min", 5))) if ks else (False, "Nenhum alarme tocando.")
+                return HAB.alarme_adiar(ks[-1], _inteiro(acao.get("min"), 5)) if ks else (False, "Nenhum alarme tocando.")
             return False, "Nao entendi o que fazer com os habitos."
         if tipo == "chat":
             if ABRIR_CHAT[0]:
@@ -6202,7 +6294,7 @@ def executar_acao(acao):
             import jarvis_volapp
             return jarvis_volapp.executar(acao)
     except Exception as e:  # noqa: BLE001
-        return False, f"Deu erro ao executar: {e}"
+        return False, _erro_claro(e, tipo)
     return False, "Nao sei fazer essa acao ainda."
 
 
@@ -8599,7 +8691,7 @@ def processar_texto(fala: str, rapido: bool = False) -> None:
                 ok, detalhe = executar_acao(acao)
                 texto_fala = aplicar_resultado(acao, ok, detalhe, texto_fala)
         except Exception as e:  # noqa: BLE001
-            texto_fala = aviso_cerebro_falhou() if _ERROS_CEREBRO else f"Deu um erro aqui: {str(e)[:90]}"
+            texto_fala = aviso_cerebro_falhou() if _ERROS_CEREBRO else _erro_claro(e)
         texto_fala = acentuar(texto_fala or "")
         registrar_chat("jarvis", texto_fala, "texto")
     if rapido:
@@ -8651,6 +8743,31 @@ def diagnostico_inicio() -> int:
     print("Cerebro:", cerebro_atual())
     print("RESULTADO:", "tudo certo" if not problemas else "problemas: " + ", ".join(problemas))
     return 0 if not problemas else 2
+
+
+def _ligar_servicos() -> None:
+    """Agua, foco, lembretes, timers, rotinas e avisos da agenda. Nao dependem da voz: ligam assim que o Jarvis abre.
+    (Antes so ligavam depois do modelo de voz e do microfone; sem eles, 'modo foco' dava erro e nenhum timer apitava.)"""
+    threading.Thread(target=_vigia_timers, daemon=True).start()
+    if HAB is not None:
+        _td_ligar_habitos()
+        HAB.init(_ui, falar, NOME, acentuar)
+    if ROT is not None:                    # rotinas de horario e "ao ligar o PC"
+        def _rot_auto(nome):
+            _ui("ok", "Rotina")
+            print(rotina_executar(nome))
+        ROT.iniciar_agendador(_rot_carregar, _rot_auto)
+    threading.Thread(target=_vigia_agenda, daemon=True).start()
+    threading.Thread(target=_vigia_rotinas_conta, daemon=True).start()
+
+    def _jarvis_exe():       # nome e icone proprios no Gerenciador de Tarefas (vale a partir da proxima abertura)
+        time.sleep(60)
+        try:
+            import jarvis_exe
+            jarvis_exe.garantir()
+        except Exception as e:  # noqa: BLE001
+            print("Jarvis.exe:", str(e)[:100])
+    threading.Thread(target=_jarvis_exe, daemon=True).start()
 
 
 def main() -> None:
@@ -8716,6 +8833,8 @@ def main() -> None:
         threading.Thread(target=garantir_ollama, daemon=True).start()   # liga o cerebro enquanto o resto carrega
     # com Gemini/OpenAI/Claude o Ollama so liga se for preciso (reserva ou polir ditado): poupa RAM na abertura
 
+    _ligar_servicos()
+
     avisou_mic = False
     while True:     # sem microfone o Jarvis NAO fecha: avisa uma vez e fica tentando de novo (a ilha continua aberta)
         try:
@@ -8742,6 +8861,12 @@ def main() -> None:
 
     print(f"Carregando o modelo de voz '{MODELO_STT}' (na primeira vez baixa o arquivo)...")
     stt, espera = None, 30
+    def _avisar_preparo():   # na primeira vez o arquivo de voz e baixado: sem este aviso parecia que o Jarvis nao ouvia
+        time.sleep(25)
+        if STT_ATUAL[0] is None and espera == 30:
+            _ui("resposta", "Preparando a escuta|||Na primeira vez isso leva alguns minutos. Enquanto isso, pode me "
+                "escrever: a conversa e a ilha já funcionam.|||Jarvis")
+    threading.Thread(target=_avisar_preparo, daemon=True).start()
     while stt is None:       # sem o modelo de voz (download caiu, antivirus...) a ilha continua aberta e ele tenta de novo
         try:
             stt = _carregar_stt()
@@ -8809,31 +8934,11 @@ def main() -> None:
                 GEMMA_PRONTO.set()
 
         threading.Thread(target=_aquecer, daemon=True).start()
-    threading.Thread(target=_vigia_timers, daemon=True).start()
     try:
         import jarvis_ditado
         jarvis_ditado.iniciar(sys.modules[__name__])
     except Exception as e:  # noqa: BLE001
         print("ditado indisponivel:", str(e)[:100])
-    if HAB is not None:
-        _td_ligar_habitos()
-        HAB.init(_ui, falar, NOME, acentuar)
-    if ROT is not None:                    # rotinas de horario e "ao ligar o PC"
-        def _rot_auto(nome):
-            _ui("ok", "Rotina")
-            print(rotina_executar(nome))
-        ROT.iniciar_agendador(_rot_carregar, _rot_auto)
-    threading.Thread(target=_vigia_agenda, daemon=True).start()
-    threading.Thread(target=_vigia_rotinas_conta, daemon=True).start()
-
-    def _jarvis_exe():       # nome e icone proprios no Gerenciador de Tarefas (vale a partir da proxima abertura)
-        time.sleep(60)
-        try:
-            import jarvis_exe
-            jarvis_exe.garantir()
-        except Exception as e:  # noqa: BLE001
-            print("Jarvis.exe:", str(e)[:100])
-    threading.Thread(target=_jarvis_exe, daemon=True).start()
     falar(saudacao())
     def _pre_gerar():
         """Deixa no disco/memoria as frases curtas que mais se repetem: depois disso elas saem na hora."""
