@@ -554,3 +554,8 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   entrava na conta ali nunca via a IA do Jarvis; agora `_ir(CEREBRO)` remonta a tela (`_refazer_cerebro`) quando o login muda. (2) `jarvis_rede.py`
   (truststore) faz todo o app conferir certificados pelo Windows, com a conferência ligada; **importe-o antes de usar a rede** em qualquer
   arquivo que rode sozinho. `erro_certificado`/`aviso_certificado` dão a mensagem certa. Falta validar no PC.
+- [ ] **Erro não fecha mais o Jarvis** (branch `ilha-nao-fecha`, 1.0.33, 28/12): no PC de um cliente o Jarvis fechava depois de um pedido, sem
+  mensagem. `jarvis_ilha.iniciar` rodava o `main()` com `finally: _sair_limpo()` (`os._exit(0)`), então qualquer erro na escuta fechava tudo com
+  código 0 e nada no log. Agora cada pedido tem o próprio try, `falar` nunca derruba a escuta, o Whisper tenta de novo se não carregar, e
+  erro fora disso só avisa na ilha. "Tchau"/"sair" só fecham com o nome. `jarvis_silencioso.cmd` guarda `jarvis_log_anterior.txt`. A causa
+  exata naquele PC não foi confirmada (falta o log). Teste com microfone simulado: ramo `teste-abertura` (não publica). Falta validar no PC.

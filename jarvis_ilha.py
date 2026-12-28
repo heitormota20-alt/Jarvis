@@ -9684,8 +9684,16 @@ def iniciar(funcao_jarvis) -> None:
     def rodar():
         try:
             funcao_jarvis()
-        finally:
-            _sair_limpo()
+        except SystemExit:
+            pass
+        except Exception:  # noqa: BLE001
+            # antes qualquer erro aqui fechava tudo com codigo 0: sem erro no registro e sem aviso na tela
+            import traceback
+            print("ERRO na escuta (a ilha continua aberta):\n" + traceback.format_exc(), flush=True)
+            jv.UI("resposta", "Parei de ouvir|||Tive um erro na escuta. O resto funciona. Para eu voltar a ouvir, clique com o "
+                  "botão direito no ícone do Jarvis, perto do relógio, e escolha Reiniciar Jarvis.|||Jarvis")
+            return
+        _sair_limpo()
 
     threading.Thread(target=rodar, daemon=True).start()
     threading.Thread(target=_laco_dados, args=(ponte,), daemon=True).start()
