@@ -6474,6 +6474,35 @@ def cancelar_escuta() -> None:
     CANCELAR[0] = True
 
 
+FALAR_ATE = [0.0]        # atalho de falar (Ctrl+Alt+O): ate quando vale um pedido sem dizer o nome
+
+
+def ouvir_agora() -> bool:
+    """Atalho de falar: corta a fala em andamento e abre a escuta na hora, sem precisar dizer "Jarvis"."""
+    if DITANDO[0]:
+        return False
+    if _REUNIAO_GRAVADOR[0] is not None:
+        _ui("resposta", "Gravando a reunião|||Encerre a gravação (Ctrl+Alt+R) para falar comigo.|||Jarvis")
+        return False
+    if OUVINTE is None or STT_ATUAL[0] is None:
+        _ui("resposta", "Ainda não consigo te ouvir|||A escuta está sendo preparada ou não achei o microfone. Enquanto isso, "
+            "me escreva com Ctrl+Alt+J.|||Jarvis")
+        return False
+    if MUDO[0]:
+        definir_mudo(False)
+    print("(atalho de falar: ouvindo)", flush=True)
+    _CORTE_FALA.set()
+    try:
+        sd.stop()
+    except Exception:  # noqa: BLE001
+        pass
+    CANCELAR[0] = False
+    OUVINTE.recomecar = True         # o que o microfone pegou antes do atalho nao entra no pedido
+    FALAR_ATE[0] = time.time() + 15
+    _ui("ouvindo")
+    return True
+
+
 def _nome_mic(nome: str) -> str:
     """Nome so com letras e numeros: o mesmo microfone aparece com simbolos diferentes em cada lista do Windows."""
     return re.sub(r"[^a-z0-9]+", " ", _sem_acento(str(nome)).lower()).strip()
@@ -6555,6 +6584,7 @@ class Ouvinte:
         self._t_reabriu = 0.0
         self._reaberturas = 0        # reaberturas seguidas sem som (a espera entre elas dobra)
         self._mudos = 0              # quantas vezes seguidas o microfone voltou mudo depois de reabrir
+        self.recomecar = False       # atalho de falar: joga fora o que ja foi captado e escuta do zero
         self.trocar = False          # a pessoa escolheu outro microfone na Central
         self.t_som = time.time()     # ultima vez que chegou algum som
         self.dispositivo = _mic_escolhido()  # config "microfone": nome; None = padrao do Windows
@@ -6737,6 +6767,10 @@ class Ouvinte:
                 self._trocar_agora()
                 antes, fala, silencio, falando = [], [], 0, False
                 t_vivo = t_bloco = time.time()
+            if self.recomecar:
+                self.recomecar = False
+                self.limpar()
+                antes, fala, silencio, falando, ativo_ui = [], [], 0, False, None
             if not falando:   # acordado (ouviu o nome ou esta na janela de conversa): mostra "Ouvindo" ate expirar
                 try:
                     ativo = bool(self.mostrar()) and not MUDO[0] and _REUNIAO_GRAVADOR[0] is None
@@ -9226,7 +9260,7 @@ def main() -> None:
     conversa_ate = time.time() + max(_janela_sem_nome(), float(_config().get("janela_boas_vindas", 20)))
     esperando_ate = 0.0  # voce disse so "Jarvis": ate quando ele espera o pedido (expira sozinho)
     if OUVINTE is not None:
-        OUVINTE.mostrar = lambda: time.time() < max(esperando_ate, conversa_ate) and not CANCELAR[0]
+        OUVINTE.mostrar = lambda: time.time() < max(esperando_ate, conversa_ate, FALAR_ATE[0]) and not CANCELAR[0]
     try:
         while True:
             _ui("ocioso")
@@ -9243,8 +9277,9 @@ def main() -> None:
                 # mesmo terminando depois (antes a mensagem ditada era descartada como "nao era comigo")
                 inicio_fala = time.time() - (getattr(audio, "size", 0) or 0) / TAXA
                 if CANCELAR[0]:            # clicou no X da ilha: esquece que estava esperando o pedido
-                    esperando_ate = conversa_ate = 0.0
+                    esperando_ate = conversa_ate = FALAR_ATE[0] = 0.0
                     CANCELAR[0] = False
+                esperando_ate = max(esperando_ate, FALAR_ATE[0])
                 if modo_enter or time.time() < max(esperando_ate, conversa_ate):
                     _ui("pensando")        # sem o nome, a ilha fica quieta: ele so transcreve para procurar "Jarvis"
                 t_ini = time.time()
@@ -9261,6 +9296,7 @@ def main() -> None:
                     if not ativo:
                         print(f"   (ouvi, mas nao era comigo: {fala})")
                         continue
+                    FALAR_ATE[0] = 0.0
                     if ouviu and not resto:
                         print("Voce: Jarvis")
                         esperando_ate = time.time() + 14
