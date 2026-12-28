@@ -3,6 +3,8 @@ rem Abre o Jarvis (chamado pelo Jarvis.vbs, sem janela). Funciona em qualquer pa
 set PYTHONIOENCODING=utf-8
 set "PASTA=%~dp0"
 set "LOG=%PASTA%jarvis_log.txt"
+rem guarda o registro da vez anterior: se o Jarvis fechou sozinho, abrir de novo nao apaga o motivo
+if exist "%LOG%" copy /y "%LOG%" "%PASTA%jarvis_log_anterior.txt" >nul 2>&1
 echo [%date% %time%] iniciando %* > "%LOG%"
 
 rem Instalacao nova (JarvisSetup.exe): Python e bibliotecas ficam em .venv dentro da pasta do Jarvis

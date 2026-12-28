@@ -16,7 +16,8 @@ Ao juntar algo na main, anote no status a data do OK do Heitor (ex.: "na main, O
 - [ ] Case para o Behance · não começado
 
 ## Programador
-- [ ] 2026-12-28 · Instalador 1.0.32: certificado pelo Windows e IA sem chave no primeiro uso · branch `instalador-1.0.32` · em teste
+- [ ] 2026-12-28 · Instalador 1.0.33: erro num pedido não fecha mais o Jarvis · branch `ilha-nao-fecha` · na main em 28/12, urgência no PC do cliente; falta validar no PC
+- [ ] 2026-12-28 · Instalador 1.0.32: certificado pelo Windows e IA sem chave no primeiro uso · branch `instalador-1.0.32` · na main em 28/12, pedido pelo Heitor; passou no Windows do GitHub; falta validar no PC
 - [ ] 2026-12-26 · Instalador 1.0.31 com versões fixas das bibliotecas · branch `instalador-1.0.31` · publicado em 26/12 (`9a6020d`), autorizado pelo Heitor (só consertos, se passar nos testes); passou no Windows do GitHub e nos testes do QA; falta validar no PC
 - [ ] 2026-12-26 · Ilha: letras legíveis com o Tamanho em 80% · branch `letras-ilha-80` · na main, OK em 26/12; falta validar no PC
 - [ ] 2026-12-26 · Atualizador troca todos os arquivos ou nenhum · branch `atualizador-tudo-ou-nada` · na main, OK em 26/12; no instalador 1.0.31; falta validar no PC
