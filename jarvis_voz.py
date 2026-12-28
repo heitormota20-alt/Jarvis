@@ -1123,7 +1123,7 @@ def cidade_do_usuario():
     return achar_cidade(cfg["cidade"]) if cfg.get("cidade") else None
 
 
-def definir_cidade(texto: str):
+def definir_cidade(texto: str, mostrar: bool = True):
     """'minha cidade e Salmourao': confere se existe e guarda para o clima."""
     try:
         a = achar_cidade(texto)
@@ -1139,6 +1139,8 @@ def definir_cidade(texto: str):
     _salvar_config(cfg)
     CIDADE_MUDOU.set()                # a ilha busca o clima de novo na hora
     onde = a["name"] + (f", {a['admin1']}" if a.get("admin1") and a["admin1"] != a["name"] else "")
+    if not mostrar:
+        return True, f"Pronto, sua cidade agora é {onde}."
     ok, fala, cartao = _consultar_clima()
     if ok:
         mostrar_clima(cartao)
