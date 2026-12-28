@@ -1,0 +1,58 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261228210506
+Username: runnervm8z2it\runneradmin
+RunAs User: runnervm8z2it\runneradmin
+Configuration Name: 
+Machine: runnervm8z2it (Microsoft Windows NT 10.0.26100.0)
+Host Application: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File instalador\testar_telas.ps1
+Process ID: 4064
+PSVersion: 5.1.26100.34029
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.34029
+BuildVersion: 10.0.26100.34029
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+== Assinatura do instalador
+   JarvisSetup-1.0.33.exe: NotSigned
+== Instalando num PC sem Jarvis
+   codigo 0 em 44 s
+  OK    instalou
+  OK    Python do Jarvis
+== Tela de boas-vindas
+  OK    tela de boas-vindas continua aberta
+  OK    tela de boas-vindas sem erro
+
+   Id ProcessName     MainWindowTitle                                                            
+   -- -----------     ---------------                                                            
+ 4048 python          Jarvis                                                                     
+10188 WindowsTerminal C:\Users\runneradmin\AppData\Local\Programs\Jarvis\.venv\Scripts\python.exe
+  foto 1_boas_vindas (1024x768)
+
+== Ilha, pelo mesmo caminho do atalho
+
+   Id ProcessName     MainWindowTitle                                              
+   -- -----------     ---------------                                              
+10132 python          python                                                       
+10188 WindowsTerminal C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent
+  foto 2_ilha (1024x768)
+  foto 3_ilha_mouse (1024x768)
+  OK    Jarvis continua aberto depois de 2 minutos
+[Mon 12/28/2026 21:06:15.10] iniciando --ilha --sem-setup 
+[atualizador] atualizado: jarvis_barra.py, jarvis_board.py, jarvis_busca.py, jarvis_calc.py, jarvis_central.py, jarvis_cidades.py, jarvis_claude.py, jarvis_conexoes.py, jarvis_conta.py, jarvis_controles.py, jarvis_deezer.py, jarvis_disco.py, jarvis_ditado.py, jarvis_exe.py, jarvis_google.py, jarvis_habitos.py, jarvis_hook.py, jarvis_icone.py, jarvis_ilha.py, jarvis_jumplist.py, jarvis_marca.py, jarvis_midia.py, jarvis_monday.py, jarvis_ocr.py, jarvis_paineis.py, jarvis_ponte.py, jarvis_popups.py, jarvis_presenca.py, jarvis_rede.py, jarvis_reuniao.py, jarvis_rotinas.py, jarvis_setup.py, jarvis_shelf.py, jarvis_stt.py, jarvis_teclas.py, jarvis_todoist.py, jarvis_tradutor.py, jarvis_video.py, jarvis_volapp.py, jarvis_voz.py, jarvis_vozstudio.py, jarvis_waha.py, jarvis_whatsapp.py (893b036)
+Nao encontrei microfone: Error querying device -1
+Atalhos antigos do Jarvis corrigidos: Inicio com o Windows criado
+   nao achei o Ollama instalado neste PC
+[atualizador] ja esta na versao mais nova
+  OK    log sem erro
+
+== Desinstalando
+  OK    pasta removida
+Tudo certo.
+**********************
+Windows PowerShell transcript end
+End time: 20261228210829
+**********************
