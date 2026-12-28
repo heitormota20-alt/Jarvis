@@ -8374,7 +8374,11 @@ def falar(texto: str) -> None:
     if not texto or MUDO[0]:
         return
     with _FALA_LOCK:
-        _falar_sem_trava(texto)
+        try:
+            _falar_sem_trava(texto)
+        except Exception as e:  # noqa: BLE001
+            # PC sem caixa de som, saida trocada no meio...: o texto ja apareceu na ilha, e o Jarvis segue aberto
+            print("[voz] nao consegui tocar a fala:", str(e)[:160])
 
 
 def _dividir_fala(texto: str) -> list:
@@ -8737,7 +8741,19 @@ def main() -> None:
     print("Memoria do Obsidian:", "ligada" if memoria is not None else "desligada")
 
     print(f"Carregando o modelo de voz '{MODELO_STT}' (na primeira vez baixa o arquivo)...")
-    stt = _carregar_stt()
+    stt, espera = None, 30
+    while stt is None:       # sem o modelo de voz (download caiu, antivirus...) a ilha continua aberta e ele tenta de novo
+        try:
+            stt = _carregar_stt()
+            if espera > 30:
+                _ui("resposta", "Voz pronta|||Pode falar comigo: diga 'Jarvis'.|||Jarvis")
+        except Exception as e:  # noqa: BLE001
+            print("Reconhecimento de voz nao carregou agora:", type(e).__name__, str(e)[:300])
+            if espera == 30:
+                _ui("resposta", "Ainda não consigo te ouvir|||Não consegui preparar o reconhecimento de fala. O resto do "
+                    "Jarvis funciona normal, e eu continuo tentando sozinho.|||Jarvis")
+            time.sleep(espera)
+            espera = min(600, espera * 2)
     STT_ATUAL[0] = stt
     if STT is not None:      # Parakeet em segundo plano (se escolhido); ate ficar pronto, o Whisper atende
         STT.iniciar(lambda tit, txt: _ui("resposta", f"{tit}|||{txt}|||Voz"))
