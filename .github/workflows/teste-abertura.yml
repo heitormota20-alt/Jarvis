@@ -23,23 +23,3 @@ jobs:
           pip install -q comtypes==1.5.1 psutil==7.2.2
           $env:PYTHONIOENCODING = "utf-8"
           python -u instalador\testar_deezer.py (Resolve-Path jv)
-  voz:
-    runs-on: windows-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          ref: deezer
-          path: jv
-      - name: Instalar
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          choco install deezer -y --no-progress | Select-Object -Last 1
-          gh release download v1.0.33 --repo ${{ github.repository }} --pattern "JarvisSetup-*.exe" --dir baixado
-          Start-Process (Get-ChildItem baixado\*.exe).FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
-          Copy-Item jv\jarvis_*.py "$env:LOCALAPPDATA\Programs\Jarvis" -Force
-      - shell: powershell
-        run: .\instalador\abrir_com_microfone.ps1 -Cenario deezer
