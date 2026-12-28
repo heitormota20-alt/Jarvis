@@ -6718,6 +6718,93 @@ def _preparar_cuda() -> None:
         print("   (cuda: nao achei as bibliotecas nvidia:", str(e)[:80], ")")
 
 
+# Copia dos modelos de voz (Whisper, licenca MIT) no release "modelos-de-voz" do proprio Jarvis: arquivo -> (bytes, sha256).
+# O Hugging Face recusou o download no PC de um cliente ("429 Too Many Requests") e a voz nunca carregava.
+WHISPER_URL = "https://github.com/heitormota20-alt/Jarvis/releases/download/modelos-de-voz/whisper-{}-{}"
+_WHISPER_COMUM = {
+    "tokenizer.json": (2203239, "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"),
+    "vocabulary.txt": (459861, "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913")}
+WHISPER_ARQUIVOS = {
+    "small": {"config.json": (2370, "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828"), **_WHISPER_COMUM,
+              "model.bin": (483546902, "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671")},
+    "base": {"config.json": (2309, "56a6d8110d311f19c8f0471e562832c7527f146b567275bfca59fcf7c184da9a"), **_WHISPER_COMUM,
+             "model.bin": (145217532, "d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9")}}
+_TRAVA_WHISPER = threading.Lock()
+
+
+def _baixar_conferido(url: str, destino: str, tamanho: int, sha: str) -> None:
+    """Baixa para um .parcial, continua de onde parou se a internet cair, e so aceita o arquivo se estiver identico."""
+    import hashlib
+    parcial, erro, falhas = destino + ".parcial", None, 0
+    while falhas < 5:
+        ja = os.path.getsize(parcial) if os.path.exists(parcial) else 0
+        if ja > tamanho:
+            os.remove(parcial)
+            ja = 0
+        try:
+            if ja < tamanho:
+                cab = {"User-Agent": "Jarvis-desktop/1.0"}
+                if ja:
+                    cab["Range"] = f"bytes={ja}-"
+                with urllib.request.urlopen(urllib.request.Request(url, headers=cab), timeout=30) as r:
+                    with open(parcial, "ab" if ja and r.status == 206 else "wb") as f:
+                        while bloco := r.read(1 << 20):
+                            f.write(bloco)
+            h = hashlib.sha256()
+            with open(parcial, "rb") as f:
+                while bloco := f.read(1 << 22):
+                    h.update(bloco)
+            if os.path.getsize(parcial) == tamanho and h.hexdigest() == sha:
+                os.replace(parcial, destino)
+                return
+            if os.path.getsize(parcial) >= tamanho:
+                os.remove(parcial)
+            erro = RuntimeError("arquivo incompleto")
+        except OSError as e:
+            erro = e
+        depois = os.path.getsize(parcial) if os.path.exists(parcial) else 0
+        falhas = 0 if depois > ja else falhas + 1       # avancou um pouco: a internet so esta ruim, continua
+        time.sleep(min(10, 2 + falhas * 2))
+    raise erro
+
+
+def modelo_whisper(nome: str) -> str:
+    """O que passar ao WhisperModel: a pasta do modelo neste PC (baixando se faltar) ou o nome, para o caminho antigo."""
+    arqs = WHISPER_ARQUIVOS.get(nome)
+    if not arqs:
+        return nome
+    pasta = os.path.join(PASTA, "modelos", "whisper-" + nome)
+
+    def completo(p: str, exato: bool) -> bool:
+        try:
+            return all((os.path.getsize(os.path.join(p, a)) == t) if exato else os.path.getsize(os.path.join(p, a)) > 0
+                       for a, (t, _) in arqs.items())
+        except OSError:
+            return False
+    with _TRAVA_WHISPER:                 # a escuta, o ditado e a ata podem pedir ao mesmo tempo
+        if completo(pasta, True):
+            return pasta
+        try:                             # quem ja tinha o modelo do Hugging Face nao baixa de novo
+            from faster_whisper.utils import download_model
+            velho = download_model(nome, local_files_only=True)
+            if completo(velho, False):
+                return velho
+        except Exception:  # noqa: BLE001
+            pass
+        t0 = time.time()
+        try:
+            os.makedirs(pasta, exist_ok=True)
+            for a, (tam, sha) in arqs.items():
+                alvo = os.path.join(pasta, a)
+                if not (os.path.exists(alvo) and os.path.getsize(alvo) == tam):
+                    _baixar_conferido(WHISPER_URL.format(nome, a), alvo, tam, sha)
+            print(f"   modelo de voz '{nome}' baixado em {time.time() - t0:.0f}s", flush=True)
+            return pasta
+        except Exception as e:  # noqa: BLE001
+            print("   modelo de voz: nosso endereco falhou, tentando o Hugging Face:", type(e).__name__, str(e)[:200], flush=True)
+            return nome
+
+
 def _carregar_stt():
     """Whisper na placa NVIDIA quando possivel (muito mais rapido e alivia a CPU); senao, CPU. Config: stt_dispositivo."""
     global MODELO_STT
@@ -6726,7 +6813,7 @@ def _carregar_stt():
         t0 = time.time()
         try:
             _preparar_cuda()
-            m = WhisperModel(MODELO_STT, device="cuda", compute_type="float16")
+            m = WhisperModel(modelo_whisper(MODELO_STT), device="cuda", compute_type="float16")
             list(m.transcribe(np.zeros(TAXA, dtype="float32"), language="pt", beam_size=1)[0])   # forca o uso da GPU agora
             DISPOSITIVO[0] = "cuda"
             print(f"   voz na placa NVIDIA (cuda) - pronta em {time.time() - t0:.1f}s")
@@ -6738,13 +6825,13 @@ def _carregar_stt():
     fios = _fios_stt_cpu()
     print(f"   voz na CPU: modelo '{escolhido}', {fios} nucleo(s)")
     try:
-        m = WhisperModel(escolhido, device="cpu", compute_type="int8", cpu_threads=fios)
+        m = WhisperModel(modelo_whisper(escolhido), device="cpu", compute_type="int8", cpu_threads=fios)
     except Exception as e:  # noqa: BLE001
         if escolhido == padrao:
             raise
         # ex.: PC sem internet na primeira vez com o modelo leve: usa o que ja estava baixado
         print(f"   nao consegui o modelo '{escolhido}' ({str(e)[:90]}); usando '{padrao}'")
-        m, escolhido = WhisperModel(padrao, device="cpu", compute_type="int8", cpu_threads=fios), padrao
+        m, escolhido = WhisperModel(modelo_whisper(padrao), device="cpu", compute_type="int8", cpu_threads=fios), padrao
     MODELO_STT = escolhido          # o ditado tambem le este nome para reaproveitar o mesmo modelo
     return m
 

@@ -253,7 +253,7 @@ def _carregar_modelo():
     t0 = time.time()
     try:
         _log(f"carregando o modelo '{nome}' em {disp} (so na primeira vez baixa o arquivo)...")
-        m = jv.WhisperModel(nome, device=disp, compute_type="float16" if disp == "cuda" else "int8")
+        m = jv.WhisperModel(jv.modelo_whisper(nome), device=disp, compute_type="float16" if disp == "cuda" else "int8")
         _modelo_ditado[0] = m
         _log(f"modelo '{nome}' pronto em {time.time() - t0:.1f}s")
     except Exception as e:  # noqa: BLE001

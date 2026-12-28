@@ -15,6 +15,7 @@ Autoteste: python jarvis_reuniao.py --autoteste
 import datetime as dt
 import json
 import os
+import sys
 import re
 import threading
 import time
@@ -188,7 +189,8 @@ def _salvar_wav(caminho, audio):
 def transcrever(mic, sistema, modelo="small"):
     """Devolve lista [{inicio, fim, quem, texto}] ordenada no tempo."""
     from faster_whisper import WhisperModel
-    wm = WhisperModel(modelo, device="cpu", compute_type="int8")
+    jv = sys.modules.get("jarvis_voz")
+    wm = WhisperModel(jv.modelo_whisper(modelo) if jv is not None else modelo, device="cpu", compute_type="int8")
     trechos = []
     for quem, audio in (("eu", mic), ("outros", sistema)):
         if audio is None or len(audio) < TAXA // 2:
