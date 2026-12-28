@@ -1,0 +1,5 @@
+[Mon 12/28/2026 21:06:45.52] iniciando --ilha --sem-setup 
+[atualizador] ja esta na versao mais nova
+Nao encontrei microfone: Error querying device -1
+   nao achei o Ollama instalado neste PC
+[atualizador] ja esta na versao mais nova
