@@ -1,0 +1,51 @@
+name: Modelos de voz (copia no nosso GitHub)
+
+# Copia os modelos do Whisper (licenca MIT) para o release "modelos-de-voz", de onde o Jarvis baixa.
+# So roda quando este ramo muda. Nao mexe na main nem no release do instalador.
+on:
+  push:
+    branches: [modelos-de-voz]
+permissions:
+  contents: write
+jobs:
+  copiar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Baixar da origem
+        run: |
+          pip install -q huggingface_hub
+          python - <<'P'
+          import hashlib, json, os, shutil, time
+          from huggingface_hub import snapshot_download, model_info
+          os.makedirs("sai", exist_ok=True)
+          lista = {}
+          for nome in ("small", "base"):
+              for n in range(8):
+                  try:
+                      inf = model_info("Systran/faster-whisper-" + nome, files_metadata=True)
+                      p = snapshot_download("Systran/faster-whisper-" + nome, revision=inf.sha,
+                                            allow_patterns=["config.json", "model.bin", "tokenizer.json", "vocabulary.*"])
+                      break
+                  except Exception as e:
+                      print("tentativa", n, str(e)[:200]); time.sleep(30)
+              print(nome, "licenca:", inf.card_data and inf.card_data.get("license"), "revisao:", inf.sha)
+              origem = {s.rfilename: (s.lfs.sha256 if s.lfs else None) for s in inf.siblings}
+              for a in sorted(os.listdir(p)):
+                  d = open(os.path.join(p, a), "rb").read()
+                  h = hashlib.sha256(d).hexdigest()
+                  assert origem.get(a) in (None, h), a
+                  shutil.copyfile(os.path.join(p, a), f"sai/whisper-{nome}-{a}")
+                  lista.setdefault(nome, {})[a] = [len(d), h]
+          print("LISTA", json.dumps(lista))
+          P
+          ls -la sai
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: modelos-de-voz
+          target_commitish: main
+          name: Modelos de voz (o Jarvis baixa sozinho)
+          body: "Arquivos do reconhecimento de fala (Whisper small e base, licença MIT, convertidos por Systran). O Jarvis baixa sozinho; você não precisa baixar nada daqui."
+          prerelease: true
+          make_latest: false
+          files: sai/*
