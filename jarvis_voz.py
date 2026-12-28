@@ -6491,14 +6491,17 @@ def ouvir_agora() -> bool:
     if MUDO[0]:
         definir_mudo(False)
     print("(atalho de falar: ouvindo)", flush=True)
+    FALAR_ATE[0] = time.time() + 15
+    CANCELAR[0] = False
+    if NOTICIAS["ativo"]:
+        noticias_fechar()            # senao a leitura seguia para a proxima noticia por cima do pedido
     _CORTE_FALA.set()
     try:
         sd.stop()
     except Exception:  # noqa: BLE001
         pass
-    CANCELAR[0] = False
     OUVINTE.recomecar = True         # o que o microfone pegou antes do atalho nao entra no pedido
-    FALAR_ATE[0] = time.time() + 15
+    OUVINTE.limpar()
     _ui("ouvindo")
     return True
 
@@ -6769,7 +6772,6 @@ class Ouvinte:
                 t_vivo = t_bloco = time.time()
             if self.recomecar:
                 self.recomecar = False
-                self.limpar()
                 antes, fala, silencio, falando, ativo_ui = [], [], 0, False, None
             if not falando:   # acordado (ouviu o nome ou esta na janela de conversa): mostra "Ouvindo" ate expirar
                 try:
@@ -8800,6 +8802,8 @@ def _tocar_gerada(gerada, texto: str) -> None:
 
 
 def _falar_sem_trava(texto: str) -> None:
+    if time.time() < FALAR_ATE[0]:      # a pessoa apertou o atalho e esta falando: nao fala por cima dela
+        return
     _CORTE_FALA.clear()
     t_fala = time.time()
     _ui("pensando", texto)  # enquanto a voz e gerada
@@ -8851,7 +8855,7 @@ def _falar_sem_trava(texto: str) -> None:
             _tocar_gerada(g, p)
         parar.set()
     _ui("ocioso")
-    if OUVINTE is not None:
+    if OUVINTE is not None and time.time() >= FALAR_ATE[0]:
         OUVINTE.limpar()
     if MUDO_PENDENTE[0]:
         definir_mudo(True)
