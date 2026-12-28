@@ -561,7 +561,7 @@ Quando o usuario pedir algo que uma acao resolve, preencha "acao". As acoes poss
 3. {"tipo":"pesquisar","site":"google" ou "youtube","termo":"o que pesquisar"}.
 4. {"tipo":"midia","alvo":"tocar_pausar" ou "proxima" ou "anterior" ou "volume_mais" ou "volume_menos" ou "mudo"}.
 5. {"tipo":"tocar_spotify","busca":"playlist" ou "artista" ou "musica" ou "album" ou "curtidas","consulta":"nome do que tocar"} - toca no Spotify. Use quando o usuario pedir para tocar/reproduzir musica, playlist ou artista e nao disser outro lugar. Verbos como tocar, reproduzir, colocar, botar significam a mesma coisa. Para "minhas musicas favoritas/curtidas/playlist de favoritos" use busca "favoritas".
-6. {"tipo":"tocar_youtube","consulta":"o que tocar","playlist":true ou false} - toca no YouTube, so quando o usuario pedir YouTube.
+6. {"tipo":"tocar_youtube","consulta":"o que tocar","playlist":true ou false} - toca no YouTube, so quando o usuario pedir YouTube. Se ele pedir o Deezer, use {"tipo":"tocar_deezer","busca":"musica" ou "artista" ou "album" ou "playlist" ou "favoritas" ou "flow","consulta":"nome do que tocar"}.
 
 7. {"tipo":"clima","cidade":"nome da cidade ou vazio para a cidade do usuario","quando":"hoje" ou "amanha"} - previsao do tempo. Quando ele disser em que cidade mora ou esta ("moro em Salmourao", "estou em Salmourao, nao em Campinas"), use {"tipo":"minha_cidade","cidade":"nome, estado se ele disser"} para guardar.
 8. {"tipo":"noticias","assunto":"geral" ou "tecnologia" ou "jogos" ou "economia" ou "esportes" ou "mundo"} - principais manchetes.
@@ -993,6 +993,34 @@ def _tocar_spotify(acao):
         return False, f"O Spotify recusou o pedido: {texto[:120]}"
 
 
+_DEEZER_PEND = [0.0, {}]       # perguntou se pode reabrir o Deezer: quando, e o pedido que ficou esperando
+
+
+def tocar_deezer(acao):
+    """Toca no programa do Deezer pelo nome, com a conta em que a pessoa ja entrou nele (jarvis_deezer.py)."""
+    import jarvis_deezer
+    busca = str(acao.get("busca") or "musica").lower()
+    consulta = str(acao.get("consulta") or "").strip()
+    if busca not in ("favoritas", "curtidas", "flow") and not consulta:
+        return False, "Nao entendi o que tocar no Deezer."
+    ok, texto, reabrir = jarvis_deezer.pedir(busca, consulta, bool(acao.get("reabrir")))
+    if reabrir:
+        _DEEZER_PEND[:] = [time.time(), {**acao, "reabrir": True}]
+        return False, texto
+    if not ok:
+        return False, texto
+    for _ in range(8):           # so diz "tocando" se o Windows confirmar que o som saiu do Deezer
+        time.sleep(0.7)
+        try:
+            import jarvis_midia
+            m = jarvis_midia.atual()
+        except Exception:  # noqa: BLE001
+            break
+        if m and m["fonte"] == "Deezer" and m["tocando"]:
+            return True, f"Tocando {texto}."
+    return True, f"Pedi para tocar {texto}. Se nao comecou, da uma olhada na janela dele."
+
+
 def tocar_youtube(acao):
     consulta = str(acao.get("consulta", "")).strip()
     if not consulta:
@@ -1030,7 +1058,7 @@ _UFS = {"ac": "acre", "al": "alagoas", "ap": "amapa", "am": "amazonas", "ba": "b
         "mg": "minas gerais", "pa": "para", "pb": "paraiba", "pr": "parana", "pe": "pernambuco", "pi": "piaui",
         "rj": "rio de janeiro", "rn": "rio grande do norte", "rs": "rio grande do sul", "ro": "rondonia", "rr": "roraima",
         "sc": "santa catarina", "sp": "sao paulo", "se": "sergipe", "to": "tocantins"}
-ACOES_COM_RESPOSTA = {"futebol", "calc", "volume_app","whatsapp", "todoist", "clima", "minha_cidade", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
+ACOES_COM_RESPOSTA = {"tocar_deezer", "futebol", "calc", "volume_app","whatsapp", "todoist", "clima", "minha_cidade", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
 SEM_ESPERA = {"todoist", "resumo_dia", "habito", "rotina", "memoria", "chat", "claude_perm", "versao", "letra_notch", "trocar_voz", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler"}  # nao precisam do "Um instante"  # o resultado delas e falado em voz alta
 
 CODIGOS_CLIMA = {
@@ -4412,7 +4440,7 @@ def todoist_acao(acao: dict):
 
 
 _PALAVRA_OK = {"timer": "Timer ligado", "timer_cancelar": "Cancelado", "nota": "Anotado", "trocar_voz": "Voz trocada",
-               "audio_trocar": "Áudio trocado", "letra_notch": "Pronto", "tocar_spotify": "Tocando", "tocar_youtube": "Tocando",
+               "audio_trocar": "Áudio trocado", "letra_notch": "Pronto", "tocar_spotify": "Tocando", "tocar_deezer": "Deezer", "tocar_youtube": "Tocando",
                "abrir_app": "Abrindo", "memoria": "Guardado", "video": "Vídeo", "rotina": {"executar": "Rotina ligada", "criar": "Rotina salva", "apagar": "Apagada"}, "habito": {"agua_add": "Anotado", "agua_meta": "Meta salva", "agua_intervalo": "Lembrete de água", "foco_iniciar": "Foco ligado", "foco_parar": "Foco encerrado", "lembrete_criar": "Lembrete salvo", "lembrete_em": "Lembrete salvo", "lembrete_apagar": "Apagado", "tomei": "Confirmado"}, "abrir_site": "Abrindo", "gmail": {"enviar": "Enviado", "rascunho": "Rascunho pronto", "ajustar": "Rascunho ajustado", "descartar": "Descartado"}, "midia": "Feito", "claude_perm": "Feito",
                "trello": {"arquivo": "Enviado", "criar": "Anotado", "mover": "Movido", "concluir": "Concluída"}}
 
@@ -5772,6 +5800,12 @@ def atalho_direto(fala: str):
                   r"(?:muda|mude|troca|troque|coloca|coloque) (?:a )?(?:minha )?cidade (?:para|pra|em))\s+(.{2,50})$", _sem_acento(fala))
     if m:
         return f"{ok} Um instante.", {"tipo": "minha_cidade", "cidade": fala[m.start(1):].strip(" .!?")}
+    if time.time() - _DEEZER_PEND[0] < 60:           # "posso fechar e abrir o Deezer de novo?"
+        _DEEZER_PEND[0] = 0.0
+        if re.search(r"^(?:sim|pode|claro|isso|ok|beleza|vai|manda|reabre|abre|fecha)\b", t) and len(t.split()) <= 6:
+            return f"{ok} Um instante.", _DEEZER_PEND[1]
+        if re.search(r"^(?:nao|deixa|cancela|esquece)\b", t) and len(t.split()) <= 6:
+            return "Tudo bem, deixei o Deezer como estava.", {"tipo": "nada"}
     if time.time() - _CIDADE_PEND[0] < 90:
         _CIDADE_PEND[0] = 0.0
         resp = re.sub(r"(?i)^\s*(?:(?:eu )?(?:estou|to|tô|tou|fico|é|e) (?:em |no |na )?|em )", "", fala).strip(" .!?")
@@ -5797,6 +5831,27 @@ def atalho_direto(fala: str):
                 assunto = chave
                 break
         return f"{ok} Um instante.", {"tipo": "noticias", "assunto": assunto}
+
+    # tocar algo no Deezer (o reconhecimento de fala tambem escreve "dizer", "dezer"...)
+    m = re.search(r"^(.*?)\s*\b(?:no|na|do|da|pelo|pela|com o)\s+(?:app |aplicativo |programa )?(?:d[ei]e?z+er|diezer|disser)\b(.*)$", t)
+    if m and re.search(rf"\b{VERBO_TOCAR}\b", t):
+        c = re.sub(rf"^.*?\b{VERBO_TOCAR}\b", " ", t, count=1) if re.search(rf"\b{VERBO_TOCAR}\b", m.group(1)) else \
+            re.sub(rf"^.*?\b{VERBO_TOCAR}\b", " ", m.group(2), count=1)
+        if m.group(2).strip() and re.fullmatch(rf".*\b{VERBO_TOCAR}\b(?: ai| pra mim| para mim)?", m.group(1).strip()):
+            c = m.group(2)                                     # "toca no Deezer Evidencias"
+        c = re.sub(r"\b(?:no|na|do|da|pelo|pela|com o)\s+(?:app |aplicativo |programa )?(?:d[ei]e?z+er|diezer|disser)\b.*$", " ", c)
+        c = re.sub(r"\b(?:por favor|pra mim|para mim|ai)\b", " ", c)
+        c = _tirar_artigos(re.sub(r"\s+", " ", c).strip())
+        if re.search(r"\b(?:meu |o )?flow\b", c):
+            return f"{ok} Um instante.", {"tipo": "tocar_deezer", "busca": "flow", "consulta": ""}
+        if re.search(r"favorit|curtid|mais queridas", c):
+            return f"{ok} Um instante.", {"tipo": "tocar_deezer", "busca": "favoritas", "consulta": ""}
+        busca = "playlist" if re.search(r"\bplaylist\b", c) else "album" if re.search(r"\b(?:album|disco)\b", c) else \
+            "artista" if re.search(r"^(?:musicas? d[aeo]s?|banda|cantora?|artista|grupo|dupla)\b", c) else "musica"
+        c = re.sub(r"^(?:minha |a |o )*(?:playlist|album|disco|musicas?|cancao|banda|cantora?|artista|grupo|dupla)\s+(?:chamad[ao] |d[aeo]s? )?"
+                   r"(?:(?:banda|cantora?|artista|grupo|dupla)\s+)?", "", c).strip()
+        if c:
+            return f"{ok} Um instante.", {"tipo": "tocar_deezer", "busca": busca, "consulta": c}
 
     # musica: favoritas / curtidas no Spotify
     if re.search(rf"\b{VERBO_TOCAR}\b", t) and re.search(r"favorit|curtid", t) and "youtube" not in t:
@@ -6169,6 +6224,8 @@ def _executar_varias(acoes: list):
     # "abre o Spotify" + "toca minha playlist": o tocar ja abre o Spotify e da o play; abrir antes so atrapalhava
     if any(a.get("tipo") == "tocar_spotify" for a in acoes):
         acoes = [a for a in acoes if not (a.get("tipo") == "abrir_app" and "spotify" in str(a.get("alvo", "")).lower())]
+    if any(a.get("tipo") == "tocar_deezer" for a in acoes):
+        acoes = [a for a in acoes if not (a.get("tipo") == "abrir_app" and "deezer" in str(a.get("alvo", "")).lower())]
     for i, sub in enumerate(acoes[:MAX_ACOES_SEGUIDAS]):
         if not isinstance(sub, dict) or sub.get("tipo") == "varias":
             continue
@@ -6206,6 +6263,10 @@ def executar_acao(acao):
             alvo = str(acao.get("alvo", "")).strip()
             if not alvo:
                 return False, "Nao entendi qual programa abrir."
+            if _sem_acento(alvo).lower() == "deezer":      # aberto por aqui, ele aceita o "toca ... no Deezer" depois
+                import jarvis_deezer
+                if jarvis_deezer.abrir_programa():
+                    return True, "Deezer"
             # lista em cache ou atalho do menu Iniciar: abre na hora, sem PowerShell
             nome_rapido = _abrir_app_rapido(alvo) or _abrir_atalho(alvo)
             if nome_rapido:
@@ -6254,6 +6315,15 @@ def executar_acao(acao):
             return resumo_dia()
         if tipo == "futebol":
             return placar_futebol(str(acao.get("time", "")), bool(acao.get("seguir")))
+        if tipo == "tocar_deezer":
+            r = tocar_deezer(acao)
+            if r[0]:
+                _cartao_musica_depois()
+            return r
+        if tipo == "tocar_spotify" and not str(_config().get("spotify_client_id", "")).strip():
+            import jarvis_deezer
+            if jarvis_deezer.executavel():          # quem usa Deezer e nao conectou o Spotify nao precisa dizer "no Deezer"
+                return executar_acao({**acao, "tipo": "tocar_deezer"})
         if tipo == "tocar_spotify":
             r = tocar_spotify(acao)
             if r and r[0]:

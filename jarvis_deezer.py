@@ -6,6 +6,7 @@ Nao ha senha, cookie nem chave aqui. Teste rapido, sem Windows: python jarvis_de
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -148,6 +149,15 @@ def _ler() -> list:
     return itens
 
 
+def abrir_programa() -> bool:
+    """Abre o Deezer ja com os botoes visiveis para o Jarvis. False se ele nao esta instalado ou ja esta aberto."""
+    exe = executavel()
+    if not exe or _processos():
+        return False
+    subprocess.Popen([exe, OPCAO], close_fds=True, cwd=os.path.dirname(exe))
+    return True
+
+
 def _abrir(link: str) -> None:
     exe = executavel()
     subprocess.Popen([exe, OPCAO, link], close_fds=True, cwd=os.path.dirname(exe))
@@ -173,12 +183,28 @@ def _esperar(pronto, limite: float):
         if agora and chave == antes:
             return agora, itens
         antes = chave
-        time.sleep(0.6)
+        time.sleep(0.35)
     return (pronto(itens) or None), itens
 
 
 def _apertar(obj) -> None:
     obj.accDoDefaultAction(0)
+
+
+def pedir(busca: str, consulta: str, reabrir: bool = False):
+    """O mesmo que tocar(), num processo a parte: se a acessibilidade do Windows falhar, o Jarvis nao cai junto."""
+    cmd = [sys.executable, os.path.abspath(__file__), "--tocar", busca, consulta] + (["--reabrir"] if reabrir else [])
+    r = subprocess.run(cmd, capture_output=True, timeout=110, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                       env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    saida = r.stdout.decode("utf-8", "replace").strip().splitlines()
+    for linha in saida:
+        if linha.startswith("[deezer]"):
+            print("   " + linha[:1500], flush=True)
+    for linha in reversed(saida):
+        if linha.startswith("RESULTADO "):
+            return tuple(json.loads(linha[10:]))
+    print("   [deezer] sem resposta:", r.returncode, r.stderr.decode("utf-8", "replace")[-600:], flush=True)
+    return False, "Nao consegui falar com o programa do Deezer agora. Tente de novo.", False
 
 
 SEM_PROGRAMA = "Nao achei o programa do Deezer neste PC. Instale em deezer.com/download, entre na sua conta e peca de novo."
@@ -202,21 +228,23 @@ def tocar(busca: str, consulta: str, reabrir: bool = False):
                 pass
         time.sleep(2)
         aberto = False
-    if busca == "flow":
-        _abrir("deezer://www.deezer.com/user/me/flow?autoplay=true")
-        return True, "seu Flow no Deezer", False
     if not aberto:           # com o programa fechado, o link chega antes de a pagina carregar e se perde
         subprocess.Popen([exe, OPCAO], close_fds=True, cwd=os.path.dirname(exe))
         if not _esperar(lambda it: [(n,) for p, n, *_ in it if p in (BOTAO, LINK) and n], 40)[0]:
             return False, "O Deezer demorou para abrir. Tente de novo daqui a pouco.", False
-    antes = {t for t, _ in _faixas(_ler())}
-
     def erro(itens):
         if any(p in (LINK, BOTAO) and _RE_ENTRAR.match(n) for p, n, *_ in itens):
             return False, SEM_LOGIN, False
         print("[deezer] nao achei o botao. Na tela:", [f"{p}:{n}"[:60] for p, n, *_ in itens][:60], flush=True)
         return False, f"Abri o Deezer, mas nao achei {consulta or 'suas favoritas'} para tocar.", False
 
+    tela = _ler()
+    if any(p in (LINK, BOTAO) and _RE_ENTRAR.match(n) for p, n, *_ in tela):
+        return erro(tela)
+    antes = {t for t, _ in _faixas(tela)}
+    if busca == "flow":           # o unico endereco que o Deezer ja abre tocando
+        _abrir("deezer://www.deezer.com/user/me/flow?autoplay=true")
+        return True, "seu Flow no Deezer", False
     if busca in ("favoritas", "curtidas"):
         links, itens = _esperar(lambda it: [(n, o) for p, n, _v, o in it if p == LINK and _RE_FAVORITAS.match(n)], 12)
         alvo = links[0][1] if links else None
@@ -265,5 +293,10 @@ def _autoteste() -> None:
     print("autoteste do Deezer OK")
 
 
-if __name__ == "__main__" and "--autoteste" in sys.argv:
-    _autoteste()
+if __name__ == "__main__":
+    if "--autoteste" in sys.argv:
+        _autoteste()
+    elif "--tocar" in sys.argv:
+        i = sys.argv.index("--tocar")
+        print("RESULTADO " + json.dumps(tocar(sys.argv[i + 1], sys.argv[i + 2], "--reabrir" in sys.argv)), flush=True)
+        os._exit(0)          # sem esperar o Windows soltar os objetos de uma pagina que ja mudou
