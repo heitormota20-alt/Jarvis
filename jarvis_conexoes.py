@@ -17,6 +17,8 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
+import jarvis_rede
+
 PASTA = os.path.dirname(os.path.abspath(__file__))
 ARQ_CONFIG = os.path.join(PASTA, "jarvis_config.json")
 
@@ -288,6 +290,9 @@ def testar_cerebro(prov: str, chave: str, baixar=_baixar, postar=_postar):
             return False, f"O {nome} recusou a chave. Confira se copiou inteira e se ela está ativa.", {}
         return False, f"O {nome} respondeu com erro ({e.code}). Tente de novo em instantes.", {}
     except Exception as e:  # noqa: BLE001
+        if jarvis_rede.erro_certificado(e):
+            print(f"[rede] certificado recusado ({nome}):", e)
+            return False, jarvis_rede.aviso_certificado("o " + nome), {}
         return False, f"Não consegui falar com o {nome}. Confira a internet. ({str(e)[:50]})", {}
     dados = {info["chave"]: chave, "cerebro": prov}
     if modelo:

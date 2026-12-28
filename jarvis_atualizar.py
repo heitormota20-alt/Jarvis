@@ -13,6 +13,11 @@ import shutil
 import sys
 import urllib.request
 
+try:
+    import jarvis_rede  # noqa: F401  (certificados pelo Windows)
+except Exception:  # noqa: BLE001
+    pass
+
 REPO = "heitormota20-alt/Jarvis"
 PASTA = os.path.dirname(os.path.abspath(__file__))
 ARQ_VERSAO = os.path.join(PASTA, ".jarvis_versao")

@@ -1,4 +1,10 @@
-## Novidades da 1.0.31
+## Novidades da 1.0.32
+
+- **IA sem chave já no primeiro uso:** quem entra na conta durante a instalação vê "Sua IA já está pronta". Antes, a tela pedia uma chave sem precisar.
+- **Conexão segura conferida pelo Windows:** o Jarvis passa a aceitar os mesmos certificados que o navegador aceita, inclusive com antivírus que inspeciona a internet. Site falso continua recusado.
+- **Aviso certo:** quando o problema é o certificado, a mensagem não fala mais em "Confira a internet".
+
+## Da 1.0.31
 
 - **Instalação sempre igual:** o instalador baixa versões fixas das bibliotecas, as mesmas que passaram no teste automático. Antes, cada instalação pegava as mais novas do dia.
 - **Atualização mais segura:** se o Windows bloquear um arquivo no meio da atualização, o Jarvis volta tudo como estava e tenta de novo na próxima vez.

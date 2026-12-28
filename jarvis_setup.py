@@ -16,6 +16,8 @@ import sys
 import threading
 import urllib.request
 
+import jarvis_rede  # noqa: F401  (certificados pelo Windows)
+
 PASTA = os.path.dirname(os.path.abspath(__file__))
 ARQ_CONFIG = os.path.join(PASTA, "jarvis_config.json")
 LIMAO = "#92E32A"
@@ -2066,7 +2068,7 @@ def executar() -> bool:
             cabe_local = self.ram == 0 or self.ram >= RAM_MINIMA_LOCAL
             local_primeiro = False      # como no Kobi: o cerebro no PC e o ultimo e "Nao recomendado" (pesado e lento)
             v = self._pagina(topo=121)
-            ia_jarvis = self._ia_jarvis_ok()
+            ia_jarvis = self.cer_com_ia = self._ia_jarvis_ok()
             self.cer_tit, self.cer_sub = self._intro(v, "Escolha meu cérebro.",
                         "Sem um cérebro conectado eu não consigo responder. Conecte a chave de uma IA ou o cérebro local."
                         if self.so_cerebro else
@@ -2139,6 +2141,16 @@ def executar() -> bool:
             self.cer_simples = []
             if ia_jarvis:
                 self._cerebro_simples(v, n_lista, volta)
+
+        def _refazer_cerebro(self):
+            """As telas sao montadas antes do login: quem acabou de entrar na conta ganha a IA do Jarvis, sem chave."""
+            velha = self.pilha.widget(CEREBRO)
+            self._pag_cerebro()
+            nova = self.pilha.widget(self.pilha.count() - 1)
+            self.pilha.removeWidget(nova)
+            self.pilha.removeWidget(velha)
+            self.pilha.insertWidget(CEREBRO, nova)
+            velha.deleteLater()
 
         def _ia_jarvis_ok(self) -> bool:
             """A IA do Jarvis (sem chave) vale para quem ja entrou na conta do Jarvis."""
@@ -2392,6 +2404,8 @@ def executar() -> bool:
 
         # --- navegacao
         def _ir(self, i):
+            if i == CEREBRO and self._ia_jarvis_ok() != self.cer_com_ia:
+                self._refazer_cerebro()
             self.atual = i
             fim = i == FIM
             self.marca.setVisible(not fim)

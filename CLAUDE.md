@@ -549,3 +549,8 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   lado, troca e, se um falhar, devolve os outros e não grava a versão (tenta de novo na próxima). `python jarvis_atualizar.py
   --autoteste` simula arquivo em uso e queda de internet. O atualizador não atualiza a si mesmo: só chega aos PCs com um
   instalador novo. Falta validar no PC.
+- [ ] **Certificado pelo Windows e IA sem chave no primeiro uso** (branch `instalador-1.0.32`, 28/12): num PC novo a etapa do cérebro pedia
+  chave e o Groq dava "Confira a internet (CERTIFICATE_VERIFY_FAILED)". (1) As telas do `jarvis_setup` são montadas antes do login, então quem
+  entrava na conta ali nunca via a IA do Jarvis; agora `_ir(CEREBRO)` remonta a tela (`_refazer_cerebro`) quando o login muda. (2) `jarvis_rede.py`
+  (truststore) faz todo o app conferir certificados pelo Windows, com a conferência ligada; **importe-o antes de usar a rede** em qualquer
+  arquivo que rode sozinho. `erro_certificado`/`aviso_certificado` dão a mensagem certa. Falta validar no PC.
