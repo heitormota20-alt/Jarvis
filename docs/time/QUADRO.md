@@ -16,6 +16,7 @@ Ao juntar algo na main, anote no status a data do OK do Heitor (ex.: "na main, O
 - [ ] Case para o Behance · não começado
 
 ## Programador
+- [ ] 2026-12-28 · Cidade: lista enquanto digita, aceita qualquer jeito de escrever · branch `cidade-lista` · na main, pedido pelo Heitor; falta validar no PC
 - [ ] 2026-12-28 · Escolher o microfone (Central > Voz) e áudio sem módulo extra · branch `microfone-e-cidade` · na main, pedido pelo Heitor; falta validar no PC
 - [ ] 2026-12-28 · Clima com a cidade de quem usa (Central > Comportamento) · branch `cidade-do-usuario` · na main (`a3720df`), pedido pelo Heitor; falta validar no PC
 - [x] 2026-12-28 · Voz baixa do nosso endereço · branch `voz-endereco-nosso` · na main (`5239df5`); confirmado pelo Heitor no PC do cliente
