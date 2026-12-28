@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        qual: [cidade-do-usuario]
+        qual: [microfone-e-cidade]
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -21,9 +21,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      - uses: LABSN/sound-ci-helpers@v1
       - shell: pwsh
         run: |
           pip install -q -r jv\requirements.txt
           $env:PYTHONIOENCODING = "utf-8"
           python instalador\testar_cidade.py (Resolve-Path jv) --real
-          python instalador\testar_audio.py
+          python instalador\testar_audio.py (Resolve-Path jv)
