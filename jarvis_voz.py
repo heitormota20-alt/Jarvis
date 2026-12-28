@@ -1187,11 +1187,16 @@ def _consultar_clima(cidade: str = "", quando: str = "hoje"):
         busca = busca or str(_config().get("cidade"))
         if not achado:
             return False, f"Nao encontrei a cidade {busca}.", None
-        prev = json.loads(_baixar(
-            "https://api.open-meteo.com/v1/forecast?timezone=auto&forecast_days=2"
-            f"&latitude={achado['latitude']}&longitude={achado['longitude']}"
-            "&current=temperature_2m,apparent_temperature,weather_code&hourly=precipitation_probability"
-            "&daily=temperature_2m_max,temperature_2m_min,weather_code"))
+        url = ("https://api.open-meteo.com/v1/forecast?timezone=auto&forecast_days=2"
+               f"&latitude={achado['latitude']}&longitude={achado['longitude']}"
+               "&current=temperature_2m,apparent_temperature,weather_code&hourly=precipitation_probability"
+               "&daily=temperature_2m_max,temperature_2m_min,weather_code")
+        try:
+            dados = _baixar(url)
+        except OSError:             # conexao cortada no meio: tenta mais uma vez antes de desistir
+            time.sleep(1)
+            dados = _baixar(url)
+        prev = json.loads(dados)
         nome = achado.get("name", busca)
         fala = montar_fala_clima(nome, prev, dia)
         d, atual = prev["daily"], prev.get("current") or {}
