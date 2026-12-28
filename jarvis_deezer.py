@@ -6,6 +6,7 @@ Nao ha senha, cookie nem chave aqui. Teste rapido, sem Windows: python jarvis_de
 """
 from __future__ import annotations
 
+import difflib
 import json
 import os
 import re
@@ -33,8 +34,10 @@ def _norm(t: str) -> str:
 def nota(pedido: str, achado: str) -> float:
     """Quanto do pedido aparece no resultado, de 0 a 1 ("rebirth do angra" x "Rebirth Angra" = 1)."""
     p = [w for w in _norm(pedido).split() if w not in _VAZIAS] or _norm(pedido).split()
-    a = set(_norm(achado).split())
-    return sum(w in a for w in p) / len(p) if p else 0.0
+    a = _norm(achado).split()
+    certas = sum(w in a or bool(difflib.get_close_matches(w, a, 1, 0.8)) for w in p) / len(p) if p else 0.0
+    # nome ouvido junto ou torto ("draftpunk" = Daft Punk): compara tudo sem os espacos
+    return max(certas, difflib.SequenceMatcher(None, "".join(p), "".join(a)).ratio() if len("".join(p)) >= 5 else 0.0)
 
 
 def melhor(pedido: str, opcoes: list):
@@ -207,8 +210,8 @@ def pedir(busca: str, consulta: str, reabrir: bool = False):
     return False, "Nao consegui falar com o programa do Deezer agora. Tente de novo.", False
 
 
-SEM_PROGRAMA = "Nao achei o programa do Deezer neste PC. Instale em deezer.com/download, entre na sua conta e peca de novo."
-SEM_LOGIN = "O Deezer abriu, mas ainda nao tem conta. Entre na sua conta nele e peca de novo."
+SEM_PROGRAMA = "Nao achei o programa do Deezer neste PC. Instale em deezer.com/download, entre na sua conta e peça de novo."
+SEM_LOGIN = "O Deezer abriu, mas ainda nao tem conta. Entre na sua conta nele e peça de novo."
 REABRIR = "Para eu apertar o play, o Deezer precisa abrir por mim. Posso fechar e abrir de novo?"
 
 
@@ -254,16 +257,20 @@ def tocar(busca: str, consulta: str, reabrir: bool = False):
             alvo = itens = None
         else:
             tipo = {"artista": "artist", "album": "album", "playlist": "playlist"}[busca]
-            links, itens = _esperar(lambda it: _resultados(it, tipo, consulta), 15)
+            velhos = {v for p, _n, v, _o in tela if p == LINK}       # a barra lateral tem as playlists da pessoa
+            t0 = time.time()
+            links, itens = _esperar(lambda it: _resultados(it, tipo, consulta, velhos if time.time() - t0 < 6 else set()), 15)
             alvo = melhor(consulta, links or [])
     if busca != "musica":
         if alvo is None:
             return erro(itens)
         _apertar(alvo)
 
-    def novas(it):
+    t1 = time.time()
+
+    def novas(it):               # as musicas da pagina anterior ainda aparecem por um instante
         f = _faixas(it)
-        return f if busca != "musica" or not antes or {t for t, _ in f} != antes else []
+        return f if not antes or {t for t, _ in f} != antes or time.time() - t1 > 6 else []
     faixas, itens = _esperar(novas, 15)
     if not faixas:
         return erro(itens)
@@ -272,11 +279,11 @@ def tocar(busca: str, consulta: str, reabrir: bool = False):
     return True, f"{titulo}, de {artista}, no Deezer", False
 
 
-def _resultados(itens: list, tipo: str, consulta: str) -> list:
-    """Links de artista, album ou playlist da busca (e nao os da barra lateral, quando a busca ja apareceu)."""
-    achou = [(n, o) for p, n, v, o in itens if p == LINK and n and re.search(rf"/{tipo}/\d+", v)]
-    bons = [x for x in achou if nota(consulta, x[0]) >= 0.5]
-    return bons or achou
+def _resultados(itens: list, tipo: str, consulta: str, velhos: set) -> list:
+    """Links de artista, album ou playlist que a busca trouxe; dos que ja estavam na tela, so os que batem com o pedido."""
+    achou = [(n, v, o) for p, n, v, o in itens if p == LINK and n and re.search(rf"/{tipo}/\d+", v)]
+    return ([(n, o) for n, v, o in achou if nota(consulta, n) >= 0.6]
+            or [(n, o) for n, v, o in achou if v not in velhos])
 
 
 def _autoteste() -> None:
@@ -289,7 +296,9 @@ def _autoteste() -> None:
     assert melhor("rebirth do angra", _faixas(tela))[2] == 3
     assert melhor("angra", _faixas(tela))[2] == 1
     links = [(LINK, "Minha lista", "https://www.deezer.com/br/playlist/1", 1), (LINK, "Metal Brasil", "https://www.deezer.com/br/playlist/22", 2)]
-    assert _resultados(links, "playlist", "metal brasil") == [("Metal Brasil", 2)]
+    assert _resultados(links, "playlist", "metal brasil", set()) == [("Metal Brasil", 2)]
+    assert _resultados(links, "playlist", "rock", {links[0][2]}) == [("Metal Brasil", 2)]
+    assert nota("draftpunk", "Daft Punk") > 0.8 and nota("angra", "Viper") < 0.5 and nota("rebir de do angua", "Rebirth Angra") > 0.6
     print("autoteste do Deezer OK")
 
 
