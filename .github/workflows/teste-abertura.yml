@@ -5,9 +5,25 @@ on:
 permissions:
   contents: read
 jobs:
-  clima:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+  abertura:
+    strategy:
+      fail-fast: false
+      matrix:
+        qual: [clima-chuva]
+    runs-on: windows-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - run: python3 instalador/testar_clima.py
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.qual }}
+          path: jv
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - shell: pwsh
+        run: |
+          pip install -q -r jv\requirements.txt
+          $env:PYTHONIOENCODING = "utf-8"
+          python -u -X faulthandler instalador\testar_clima.py (Resolve-Path jv) --real
+          echo "codigo $LASTEXITCODE"
