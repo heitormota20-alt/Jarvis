@@ -4,7 +4,7 @@ name: QA com microfone
 on:
   push:
     branches: [qa-windows]
-    paths: [".github/workflows/qa-microfone.yml", "qa/com_microfone.py", "qa/abrir_com_microfone.ps1"]
+    paths: [".github/workflows/qa-microfone.yml", "qa/com_microfone.py", "qa/abrir_com_microfone.ps1", "qa/testar_audio.py"]
 
 permissions:
   contents: read
@@ -17,8 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cenario: [pedido, erro, sem_whisper]
-        codigo: [""]      # ramo por cima do instalado (vazio = o proprio release)
+        cenario: [pedido, novidades, erro, sem_whisper, sem_hf, dois_microfones, audio]
+        codigo: ["atualizar"]      # "atualizar" = o Jarvis instalado se atualiza; um ramo = copia por cima; vazio = o proprio release
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -35,12 +35,35 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $p = Start-Process (Get-ChildItem baixado\*.exe).FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
           if ($p.ExitCode -ne 0) { exit 1 }
-          if ($env:CODIGO) {
+          if ($env:CODIGO -eq "atualizar") {
+            $app = "$env:LOCALAPPDATA\Programs\Jarvis"
+            $env:PYTHONIOENCODING = "utf-8"
+            "antes: $(Get-Content "$app\.jarvis_versao" -ErrorAction SilentlyContinue)"
+            & "$app\.venv\Scripts\python.exe" "$app\jarvis_atualizar.py" 2>&1 | ForEach-Object { "$_" }
+            $v = "$(Get-Content "$app\.jarvis_versao")".Trim()
+            "depois: $v"
+            if ($v -ne (git rev-parse origin/main)) { "FALHOU  nao chegou na main"; exit 1 }
+            foreach ($f in (git ls-tree --name-only origin/main | Where-Object { $_ -match '^jarvis_.*\.py$' })) {
+              if ((git hash-object --no-filters "$app\$f") -ne (git rev-parse "origin/main:$f")) { $dif += "$f " }
+            }
+            if ($dif) { "AVISO   diferentes da main: $dif" } else { "PASSOU  a 1.0.33 instalada se atualizou: todos os arquivos iguais aos da main" }
+          } elseif ($env:CODIGO) {
             git worktree add codigo $env:CODIGO
             if ($LASTEXITCODE -ne 0) { exit 1 }
             Copy-Item codigo\jarvis_*.py "$env:LOCALAPPDATA\Programs\Jarvis" -Force
             git -C codigo rev-parse HEAD
           }
+      - uses: LABSN/sound-ci-helpers@v1
+        if: matrix.cenario == 'audio'
+      - name: Entradas e saidas de audio
+        if: matrix.cenario == 'audio'
+        shell: pwsh
+        run: |
+          $env:PYTHONIOENCODING = "utf-8"
+          $app = "$env:LOCALAPPDATA\Programs\Jarvis"
+          & "$app\.venv\Scripts\python.exe" -u -X faulthandler qa\testar_audio.py $app
+          exit $LASTEXITCODE
       - name: Abrir com microfone
+        if: matrix.cenario != 'audio'
         shell: powershell
         run: .\qa\abrir_com_microfone.ps1 -Cenario ${{ matrix.cenario }}
