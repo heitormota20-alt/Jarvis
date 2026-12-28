@@ -35,7 +35,8 @@ def servidor(nome, porta):
 
 
 def ps(c):
-    r = subprocess.run(["powershell", "-NoProfile", "-Command", c], capture_output=True, text=True)
+    amb = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}     # o do pwsh impede o PowerShell do Windows de achar o "Cert:"
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", c], capture_output=True, text=True, env=amb)
     return (r.stdout + r.stderr).strip()
 
 
