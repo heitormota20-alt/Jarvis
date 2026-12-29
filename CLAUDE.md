@@ -574,3 +574,15 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
     qualquer jeito de escrever, inclusive com erro (`buscar`, `exata`; `--autoteste`). A voz usa a mesma lista; outros países vão pelo Open-Meteo.
   - `clima-chuva`: a chance de chuva era a do dia inteiro, com a madrugada que já passou (91% às 16h49, pico à 1h). `chuva_que_vem` usa as horas que faltam,
     diz a hora do pico e só fala do guarda-chuva se for das 7h às 23h; o cartão mostra "CHUVA 17H". A fonte continua o Open-Meteo. Falta validar no PC.
+  - `atalho-falar`: Ctrl+Alt+O (de "ouvir") abre a escuta na hora, sem dizer "Jarvis" (`ouvir_agora`, `FALAR_ATE`, 15 s; também na bandeja). Corta a fala em
+    andamento, desliga o mudo e joga fora o que o microfone pegou antes. Ctrl+Alt+J continua abrindo a conversa. O Ctrl+Alt+Espaço não voltou porque
+    o dono já tinha tirado ele na 1.0.25. Falta validar no PC.
+  - `deezer`: "toca X no Deezer" (música, artista, álbum, playlist, favoritas, Flow). A API do Deezer não aceita apps novos, então `jarvis_deezer.py` abre a busca do
+    programa (`deezer://`) e aperta o Tocar pela acessibilidade do Windows, num processo à parte. O Deezer só mostra os botões se abrir com
+    `--force-renderer-accessibility`: se já estava aberto sem isso, o Jarvis pergunta antes de fechar e reabrir. Sem senha, cookie nem chave. Sem o Spotify
+    conectado e com o Deezer instalado, "toca X" vai para o Deezer. Testado até a tela de login e, na versão web (mesma tela), até apertar o Tocar;
+    **o som com conta de verdade, as favoritas e o Flow faltam validar no PC**. O log mostra "[deezer]" quando não acha o botão.
+  - Clima do Google: a Weather API exige conta de cobrança (cartão). O dono decidiu em 28/12 ficar no Open-Meteo por enquanto.
+  - `instalador-1.0.34`: instalador com tudo acima. O atualizador insiste até 3 vezes quando o GitHub responde 503/429 (só chega com instalador novo) e, sem placa
+    NVIDIA (`_tem_nvidia`), a voz escolhe o modelo antes de baixar (o PC fraco não baixa mais o "small" à toa).
+  - `que-horas`: em PC simples o modelo de voz leve escreve "que aora são"; `_resposta_hora` agora aceita, em vez de mandar para o cérebro.
