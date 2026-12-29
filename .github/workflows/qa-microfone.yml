@@ -10,15 +10,15 @@ permissions:
   contents: read
 
 env:
-  RELEASE: v1.0.33
+  RELEASE: v1.0.34
 
 jobs:
   abrir:
     strategy:
       fail-fast: false
       matrix:
-        cenario: [novidades]      # todos: pedido, novidades, erro, sem_whisper, sem_hf, dois_microfones, audio
-        codigo: ["atualizar"]      # "atualizar" = o Jarvis instalado se atualiza; um ramo = copia por cima; vazio = o proprio release
+        cenario: [pedido, novidades, erro, sem_hf, sem_whisper, dois_microfones]      # todos: pedido, novidades, erro, sem_whisper, sem_hf, dois_microfones, audio
+        codigo: [""]      # "atualizar" = o Jarvis instalado se atualiza; um ramo = copia por cima; vazio = o proprio release
     runs-on: windows-latest
     timeout-minutes: 20
     steps:

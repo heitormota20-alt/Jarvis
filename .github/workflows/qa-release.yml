@@ -10,9 +10,9 @@ permissions:
   contents: read
 
 env:
-  NOVA: v1.0.33
-  ANTERIOR: v1.0.32
-  SHA_NOVA: 572e663cc2ada0a10403b520c28b50deaecfd902073510d5aaf3975c0385ba52
+  NOVA: v1.0.34
+  ANTERIOR: v1.0.33
+  SHA_NOVA: 165f71bce8e4ae053c1879b6bed034ab194f674fe0f7c76683a2161d4e9d5978
 
 jobs:
   instalador:
@@ -66,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        de: [v1.0.30, v1.0.32]
+        de: [v1.0.30, v1.0.33]
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
