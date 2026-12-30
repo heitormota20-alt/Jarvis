@@ -60,6 +60,7 @@ INICIO_BARRA_H = 44
 INICIO_H = INICIO_PAINEL_H + INICIO_GAP + INICIO_BARRA_H
 SIDE_W = 150   # menu lateral do painel
 BARRA_H = 8    # folga no pe do painel
+TIRINHA_W, TIRINHA_H = 92.0, 6.0   # a ilha quando ha uma janela maximizada: so uma tirinha na borda de cima
 MINI_H = 26    # altura do notch minimo (so os olhinhos)
 SUTIL_H = 34   # altura da ilha em repouso no visual sutil (modelo do Kobi: uma linha so, fina e com folga)
 PAINEL_ESC_MIN = 0.9   # o painel aberto para de encolher aqui, mesmo com o Tamanho em 80%
@@ -2046,14 +2047,26 @@ class Ilha(QWidget):
     def expandida(self) -> bool:
         if getattr(self, "rapida", False):
             return False                    # caixa de pergunta rapida aberta: a ilha fica so com a caixa
-        return self.fixa or self.arrastando or (self.sobre and not self._cc_interativo() and not self._previa_ok())
+        return self.fixa or self.arrastando or (self.sobre and not self._cc_interativo() and not self._previa_ok()
+                                                and not self._na_tirinha())
+
+    def _na_tirinha(self) -> bool:
+        """Janela maximizada na frente e nada acontecendo: a ilha vira uma tirinha. Volta com o mouse parado nela
+        (0,25 s, para nao abrir quando ele so passa indo para as abas), com aviso, voz ou pedido."""
+        if not getattr(self, "_janela_max", False) or self.estilo == "linha":
+            return False
+        if self.fixa or self.arrastando or self.estado != "ocioso" or self.aviso or self.avisos or getattr(self, "rapida", False):
+            return False
+        if self.cc.get("permissoes") or self._aviso_cc() or time.time() < self.check_ate:
+            return False
+        return not (self.sobre and time.time() - getattr(self, "_t_sobre", 0.0) > 0.25)
 
     def _previa_ok(self) -> bool:
         """Modelo do Kobi: passar o mouse na ilha recolhida mostra so um cartao (musica ou relogio), nao o painel.
         O painel inteiro abre no clique ou no botao de expandir. Config "ilha_previa": false volta ao jeito antigo."""
         if not (self.sobre and not self.fixa and not self.arrastando and self.sutil and self.estilo == "notch"):
             return False
-        if self.minimo or self.estado != "ocioso" or self.aviso is not None or self.avisos:
+        if self.minimo or self.estado != "ocioso" or self.aviso is not None or self.avisos or self._na_tirinha():
             return False
         return bool(_config().get("ilha_previa", True))
 
@@ -2236,6 +2249,9 @@ class Ilha(QWidget):
             return 470.0, 40.0                       # pergunta rapida (Ctrl+Alt+J): mascote + caixa de texto
         if self.expandida:       # todas as paginas no tamanho do Inicio (painel + barra flutuante)
             return self._tamanho_inicio()
+        if self._na_tirinha():
+            self._modo_sutil = True
+            return TIRINHA_W, TIRINHA_H
         av = self._aviso_ativo()
         if av:
             return av["w"], av["h"]
@@ -2411,6 +2427,15 @@ class Ilha(QWidget):
                     self.setVisible(not tc)
             except Exception:  # noqa: BLE001
                 pass
+        if agora - getattr(self, "_t_max", 0.0) > 0.3:
+            self._t_max = agora      # janela maximizada na frente: a ilha vira tirinha (config "ilha_tirinha": false desliga)
+            if _config().get("ilha_tirinha", True):
+                import jarvis_barra
+                m = jarvis_barra.janela_maximizada_na_frente()
+                if m is not None:
+                    self._janela_max = m
+            else:
+                self._janela_max = False
         if agora - getattr(self, "_t_saude", 0.0) > 30.0:
             self._t_saude = agora      # alerta de RAM alta e aviso de limpeza (temporarios, lixeira, cache)
             try:
@@ -2498,6 +2523,8 @@ class Ilha(QWidget):
         if self._humor() == "dormindo":
             self.humor, self.humor_ate = "surpreso", time.time() + 1.0
             _TOQUE_T[0] = time.time()
+        if not self.sobre:
+            self._t_sobre = time.time()
         self.sobre = True
         self.ultima_atividade = time.time()
 
@@ -3005,6 +3032,14 @@ class Ilha(QWidget):
             return
         if escuta:
             self._desenhar_escuta(p, r, cor, t, humor)
+            p.end()
+            return
+        if sutil and r.height() < SUTIL_H - 1:      # virando (ou saindo da) tirinha: o conteudo some junto com a altura
+            f = (r.height() - 16.0) / (SUTIL_H - 16.0)
+            if f > 0:
+                p.setClipPath(caminho)
+                p.setOpacity(f)
+                self._desenhar_sutil(p, r, cor, t, humor)
             p.end()
             return
         if sutil:

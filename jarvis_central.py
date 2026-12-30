@@ -56,6 +56,7 @@ INDICE_BUSCA = [
     ("Microfone", "Voz", "voz", "microfone mic trocar escolher escutar ouvir headset webcam entrada audio"),
     ("Voz mais grave, aguda, rápida ou lenta", "Voz", "voz", "tom grave aguda velocidade efeito robotico"),
     ("Atalhos rápidos da ilha", "Atalhos", "atalhos", "atalhos apps programas inicio sites"),
+    ("Recolher a ilha com janela maximizada", "Comportamento", "comportamento", "tirinha esconder ocultar recolher ilha maximizada navegador chrome"),
     ("Tamanho e posição da ilha", "Visual", "visual", "tamanho escala margem distancia topo posicao"),
     ("Brilho e cor", "Visual", "visual", "brilho cor destaque visual aparencia"),
     ("Sua cidade (clima)", "Comportamento", "comportamento", "cidade regiao local localizacao clima tempo previsao"),
@@ -2610,14 +2611,17 @@ class Central(QWidget):
         linha_seg(r, y + 132, "Sarcasmo", "Quanto de ironia ele coloca nas respostas",
                   [("Nenhum", "nenhum"), ("Leve", "leve"), ("Médio", "medio")], lambda v: nivel == v, il._set_sarcasmo, 64)
         # Ilha na tela
-        r2 = QRectF(x1, r.bottom() + gap, cw, 64 + 3 * 58 + 10)
+        r2 = QRectF(x1, r.bottom() + gap, cw, 64 + 4 * 45 + 10)
         y = self._grupo(p, r2, "◐", "Ilha e tela")
-        y = linha_chave(r2, y, "Esconder em tela cheia", "Some em jogos e vídeos em tela cheia de verdade",
-                        lig("ilha_esconder_tela_cheia"), lambda v: _salvar("ilha_esconder_tela_cheia", v))
+        li = 45      # 4 linhas no mesmo espaco
+        y = linha_chave(r2, y, "Recolher com janela maximizada", "Vira uma tirinha; volta ao passar o mouse",
+                        lig("ilha_tirinha"), lambda v: _salvar("ilha_tirinha", v), li)
+        y = linha_chave(r2, y, "Esconder em tela cheia", "Some em jogos e vídeos em tela cheia",
+                        lig("ilha_esconder_tela_cheia"), lambda v: _salvar("ilha_esconder_tela_cheia", v), li)
         y = linha_chave(r2, y, "Aparecer em prints e lives", "Desligue para a ilha não sair em gravações",
-                        not bool(cfg.get("esconder_dos_prints", False)), lambda v: il._set_prints(not v))
-        linha_chave(r2, y, "Colar sozinho depois de ler", "O texto lido (Ctrl+Alt+S ou “lê a tela”) vai para onde você estava",
-                    lig("ocr_colar"), lambda v: _salvar("ocr_colar", v))
+                        not bool(cfg.get("esconder_dos_prints", False)), lambda v: il._set_prints(not v), li)
+        linha_chave(r2, y, "Colar sozinho depois de ler", "O texto lido da tela vai para onde você estava",
+                    lig("ocr_colar"), lambda v: _salvar("ocr_colar", v), li)
         # Desempenho
         la = 52      # linhas um pouco mais baixas na coluna da direita: cabe o lembrete de agua
         r3 = QRectF(x2, y0, cw, 64 + 3 * la + 10)
