@@ -2614,7 +2614,7 @@ class Central(QWidget):
         r2 = QRectF(x1, r.bottom() + gap, cw, 64 + 4 * 45 + 10)
         y = self._grupo(p, r2, "◐", "Ilha e tela")
         li = 45      # 4 linhas no mesmo espaco
-        y = linha_chave(r2, y, "Recolher com janela maximizada", "Vira uma tirinha; volta ao passar o mouse",
+        y = linha_chave(r2, y, "Recolher com janela maximizada", "Vira uma tirinha; só aparece quando você chama",
                         lig("ilha_tirinha"), lambda v: _salvar("ilha_tirinha", v), li)
         y = linha_chave(r2, y, "Esconder em tela cheia", "Some em jogos e vídeos em tela cheia",
                         lig("ilha_esconder_tela_cheia"), lambda v: _salvar("ilha_esconder_tela_cheia", v), li)

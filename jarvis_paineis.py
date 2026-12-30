@@ -1344,6 +1344,8 @@ def checar_saude(il, cfg: dict) -> None:
     agora = time.time()
     if agora - _T_INICIO < float(cfg.get("alerta_espera_min", 10) or 10) * 60:
         return                      # logo que o Jarvis abre a memoria sobe (carrega o Gemma, o PC acabou de ligar): nao alerta
+    if il._na_tirinha():
+        return                      # ilha recolhida: sugestao de limpeza espera a pessoa sair da janela maximizada
     a = amostra()
     limite = float(cfg.get("alerta_ram", 85) or 85)
     if a.get("ram_pct", 0) >= limite:
