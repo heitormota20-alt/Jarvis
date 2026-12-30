@@ -586,3 +586,7 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   - `instalador-1.0.34`: instalador com tudo acima. O atualizador insiste até 3 vezes quando o GitHub responde 503/429 (só chega com instalador novo) e, sem placa
     NVIDIA (`_tem_nvidia`), a voz escolhe o modelo antes de baixar (o PC fraco não baixa mais o "small" à toa).
   - `que-horas`: em PC simples o modelo de voz leve escreve "que aora são"; `_resposta_hora` agora aceita, em vez de mandar para o cérebro.
+  - `lugares` (ramo `achar-e-pedir`, 30/12, **fora da main, espera o OK do Heitor**): "pede uma pizza aqui perto", "pede orçamento de pastilha de freio pro Gol". `jarvis_lugares.py`
+    entende o pedido e lê a resposta da função `lugares` do Supabase (busca do Google Maps dentro do Gemini, mesma chave do `cerebro`; **ainda não publicada nem testada com a chave
+    real**). Cartão `lugares` na ilha (`_aviso_lugares`) e envio pelo WhatsApp **sempre com o ok dele** (regra do Heitor). Telefone só vale se vier num trecho com fonte; sem ele, abre o
+    Google Maps. Sem foto: a busca não garante foto. "Meu bairro é X" guarda `bairro` no config. Falta: publicar a função, testar com lugares reais e validar no PC.

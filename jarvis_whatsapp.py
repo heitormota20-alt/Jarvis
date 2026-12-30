@@ -21,7 +21,7 @@ import time
 import unicodedata
 import urllib.parse
 
-ESTADO = {"ativo": False, "etapa": "", "contato": "", "texto": "", "erro": "", "gen": 0, "chat_id": ""}
+ESTADO = {"ativo": False, "etapa": "", "contato": "", "texto": "", "erro": "", "gen": 0, "chat_id": "", "fone": "", "conferir": False}
 _CFG = {"ui": None, "config": None, "notifs": None}
 
 
@@ -146,7 +146,7 @@ def _waha():
         return None
 
 
-PEDINDO_TEXTO = {"contato": "", "t": 0.0}   # "o que eu escrevo?": a proxima fala vira a mensagem
+PEDINDO_TEXTO = {"contato": "", "t": 0.0, "fone": ""}   # "o que eu escrevo?": a proxima fala vira a mensagem
 
 
 def esperando_texto() -> str:
@@ -157,12 +157,13 @@ def esperando_texto() -> str:
     return ""
 
 
-def preparar(contato: str, texto: str):
+def preparar(contato: str, texto: str, fone: str = ""):
+    """Monta o rascunho e pergunta se pode mandar. fone = numero de quem nao esta nos contatos (um lugar achado no Google)."""
     chat_id = ""
     PEDINDO_TEXTO["contato"] = ""
     if not str(texto or "").strip():
         eu_mesmo = contato == EU or bool(_RE_EU.fullmatch(contato.strip()))
-        PEDINDO_TEXTO.update({"contato": EU if eu_mesmo else contato, "t": time.time()})
+        PEDINDO_TEXTO.update({"contato": EU if eu_mesmo else contato, "t": time.time(), "fone": fone})
         return True, "O que eu escrevo na mensagem para você?" if eu_mesmo else f"O que eu escrevo para {contato}?"
     w = _waha()
     if contato == EU or _RE_EU.fullmatch(contato.strip()):
@@ -176,14 +177,16 @@ def preparar(contato: str, texto: str):
                            "(Ajustes › WhatsApp). Agora ele não respondeu.")
         ESTADO["gen"] += 1
         ESTADO.update({"ativo": True, "etapa": "confirmando", "contato": "Você", "texto": texto, "erro": "",
-                       "chat_id": str(eu["id"]), "foto": None, "eu": True})
+                       "chat_id": str(eu["id"]), "foto": None, "eu": True, "fone": "", "conferir": False})
         _ui("zap", json.dumps({"gen": ESTADO["gen"]}))
         _buscar_foto(w, str(eu["id"]), ESTADO["gen"])
         return True, f"Mando para você mesmo: {texto}. Posso enviar?"
     if w:                                   # com WAHA, o card ja mostra o contato que ele achou ("ze" -> "Ze Angelo")
         try:
             if w.pronto(w.config(_cfg())):
-                achado = w.resolver(contato, _fone_do_contato(contato), _cfg())
+                achado = w.resolver(contato, fone or _fone_do_contato(contato), _cfg())
+                if not achado and fone:
+                    return False, f"O número de {contato} não tem WhatsApp. Quer tentar outro lugar?"
                 if not achado:
                     # nao cai na busca as cegas do WhatsApp Desktop: ela abriria o primeiro resultado (pessoa errada)
                     return False, (f"Não achei {contato} no seu WhatsApp. Fale o nome do jeito que está salvo no celular, "
@@ -193,11 +196,11 @@ def preparar(contato: str, texto: str):
             pass
     ESTADO["gen"] += 1
     ESTADO.update({"ativo": True, "etapa": "confirmando", "contato": contato, "texto": texto, "erro": "", "chat_id": chat_id,
-                   "foto": None, "eu": False})
+                   "foto": None, "eu": False, "fone": fone, "conferir": False})
     _ui("zap", json.dumps({"gen": ESTADO["gen"]}))
     if chat_id and w:
         _buscar_foto(w, chat_id, ESTADO["gen"])
-    return True, f"Mando pro {contato}: {texto}. Posso enviar?"
+    return True, f"Mando {'para' if fone else 'pro'} {contato}: {texto.rstrip(' .')}{'' if texto.rstrip()[-1:] in '?!' else '.'} Posso enviar?"
 
 
 def _buscar_foto(w, chat_id: str, gen: int) -> None:
@@ -250,10 +253,10 @@ def confirmar() -> None:
 
 
 def _enviar_thread(gen: int) -> None:
-    contato, texto, chat_id = ESTADO["contato"], ESTADO["texto"], ESTADO.get("chat_id", "")
+    contato, texto, chat_id, fone = ESTADO["contato"], ESTADO["texto"], ESTADO.get("chat_id", ""), ESTADO.get("fone", "")
     erro = ""
     try:
-        erro = enviar(contato, texto, chat_id)
+        erro = enviar(contato, texto, chat_id, fone)
     except Exception as e:  # noqa: BLE001
         erro = f"falhou: {str(e)[:60]}"
     RESULTADO[gen] = f"erro: {erro}" if erro else "enviado"
@@ -332,21 +335,23 @@ def _fone_do_contato(contato: str) -> str:
     return ""
 
 
-def enviar(contato: str, texto: str, chat_id: str = "") -> str:
+def enviar(contato: str, texto: str, chat_id: str = "", fone: str = "") -> str:
     """Devolve "" se enviou, ou a mensagem de erro. Tenta o WAHA primeiro; o WhatsApp Desktop fica de reserva."""
     erro_waha = ""
     w = _waha()
     if w:
-        enviou, erro_waha, reserva = w.enviar(contato, texto, chat_id, _fone_do_contato(contato), _cfg())
+        enviou, erro_waha, reserva = w.enviar(contato, texto, chat_id, fone or _fone_do_contato(contato), _cfg())
         if enviou:
             return ""
         if not reserva or ESTADO.get("eu"):  # pode ter saido (nao duplica) / "para mim" so existe pelo WAHA
             return erro_waha
-    erro = _enviar_desktop(contato, texto)
+    erro = _enviar_desktop(contato, texto, fone)
+    if not erro and fone:        # o programa nao diz se o numero novo tem WhatsApp: pede para a pessoa conferir
+        ESTADO["conferir"] = True
     return erro_waha if (erro and erro_waha) else erro
 
 
-def _enviar_desktop(contato: str, texto: str) -> str:
+def _enviar_desktop(contato: str, texto: str, fone: str = "") -> str:
     """Envio pelo WhatsApp Desktop (teclas). Devolve "" se enviou, ou a mensagem de erro."""
     if os.name != "nt":
         return "so funciona no Windows"
@@ -356,7 +361,7 @@ def _enviar_desktop(contato: str, texto: str) -> str:
     except Exception:  # noqa: BLE001
         pass
     try:
-        fone = _fone_do_contato(contato)
+        fone = fone or _fone_do_contato(contato)
         if fone:
             os.startfile("whatsapp://send?phone=" + fone + "&text=" + urllib.parse.quote(texto))  # noqa: S606
             if not _whatsapp_em_foco(7.0):
@@ -435,7 +440,7 @@ def ultimo_audio() -> str:
 def enviar_agora(contato: str, texto: str) -> None:
     """Resposta digitada pelo proprio usuario: envia direto (sem o 'posso mandar?'), mostrando enviando/enviado no card."""
     ESTADO["gen"] += 1
-    ESTADO.update({"ativo": True, "etapa": "enviando", "contato": contato, "texto": texto, "erro": "", "chat_id": "", "foto": None, "eu": False})
+    ESTADO.update({"ativo": True, "etapa": "enviando", "contato": contato, "texto": texto, "erro": "", "chat_id": "", "foto": None, "eu": False, "fone": "", "conferir": False})
     _ui("zap", json.dumps({"gen": ESTADO["gen"]}))
     threading.Thread(target=_enviar_thread, args=(ESTADO["gen"],), daemon=True).start()
 

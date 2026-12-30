@@ -1058,7 +1058,7 @@ _UFS = {"ac": "acre", "al": "alagoas", "ap": "amapa", "am": "amazonas", "ba": "b
         "mg": "minas gerais", "pa": "para", "pb": "paraiba", "pr": "parana", "pe": "pernambuco", "pi": "piaui",
         "rj": "rio de janeiro", "rn": "rio grande do norte", "rs": "rio grande do sul", "ro": "rondonia", "rr": "roraima",
         "sc": "santa catarina", "sp": "sao paulo", "se": "sergipe", "to": "tocantins"}
-ACOES_COM_RESPOSTA = {"tocar_deezer", "futebol", "calc", "volume_app","whatsapp", "todoist", "clima", "minha_cidade", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
+ACOES_COM_RESPOSTA = {"lugares", "tocar_deezer", "futebol", "calc", "volume_app","whatsapp", "todoist", "clima", "minha_cidade", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
 SEM_ESPERA = {"todoist", "resumo_dia", "habito", "rotina", "memoria", "chat", "claude_perm", "versao", "letra_notch", "trocar_voz", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler"}  # nao precisam do "Um instante"  # o resultado delas e falado em voz alta
 
 CODIGOS_CLIMA = {
@@ -5061,6 +5061,68 @@ def _zap():
     return z
 
 
+def _regiao_da_pessoa(pedida: str = ""):
+    """(texto da regiao, (lat, lng) ou None) para procurar lugares perto. Bairro: "meu bairro e X"."""
+    c = cidade_do_usuario()
+    if not c:
+        return "", None
+    cidade = c["name"] + (f", {c['admin1']}" if c.get("admin1") else "")
+    if pedida:                      # "em Campinas" / "no bairro Y": o lugar dito vale mais que a posicao da cidade
+        return f"{pedida} ({cidade})", None
+    bairro = str(_config().get("bairro") or "").strip()
+    return (f"{bairro}, {cidade}", None) if bairro else (cidade, (c["latitude"], c["longitude"]))
+
+
+def _chamar_lugares(corpo: dict) -> dict:
+    """Funcao "lugares" do servidor do Jarvis (busca do Google Maps, com o login da pessoa)."""
+    c = _conta_mod()
+    if c is None or not c.logado():
+        raise RuntimeError("login")
+    req = urllib.request.Request(
+        c.URL + "/functions/v1/lugares", data=json.dumps(corpo).encode("utf-8"), method="POST",
+        headers={"Content-Type": "application/json", "apikey": c.CHAVE_PUBLICA, "Authorization": "Bearer " + c.token(),
+                 "User-Agent": "Jarvis-desktop/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=35) as r:
+            return json.loads(r.read().decode("utf-8", "replace") or "{}")
+    except urllib.error.HTTPError as e:
+        raise RuntimeError({401: "login", 429: "cota"}.get(e.code, f"HTTP {e.code}")) from None
+
+
+def lugares_procurar(pedido: dict):
+    import jarvis_lugares as L
+    regiao, pos = _regiao_da_pessoa(str(pedido.get("regiao") or ""))
+    if not regiao:
+        _CIDADE_PEND[0] = time.time()
+        return False, "Em que cidade voce esta? Assim eu procuro perto de voce."
+    try:
+        achados = L.procurar(pedido, regiao, pos, _chamar_lugares)
+    except Exception as e:  # noqa: BLE001
+        print("[lugares]", str(e)[:120])
+        return False, {"login": "Para procurar lugares, entre na sua conta do Jarvis na Central.",
+                       "cota": "Voce ja usou os pedidos de hoje da IA do Jarvis. Amanha eu procuro de novo."}.get(
+                           str(e), "Nao consegui procurar lugares agora. Tenta de novo daqui a pouco.")
+    if not achados:
+        return False, f"Nao achei {pedido.get('titulo') or 'esse lugar'} perto de {regiao}."
+    _ui("lugares", json.dumps({"gen": L.ESTADO["gen"]}))
+    return True, L.resumo_falado()
+
+
+def lugares_escolher(i: int):
+    """Escolheu um lugar: monta a mensagem e pede o ok (nada sai sem o "sim"). Sem telefone, abre a pagina dele no Google."""
+    import jarvis_lugares as L
+    if not 0 <= i < len(L.ESTADO["lugares"]):
+        return False, "Essa opcao nao esta na lista."
+    lg = L.ESTADO["lugares"][i]
+    L.fechar()
+    if not lg["fone"]:
+        if lg["link"]:
+            _abrir_url(lg["link"])
+            return True, f"Nao achei o telefone de {lg['nome']}, entao abri a pagina no Google Maps."
+        return False, f"Nao achei o telefone de {lg['nome']}. Quer escolher outro?"
+    return _zap().preparar(lg["nome"], L.ESTADO["mensagem"], lg["fone"])
+
+
 def _ilha_obj():
     m = sys.modules.get("jarvis_ilha")
     return getattr(m, "_ILHA", [None])[0] if m else None
@@ -5296,6 +5358,22 @@ def atalho_direto(fala: str):
             modo = "audio" if re.search(r"\b(audio|mp3|musica|som)\b", t) else (
                 "video" if re.search(r"\b(baix\w*|download|salv\w*)\b", t) else "perguntar")
             return f"{ok}", {"tipo": "video", "url": link, "modo": modo}
+
+    # lugares perto: "pede uma pizza aqui perto", "orcamento de pastilha de freio" e a escolha ("o segundo")
+    if not _zap().aguardando() and not _zap().esperando_texto():
+        import jarvis_lugares as _lug
+        i = _lug.escolha_por_voz(fala)
+        if i == "nao":
+            _lug.fechar()
+            return "Beleza, deixa pra lá.", {"tipo": "nada"}
+        if i is not None:
+            return f"{ok}", {"tipo": "lugares", "op": "escolher", "n": i}
+        m_b = re.match(r"^(?:jarvis )?(?:o )?meu bairro (?:agora )?(?:e|eh) (?:o |a )?(.{3,50})$", t)
+        if m_b:
+            return f"{ok}", {"tipo": "lugares", "op": "bairro", "nome": fala.strip(" .!?")[-len(m_b.group(1)):]}
+        ped = _lug.entender(fala)
+        if ped:
+            return "Vou procurar perto de você.", {"tipo": "lugares", "op": "procurar", "pedido": ped}
 
     # varios pedidos na mesma frase ("abre o Claude e toca Iron Man no Spotify"): os atalhos so entendem um,
     # entao o cerebro monta a lista de acoes
@@ -5766,9 +5844,11 @@ def atalho_direto(fala: str):
         quem = z.esperando_texto()     # "o que eu escrevo?": esta fala e o texto da mensagem
         if quem:
             z.PEDINDO_TEXTO["contato"] = ""
+            fone_q = z.PEDINDO_TEXTO.pop("fone", "")
             if re.fullmatch(r"(nada|deixa|deixa pra la|esquece|cancela|cancelar|nao|nao precisa)", t.strip(" .!")):
                 return "Beleza, não mando.", {"tipo": "nada"}
-            return f"{ok}", {"tipo": "whatsapp", "contato": quem, "texto": fala.strip()[:1].upper() + fala.strip()[1:]}
+            return f"{ok}", {"tipo": "whatsapp", "contato": quem, "fone": fone_q,
+                                 "texto": fala.strip()[:1].upper() + fala.strip()[1:]}
         m_ab = re.match(r"^(?:jarvis[, ]*)?(?:abre|abrir|abra|mostra|mostrar|me leva (?:pra|para))\s+(?:o\s+|a\s+|esse\s+|essa\s+|ultimo\s+|ultima\s+)*(conversa|chat|audio|audios|zap|whatsapp)\b\s*(?:do|da|de|com|dele|dela)?\s*(?P<c>.*)$", t)
         if m_ab and m_ab.group(1) in ("conversa", "chat", "audio", "audios") or (m_ab and m_ab.group("c")):
             alvo = (m_ab.group("c") or "").strip()
@@ -6309,7 +6389,20 @@ def executar_acao(acao):
             r_calc = CALC.responder(str(acao.get("pergunta", "")))
             return (True, r_calc) if r_calc else (False, "Nao entendi a conta. Fala tipo: quanto e 100 dolares em reais.")
         if tipo == "whatsapp":
-            return _zap().preparar(str(acao.get("contato", "")), str(acao.get("texto", "")))
+            fone = re.sub(r"\D", "", str(acao.get("fone") or ""))
+            import jarvis_lugares as _lug        # so aceita numero que veio da busca de lugares, nunca um inventado pela IA
+            if fone not in [x["fone"] for x in _lug.ESTADO["lugares"]]:
+                fone = ""
+            return _zap().preparar(str(acao.get("contato", "")), str(acao.get("texto", "")), fone)
+        if tipo == "lugares":
+            if acao.get("op") == "escolher":
+                return lugares_escolher(_inteiro(acao.get("n"), -1))
+            if acao.get("op") == "bairro":
+                cfg = _config()
+                cfg["bairro"] = str(acao.get("nome") or "").strip()
+                _salvar_config(cfg)
+                return True, f"Anotado: seu bairro e {cfg['bairro']}."
+            return lugares_procurar(acao.get("pedido") or {})
         if tipo == "noticias":
             return obter_noticias(str(acao.get("assunto", "geral")), _inteiro(acao.get("quantas"), 5))
         if tipo == "resumo_dia":

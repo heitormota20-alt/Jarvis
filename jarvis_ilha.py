@@ -1706,7 +1706,8 @@ class Ilha(QWidget):
             self.avisos = [a for a in self.avisos if a.get("tipo") != "zap"]
             if self.aviso and self.aviso.get("tipo") == "zap":
                 self.aviso = None
-            self.avisos.insert(0, {"app": "WhatsApp", "titulo": "WhatsApp", "texto": "", "tipo": "zap", "w": 400.0, "h": 150.0, "dur": 1e9})
+            self.avisos.insert(0, {"app": "WhatsApp", "titulo": "WhatsApp", "texto": "", "tipo": "zap", "w": 400.0,
+                                   "h": 180.0 if _zapmod().ESTADO.get("fone") else 150.0, "dur": 1e9})
             return
         if estado == "humor":                       # reacao do robozinho (apaixonado, piscadinha, bocejo, tonto, comemorando)
             self.humor, self.humor_ate = texto, time.time() + 2.6
@@ -1780,6 +1781,16 @@ class Ilha(QWidget):
             self.empurrar_aviso({"app": "Diagnóstico", "titulo": "Tudo certo com o PC" if d.get("ok") else "O PC precisa de atenção",
                                  "texto": linha + (f"\nMais usam: {d['quem']}" if d.get("quem") else ""), "tipo": "saude",
                                  "dur": 14.0, "botoes": [("Ver sistema", False, ver), ("Otimizar", True, otimizar)]})
+            return
+        if estado == "lugares":                     # opcoes perto da pessoa (estado em jarvis_lugares.ESTADO)
+            import jarvis_lugares as _lug
+            n = max(1, len(_lug.ESTADO["lugares"]))
+            self.avisos = [a for a in self.avisos if a.get("tipo") != "lugares"]
+            if self.aviso and self.aviso.get("tipo") == "lugares":
+                self.aviso = None
+            self.avisos.insert(0, {"app": "Google Maps", "titulo": "", "texto": "", "tipo": "lugares", "w": 440.0,
+                                   "h": 62.0 + 50.0 * n, "dur": 1e9})
+            self.update()
             return
         if estado == "calc_vivo":                   # calculadora ao vivo: a conta vai aparecendo enquanto voce fala
             try:
@@ -2075,7 +2086,7 @@ class Ilha(QWidget):
         """Cartao do Claude Code com botoes na tela (nao abre o painel ao passar o mouse)."""
         if self.cc.get("permissoes"):
             return True
-        if self.aviso and (self.aviso.get("tipo") in ("noticias", "zap", "zapmsg", "video", "calc", "resposta")
+        if self.aviso and (self.aviso.get("tipo") in ("noticias", "zap", "zapmsg", "video", "calc", "resposta", "lugares")
                            or self.aviso.get("botoes")) and self.estado != "ouvindo":
             return True          # cartao com botoes (noticias, video, pesquisa...): passar o mouse nao expande a ilha
         if self.estado == "ouvindo" and not self._ditando():
@@ -2109,6 +2120,10 @@ class Ilha(QWidget):
             self.aviso = None
         if self.aviso and self.aviso.get("tipo") == "zap" and not _zapmod().ESTADO.get("ativo"):
             self.aviso = None
+        if self.aviso and self.aviso.get("tipo") == "lugares":
+            import jarvis_lugares as _lug
+            if not _lug.aguardando():
+                self.aviso = None
         if self.aviso is None and self.avisos:
             self.aviso = self.avisos.pop(0)
             self.aviso["t_ini"] = agora
@@ -2117,9 +2132,9 @@ class Ilha(QWidget):
             return self._previa()
         if av and av.get("tipo") in ("calc", "video"):
             return av                               # a calculadora e o download aparecem tambem enquanto ele ouve/fala
-        if not av or self.estado == "ouvindo" or (self.estado == "pensando" and av["tipo"] not in ("noticias", "zap", "zapmsg", "musica", "hora")):
+        if not av or self.estado == "ouvindo" or (self.estado == "pensando" and av["tipo"] not in ("noticias", "zap", "zapmsg", "musica", "hora", "lugares")):
             return None
-        if self.estado == "falando" and av["tipo"] not in ("resposta", "clima", "noticias", "zap", "zapmsg", "musica", "hora"):
+        if self.estado == "falando" and av["tipo"] not in ("resposta", "clima", "noticias", "zap", "zapmsg", "musica", "hora", "lugares"):
             return None
         return av
 
@@ -4065,8 +4080,8 @@ class Ilha(QWidget):
                    QFontMetrics(p.font()).elidedText(nome, Qt.ElideRight, int(r.width() - 80)))
         p.setPen(verde)
         p.setFont(fonte(8, QFont.DemiBold))
-        sub = {"confirmando": "WhatsApp  ·  posso mandar?", "enviando": "WhatsApp  ·  enviando...",
-               "enviado": "WhatsApp  ·  enviado", "erro": "WhatsApp  ·  não consegui enviar"}.get(etapa, "WhatsApp")
+        sub = {"confirmando": "WhatsApp  ·  " + (_fone_visivel(z["fone"]) + "  ·  " if z.get("fone") else "") + "posso mandar?", "enviando": "WhatsApp  ·  enviando...",
+               "enviado": "WhatsApp  ·  confira se chegou" if z.get("conferir") else "WhatsApp  ·  enviado", "erro": "WhatsApp  ·  não consegui enviar"}.get(etapa, "WhatsApp")
         if etapa == "erro":
             p.setPen(_caviso(QColor(255, 120, 110)))
         p.drawText(QRectF(x0, topo + 19, r.width() - 80, 14), Qt.AlignLeft | Qt.AlignVCenter, sub)
@@ -4074,7 +4089,7 @@ class Ilha(QWidget):
         bx, by, bw = x0, topo + 42, r.width() - 46 - 32
         fm = QFontMetrics(fonte(9.5))
         tx = texto
-        while len(tx) > 8 and fm.boundingRect(0, 0, int(bw - 20), 2000, Qt.TextWordWrap, tx).height() > fm.lineSpacing() * 2 + 1:
+        while len(tx) > 8 and fm.boundingRect(0, 0, int(bw - 20), 2000, Qt.TextWordWrap, tx).height() > fm.lineSpacing() * (4 if z.get("fone") else 2) + 1:
             tx = tx[:-4].rstrip() + "..."
         bh = fm.boundingRect(0, 0, int(bw - 20), 2000, Qt.TextWordWrap, tx).height() + 14
         p.setPen(Qt.NoPen)
@@ -4084,7 +4099,10 @@ class Ilha(QWidget):
         p.setFont(fonte(9.5))
         p.drawText(QRectF(bx + 10, by + 7, bw - 20, bh - 10), Qt.AlignLeft | Qt.TextWordWrap, tx)
         yb = r.bottom() - 32
-        if etapa == "confirmando":
+        if etapa == "confirmando" and z.get("fone"):   # lugar achado no Google: Enviar / Não enviar embaixo do balao
+            self._botao(p, QRectF(x0, yb, 74, 24), "Enviar", True, _zapmod().confirmar)
+            self._botao(p, QRectF(x0 + 82, yb, 90, 24), "Não enviar", False, _zapmod().cancelar)
+        elif etapa == "confirmando":
             wsim = 96.0
             self._botao(p, QRectF(r.right() - 16 - wsim, yb, wsim, 24), "Sim, manda", True, _zapmod().confirmar)
             self._botao(p, QRectF(r.right() - 16 - wsim - 8 - 60, yb, 60, 24), "Não", False, _zapmod().cancelar)
@@ -4102,6 +4120,83 @@ class Ilha(QWidget):
             p.setFont(fonte(8))
             p.drawText(QRectF(x0, yb, r.width() - 80, 24), Qt.AlignLeft | Qt.AlignVCenter,
                        QFontMetrics(p.font()).elidedText(z.get("erro", ""), Qt.ElideRight, int(r.width() - 80)))
+
+    def _aviso_lugares(self, p, r):
+        """Lugares perto da pessoa (referencia do Heitor, 30/12): numero, figura, nome, nota, aberto/fecha e "Mensagem".
+        O botao so monta a mensagem; o envio pede o ok no cartao seguinte."""
+        import jarvis_lugares as lug
+        est = lug.ESTADO
+        x, larg = r.left() + 18, r.width() - 36
+        p.setPen(_ctxt())
+        p.setFont(fonte(10, QFont.Bold))
+        tit = str(est["busca"]) + " perto de você"
+        p.drawText(QRectF(x, r.top() + 11, larg - 30, 18), Qt.AlignLeft | Qt.AlignVCenter,
+                   QFontMetrics(p.font()).elidedText(tit[:1].upper() + tit[1:], Qt.ElideRight, int(larg - 30)))
+        rx = QRectF(r.right() - 16 - 20, r.top() + 10, 20, 20)
+        p.setPen(QPen(_ctxt3(), 1.6, Qt.SolidLine, Qt.RoundCap))
+        c = rx.center()
+        p.drawLine(QPointF(c.x() - 4, c.y() - 4), QPointF(c.x() + 4, c.y() + 4))
+        p.drawLine(QPointF(c.x() - 4, c.y() + 4), QPointF(c.x() + 4, c.y() - 4))
+        self.alvos_aviso.append((rx, lug.fechar))
+        y = r.top() + 35
+        for i, lg in enumerate(est["lugares"]):
+            p.setPen(_ctxt2())
+            p.setFont(fonte(9, QFont.DemiBold))
+            p.drawText(QRectF(x, y, 14, 50), Qt.AlignLeft | Qt.AlignVCenter, str(i + 1))
+            q = QRectF(x + 20, y + 6, 38, 38)            # figura do tipo de lugar (o Google nao manda foto por este caminho)
+            p.setPen(Qt.NoPen)
+            p.setBrush(_clinha(26))
+            p.drawRoundedRect(q, 10, 10)
+            p.setPen(_ctxt())
+            f = fonte(16)
+            f.setFamilies(["Segoe UI Emoji", "Noto Color Emoji"])
+            p.setFont(f)
+            p.drawText(q, Qt.AlignCenter, lug.figura(est["busca"]))
+            bw = 88.0
+            tx = q.right() + 11
+            tl = x + larg - bw - 10 - tx
+            p.setPen(_ctxt())
+            p.setFont(fonte(9.5, QFont.DemiBold))
+            p.drawText(QRectF(tx, y + 7, tl, 17), Qt.AlignLeft | Qt.AlignVCenter,
+                       QFontMetrics(p.font()).elidedText(lg["nome"], Qt.ElideRight, int(tl)))
+            partes = []
+            if lg["nota"]:
+                partes.append(("★ " + f"{lg['nota']:.1f}".replace(".", ","), _caviso(QColor(255, 196, 64)), QFont.Bold))
+                if lg["avaliacoes"]:
+                    partes.append((f"({lg['avaliacoes']:,})".replace(",", "."), _ctxt2(), QFont.Normal))
+            aberto, hora = lug.situacao(lg["horario"])
+            if aberto is not None:
+                cor = _caviso(QColor(61, 220, 151) if aberto else QColor(255, 120, 110))
+                partes.append(("Aberto" if aberto else "Fechado", cor, QFont.DemiBold))
+            if hora:
+                partes.append(("· " + hora, _ctxt2(), QFont.Normal))
+            if not partes or (aberto is None and lg["endereco"]):
+                partes.append((lg["endereco"], _ctxt2(), QFont.Normal))
+            xs = tx
+            for txt, cor, peso in partes:
+                p.setPen(cor)
+                p.setFont(fonte(8, peso))
+                fm = QFontMetrics(p.font())
+                resta = tx + tl - xs
+                if resta < 14:
+                    break
+                p.drawText(QRectF(xs, y + 26, resta, 15), Qt.AlignLeft | Qt.AlignVCenter, fm.elidedText(txt, Qt.ElideRight, int(resta)))
+                xs += fm.horizontalAdvance(txt) + 5
+            if lg["link"]:
+                self.alvos_aviso.append((QRectF(tx, y + 4, tl, 42), lambda u=lg["link"]: _abrir_link(u)))
+            self._botao(p, QRectF(x + larg - bw, y + 13, bw, 24), "Mensagem" if lg["fone"] else "Ver no Maps", False,
+                        lambda i=i: self._lugar_escolher(i))
+            y += 50
+        p.setPen(_ctxt3())
+        p.setFont(fonte(7.5))
+        p.drawText(QRectF(x, r.bottom() - 23, larg, 14), Qt.AlignLeft | Qt.AlignVCenter, "Google Maps")
+
+    def _lugar_escolher(self, i):
+        def run():
+            jv = _jv()
+            ok, msg = jv.lugares_escolher(i)
+            jv.falar(jv.acentuar(msg))
+        threading.Thread(target=run, daemon=True).start()
 
     def _aviso_resposta(self, p, r, av, t):
         """Pesquisa rapida (layout B aprovado): imagem do assunto no topo, pergunta em caixa alta na cor de destaque,
@@ -4267,6 +4362,9 @@ class Ilha(QWidget):
                 self._aviso_musica(p, r, t)
             if av.get("_previa"):
                 self.alvos_aviso.append((QRectF(r), lambda: self._abrir_painel(0)))       # clique: abre o painel no Inicio
+            return None
+        if av["tipo"] == "lugares":
+            self._aviso_lugares(p, r)
             return None
         if av["tipo"] == "calc":
             self._aviso_calc(p, r)
@@ -7958,6 +8056,11 @@ def _texto_codigo(info: dict) -> str:
         return ""
     t = f"Código {info['sha'][:7]}" + (f", de {info['data']}" if info.get("data") else "")
     return t + (f". Última mudança: {info['msg']}" if info.get("msg") else "")
+
+
+def _fone_visivel(fone: str) -> str:
+    import jarvis_lugares as lug
+    return lug.fone_bonito(fone)
 
 
 def _abrir_link(url: str) -> None:
