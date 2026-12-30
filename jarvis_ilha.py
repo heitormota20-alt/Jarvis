@@ -60,6 +60,7 @@ INICIO_BARRA_H = 44
 INICIO_H = INICIO_PAINEL_H + INICIO_GAP + INICIO_BARRA_H
 SIDE_W = 150   # menu lateral do painel
 BARRA_H = 8    # folga no pe do painel
+TIRINHA_W, TIRINHA_H = 92.0, 6.0   # a ilha quando ha uma janela maximizada: so uma tirinha na borda de cima
 MINI_H = 26    # altura do notch minimo (so os olhinhos)
 SUTIL_H = 34   # altura da ilha em repouso no visual sutil (modelo do Kobi: uma linha so, fina e com folga)
 PAINEL_ESC_MIN = 0.9   # o painel aberto para de encolher aqui, mesmo com o Tamanho em 80%
@@ -1856,6 +1857,8 @@ class Ilha(QWidget):
                 if n.get("app") == "WhatsApp" and n.get("titulo") and not _jv().MUDO[0] and _config().get("zap_previa", True):
                     self._zap_msg(n)
                     continue
+                if self._na_tirinha():
+                    continue                    # recolhida: fica so no historico
                 self.empurrar_aviso({**n, "tipo": "notif", "dur": 6.5})
         if "capa" in d:
             pm = QPixmap()
@@ -1873,7 +1876,7 @@ class Ilha(QWidget):
             self._bt_aviso(ev, dev)
         m = d.get("musica")
         if m and m.get("titulo") != self.ultima_musica:
-            if self.ultima_musica is not None and m.get("tocando"):   # musica nova: cartao com capa (modelo do Kobi)
+            if self.ultima_musica is not None and m.get("tocando") and not self._na_tirinha():   # musica nova: cartao com capa (modelo do Kobi)
                 self._cartao_unico({"app": "Música", "titulo": "", "texto": "", "tipo": "musica", "w": 372.0, "h": 88.0, "dur": 4.0})
             self.ultima_musica = m.get("titulo")
         self.dados.update(d)
@@ -1974,6 +1977,8 @@ class Ilha(QWidget):
             pass
 
     def _bt_aviso(self, ev: str, dev: dict) -> None:
+        if self._na_tirinha():
+            return
         bat = dev.get("bateria")
         texto = {"conectou": "Conectado", "desconectou": "Desconectado", "baixa": "Bateria baixa"}.get(ev, "")
         self.empurrar_aviso({"app": "Bluetooth", "titulo": dev.get("nome", "Dispositivo"), "texto": texto, "tipo": "bt",
@@ -2000,6 +2005,8 @@ class Ilha(QWidget):
     def _zap_msg(self, n: dict) -> None:
         """Previa de mensagem do WhatsApp: contato, texto (ou audio) e botoes Responder / Abrir conversa."""
         info = _zapmod().registrar_msg(n)
+        if self._na_tirinha():
+            return                          # recolhida: a mensagem espera no Inicio, sem cartao na frente da janela
         self.avisos = [a for a in self.avisos if not (a.get("tipo") == "zapmsg" and a["m"]["contato"] == info["contato"])]
         if self.aviso and self.aviso.get("tipo") == "zapmsg" and self.aviso["m"]["contato"] == info["contato"]:
             self.aviso = None
@@ -2046,14 +2053,26 @@ class Ilha(QWidget):
     def expandida(self) -> bool:
         if getattr(self, "rapida", False):
             return False                    # caixa de pergunta rapida aberta: a ilha fica so com a caixa
-        return self.fixa or self.arrastando or (self.sobre and not self._cc_interativo() and not self._previa_ok())
+        return self.fixa or self.arrastando or (self.sobre and not self._cc_interativo() and not self._previa_ok()
+                                                and not self._na_tirinha())
+
+    def _na_tirinha(self) -> bool:
+        """Janela maximizada na frente: a ilha vira uma tirinha e so aparece quando o Jarvis e chamado (voz, atalho ou
+        clique nela). Passar o mouse nao abre. O que a pessoa pediu para ser lembrada (timer, agenda...) ainda aparece."""
+        if not getattr(self, "_janela_max", False) or self.estilo == "linha":
+            return False
+        if self.fixa or self.arrastando or self.estado != "ocioso" or self.aviso or self.avisos or getattr(self, "rapida", False):
+            return False
+        if self.cc.get("permissoes") or self._aviso_cc() or time.time() < self.check_ate:
+            return False
+        return True
 
     def _previa_ok(self) -> bool:
         """Modelo do Kobi: passar o mouse na ilha recolhida mostra so um cartao (musica ou relogio), nao o painel.
         O painel inteiro abre no clique ou no botao de expandir. Config "ilha_previa": false volta ao jeito antigo."""
         if not (self.sobre and not self.fixa and not self.arrastando and self.sutil and self.estilo == "notch"):
             return False
-        if self.minimo or self.estado != "ocioso" or self.aviso is not None or self.avisos:
+        if self.minimo or self.estado != "ocioso" or self.aviso is not None or self.avisos or self._na_tirinha():
             return False
         return bool(_config().get("ilha_previa", True))
 
@@ -2236,6 +2255,9 @@ class Ilha(QWidget):
             return 470.0, 40.0                       # pergunta rapida (Ctrl+Alt+J): mascote + caixa de texto
         if self.expandida:       # todas as paginas no tamanho do Inicio (painel + barra flutuante)
             return self._tamanho_inicio()
+        if self._na_tirinha():
+            self._modo_sutil = True
+            return TIRINHA_W, TIRINHA_H
         av = self._aviso_ativo()
         if av:
             return av["w"], av["h"]
@@ -2411,6 +2433,17 @@ class Ilha(QWidget):
                     self.setVisible(not tc)
             except Exception:  # noqa: BLE001
                 pass
+        if agora - getattr(self, "_t_max", 0.0) > 0.3:
+            self._t_max = agora      # janela maximizada na frente: a ilha vira tirinha. Config "ilha_tirinha": false desliga, "sempre" = tambem na area de trabalho
+            if _config().get("ilha_tirinha", True) == "sempre":
+                self._janela_max = True
+            elif _config().get("ilha_tirinha", True):
+                import jarvis_barra
+                m = jarvis_barra.janela_maximizada_na_frente()
+                if m is not None:
+                    self._janela_max = m
+            else:
+                self._janela_max = False
         if agora - getattr(self, "_t_saude", 0.0) > 30.0:
             self._t_saude = agora      # alerta de RAM alta e aviso de limpeza (temporarios, lixeira, cache)
             try:
@@ -2775,6 +2808,9 @@ class Ilha(QWidget):
     def mousePressEvent(self, e):
         self.ultima_atividade = time.time()
         pos = e.position() / self.esc
+        if e.button() == Qt.LeftButton and self._na_tirinha():
+            self.fixa, self.ultimo_dentro = True, time.time()      # clique na tirinha: abre o painel
+            return
         if e.button() == Qt.LeftButton and self.alvo_mudo is not None and self.alvo_mudo.adjusted(-4, -4, 4, 4).contains(pos):
             self._alternar_mudo()
             return
@@ -3005,6 +3041,14 @@ class Ilha(QWidget):
             return
         if escuta:
             self._desenhar_escuta(p, r, cor, t, humor)
+            p.end()
+            return
+        if sutil and r.height() < SUTIL_H - 1:      # virando (ou saindo da) tirinha: o conteudo some junto com a altura
+            f = (r.height() - 16.0) / (SUTIL_H - 16.0)
+            if f > 0:
+                p.setClipPath(caminho)
+                p.setOpacity(f)
+                self._desenhar_sutil(p, r, cor, t, humor)
             p.end()
             return
         if sutil:

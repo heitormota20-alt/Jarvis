@@ -259,6 +259,41 @@ _IGNORAR_TELA_CHEIA = ("wallpaper32.exe", "wallpaper64.exe", "wallpaperengine.ex
                        "ui32.exe", "ui64.exe")
 
 
+class _InfoMonitor(ctypes.Structure):
+    _fields_ = [("tam", ctypes.c_ulong), ("monitor", ctypes.c_long * 4), ("util", ctypes.c_long * 4), ("marcas", ctypes.c_ulong)]
+
+
+def janela_maximizada_na_frente():
+    """True se a janela em uso esta maximizada no monitor principal (onde fica a ilha); False se nao; None = sem mudanca
+    (a janela em uso e do proprio Jarvis ou esta em outro monitor: quem decide e o que ficou no principal)."""
+    if not WIN:
+        return False
+    try:
+        u = _u32()
+        h = u.GetForegroundWindow()
+        if not h:
+            return None
+        h = ctypes.c_void_p(h)
+        pid = ctypes.c_ulong()
+        u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        if pid.value == os.getpid():
+            return None
+        classe = ctypes.create_unicode_buffer(64)
+        u.GetClassNameW(h, classe, 64)
+        if classe.value in ("WorkerW", "Progman"):          # area de trabalho
+            return False
+        if classe.value in ("Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow"):
+            return None                                       # barra do Windows, menu Iniciar, Alt+Tab
+        u.MonitorFromWindow.restype = ctypes.c_void_p
+        info = _InfoMonitor()
+        info.tam = ctypes.sizeof(info)
+        if not u.GetMonitorInfoW(ctypes.c_void_p(u.MonitorFromWindow(h, 2)), ctypes.byref(info)) or not info.marcas & 1:
+            return None
+        return bool(u.IsZoomed(h))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _tela_cheia_na_frente(tela) -> bool:
     """Jogo ou video em tela cheia: a barra se esconde."""
     if not WIN:

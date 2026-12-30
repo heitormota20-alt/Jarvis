@@ -586,3 +586,6 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   - `instalador-1.0.34`: instalador com tudo acima. O atualizador insiste até 3 vezes quando o GitHub responde 503/429 (só chega com instalador novo) e, sem placa
     NVIDIA (`_tem_nvidia`), a voz escolhe o modelo antes de baixar (o PC fraco não baixa mais o "small" à toa).
   - `que-horas`: em PC simples o modelo de voz leve escreve "que aora são"; `_resposta_hora` agora aceita, em vez de mandar para o cérebro.
+  - `tirinha` (30/12, pedido do Heitor com prints do Nusa, **na main com o OK dele**): com uma janela maximizada na frente, a ilha vira uma
+    tirinha de 92x6 na borda de cima (`_na_tirinha`, `jarvis_barra.janela_maximizada_na_frente`, olhado a cada 0,3 s). Só aparece quando o Jarvis é chamado (voz, atalho ou
+    clique na tirinha; passar o mouse não abre). Timer, agenda, água e alarme ainda aparecem; prévia do WhatsApp, notificação, troca de música, Bluetooth e aviso de memória não. Config `ilha_tirinha` (padrão ligado; `"sempre"` recolhe até na área de trabalho), chave em Central > Comportamento > Ilha e tela. Falta validar no PC.
