@@ -19,8 +19,10 @@ subprocess.Popen([edge, "--start-maximized", "--no-first-run", "--user-data-dir=
 ver("edge maximizado", i.alt == 6)
 c = i.geometry().center().x(); m = J.MARGEM
 u.SetCursorPos(c, 2); w(.12); u.SetCursorPos(c, 60); w(.5); ver("mouse so passou", i.alt == 6)
-u.SetCursorPos(c, 2); w(1.5); ver("mouse parado", i.alt > 30)
-u.SetCursorPos(200, 600); w(1.5); ver("mouse saiu", i.alt == 6)
+u.SetCursorPos(c, 2); w(1.5); ver("mouse em cima nao abre", i.alt == 6); u.mouse_event(2,0,0,0,0); w(.1); u.mouse_event(4,0,0,0,0); w(1.5); ver("clique abre", i.alt > 200)
+u.SetCursorPos(200, 600); w(7.5); ver("recolheu sozinha", i.alt == 6)
+i.mudar_estado("ouvindo", ""); w(1.2); ver("chamado por voz", i.alt > 30); i.mudar_estado("ocioso", ""); w(1.5); ver("depois da voz", i.alt == 6)
+u.FindWindowW.restype = ctypes.c_void_p; h = u.FindWindowW("Chrome_WidgetWin_1", None); u.SetForegroundWindow(ctypes.c_void_p(h)); w(1)
 h = u.GetForegroundWindow(); u.ShowWindow(ctypes.c_void_p(h), 9); w(2); ver("janela normal", i.alt >= 34)
 u.ShowWindow(ctypes.c_void_p(h), 3); w(2); ver("maximizou de novo", i.alt == 6)
 u.ShowWindow(ctypes.c_void_p(h), 6); w(2.5); ver("minimizou", i.alt >= 34)
