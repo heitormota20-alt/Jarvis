@@ -16,6 +16,7 @@ Ao juntar algo na main, anote no status a data do OK do Heitor (ex.: "na main, O
 - [ ] Case para o Behance · não começado
 
 ## Programador
+- 31/12: "Usar o PC" (pedidos diretos) pronto e testado num Windows no ramo `usar-o-pc`; espera o OK do Heitor.
 - [ ] 2026-12-30 · Ilha vira tirinha com janela maximizada · `ilha-tirinha` · na main, pedido pelo Heitor; falta validar no PC
 - [ ] 2026-12-28 · Instalador 1.0.34 com tudo de hoje, atualizador que insiste e modelo de voz certo em PC fraco · branch `instalador-1.0.34` · passou no Windows do GitHub; publicado com o OK do Heitor (28/12); falta ele instalar
 - [ ] 2026-12-28 · Deezer: "toca X no Deezer" pelo programa do PC · branch `deezer` · na main, pedido pelo Heitor; falta validar com conta de verdade

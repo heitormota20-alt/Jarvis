@@ -589,3 +589,6 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   - `tirinha` (30/12, pedido do Heitor com prints do Nusa, **na main com o OK dele**): com uma janela maximizada na frente, a ilha vira uma
     tirinha de 92x6 na borda de cima (`_na_tirinha`, `jarvis_barra.janela_maximizada_na_frente`, olhado a cada 0,3 s). Só aparece quando o Jarvis é chamado (voz, atalho ou
     clique na tirinha; passar o mouse não abre). Timer, agenda, água e alarme ainda aparecem; prévia do WhatsApp, notificação, troca de música, Bluetooth e aviso de memória não. Config `ilha_tirinha` (padrão ligado; `"sempre"` recolhe até na área de trabalho), chave em Central > Comportamento > Ilha e tela. Falta validar no PC.
+  - `usar-o-pc` (31/12, desenho aprovado, **ramo separado, espera o OK do Heitor para a main**): "clica em Salvar", "escreve Maria no campo Nome", "marca a caixa X" no programa da frente
+    (`jarvis_pc.py`, `--autoteste`), sem IA e sem imagem da tela. Enviar, apagar e comprar só com o ok; senha não; dois iguais, pergunta qual; Esc 2x para. Central > Usar o PC (`usar_pc`, `usar_pc_mostrar`).
+    Testado num Windows com Edge e Bloco de notas; falta validar no PC (programas da Adobe não testados). Tarefas de vários passos com IA ficam para depois.
