@@ -5,7 +5,37 @@ on:
 permissions:
   contents: read
 jobs:
-  ilha:
+  pc:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: usar-o-pc
+          path: jv
+      - name: Instalar
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.0.34 --repo ${{ github.repository }} --pattern "JarvisSetup-*.exe" --dir baixado
+          Start-Process (Get-ChildItem baixado\*.exe).FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+          Copy-Item jv\jarvis_*.py "$env:LOCALAPPDATA\Programs\Jarvis" -Force
+      - shell: pwsh
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          $d="$env:LOCALAPPDATA\Programs\Jarvis"
+          Get-Process | Where-Object { $_.Path -like "$d*" } | Stop-Process -Force
+          $py=(Get-ChildItem $d -Recurse -Filter python.exe | Where-Object { $_.FullName -match 'venv|Scripts' } | Select-Object -First 1).FullName
+          if (-not $py) { $py=(Get-ChildItem $d -Recurse -Filter python.exe | Select-Object -First 1).FullName }
+          "python: $py"
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Start-Sleep 3
+          & $py -u instalador\usar_pc_teste.py $d
+          exit $LASTEXITCODE
+  abre_boleto:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -27,12 +57,57 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: |
           $d="$env:LOCALAPPDATA\Programs\Jarvis"
-          "DEPS:"; Get-Content "$d\.deps_ok" -ErrorAction Continue; Get-FileHash "$d\requirements.txt" -Algorithm SHA256 | ForEach-Object Hash
           Get-Process | Where-Object { $_.Path -like "$d*" } | Stop-Process -Force
           $py=(Get-ChildItem $d -Recurse -Filter python.exe | Where-Object { $_.FullName -match 'venv|Scripts' } | Select-Object -First 1).FullName
           if (-not $py) { $py=(Get-ChildItem $d -Recurse -Filter python.exe | Select-Object -First 1).FullName }
           "python: $py"
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           Start-Sleep 3
-          & $py -u instalador\zap_falso.py $d
-          exit $LASTEXITCODE
+          Set-Content "$d\jarvis_config.json" '{"usuario_nome":"Teste","setup_ok":true,"tom":"amigo"}'
+          foreach ($r in "a") {
+            $p=Start-Process $py -ArgumentList "-u `"$d\jarvis_voz.py`" --ilha --sem-setup" -WorkingDirectory $d -PassThru -RedirectStandardOutput o.txt -RedirectStandardError e.txt
+            Start-Sleep 40
+            "## ABERTO: $(-not $p.HasExited)"
+            Get-Content o.txt,e.txt | Select-Object -Last 25
+            if ($p.HasExited) { exit 1 }
+            Stop-Process -Id $p.Id -Force
+          }
+          exit 0
+  abre_pc:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: usar-o-pc
+          path: jv
+      - name: Instalar
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.0.34 --repo ${{ github.repository }} --pattern "JarvisSetup-*.exe" --dir baixado
+          Start-Process (Get-ChildItem baixado\*.exe).FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+          Copy-Item jv\jarvis_*.py "$env:LOCALAPPDATA\Programs\Jarvis" -Force
+      - shell: pwsh
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          $d="$env:LOCALAPPDATA\Programs\Jarvis"
+          Get-Process | Where-Object { $_.Path -like "$d*" } | Stop-Process -Force
+          $py=(Get-ChildItem $d -Recurse -Filter python.exe | Where-Object { $_.FullName -match 'venv|Scripts' } | Select-Object -First 1).FullName
+          if (-not $py) { $py=(Get-ChildItem $d -Recurse -Filter python.exe | Select-Object -First 1).FullName }
+          "python: $py"
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Start-Sleep 3
+          Set-Content "$d\jarvis_config.json" '{"usuario_nome":"Teste","setup_ok":true,"tom":"amigo"}'
+          foreach ($r in "a") {
+            $p=Start-Process $py -ArgumentList "-u `"$d\jarvis_voz.py`" --ilha --sem-setup" -WorkingDirectory $d -PassThru -RedirectStandardOutput o.txt -RedirectStandardError e.txt
+            Start-Sleep 40
+            "## ABERTO: $(-not $p.HasExited)"
+            Get-Content o.txt,e.txt | Select-Object -Last 25
+            if ($p.HasExited) { exit 1 }
+            Stop-Process -Id $p.Id -Force
+          }
+          exit 0
