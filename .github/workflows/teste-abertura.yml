@@ -5,28 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  voz:
-    runs-on: windows-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          ref: ilha-tirinha
-          path: jv
-      - name: Instalar
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download v1.0.34 --repo ${{ github.repository }} --pattern "JarvisSetup-*.exe" --dir baixado
-          Start-Process (Get-ChildItem baixado\*.exe).FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
-          Copy-Item jv\jarvis_*.py "$env:LOCALAPPDATA\Programs\Jarvis" -Force
-      - shell: powershell
-        run: .\instalador\abrir_com_microfone.ps1 -Cenario pedido
-      - shell: pwsh
-        if: always()
-        run: Get-ChildItem "$env:LOCALAPPDATA\Programs\Jarvis\modelos" -Recurse -File -ErrorAction SilentlyContinue | Select-Object Length, FullName | Format-Table -AutoSize | Out-String -Width 250
   ilha:
     runs-on: windows-latest
     timeout-minutes: 15
@@ -34,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: ilha-tirinha
+          ref: main
           path: jv
       - name: Instalar
         shell: pwsh
@@ -53,7 +31,9 @@ jobs:
           $py=(Get-ChildItem $d -Recurse -Filter python.exe | Where-Object { $_.FullName -match 'venv|Scripts' } | Select-Object -First 1).FullName
           if (-not $py) { $py=(Get-ChildItem $d -Recurse -Filter python.exe | Select-Object -First 1).FullName }
           "python: $py"
-          & $py -u instalador\testar_tirinha.py $d
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Start-Sleep 3
+          & $py -u instalador\fotos_atuais.py $d
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         if: always()
