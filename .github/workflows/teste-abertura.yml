@@ -7,12 +7,30 @@ permissions:
 jobs:
   ilha:
     runs-on: windows-latest
-    timeout-minutes: 8
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: jv
+      - name: Instalar
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.0.34 --repo ${{ github.repository }} --pattern "JarvisSetup-*.exe" --dir baixado
+          Start-Process (Get-ChildItem baixado\*.exe).FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+          Copy-Item jv\jarvis_*.py "$env:LOCALAPPDATA\Programs\Jarvis" -Force
       - shell: pwsh
         env:
           PYTHONIOENCODING: utf-8
         run: |
-          python -m pip install -q comtypes==1.5.1
-          python -u instalador\estudo_uia.py
+          $d="$env:LOCALAPPDATA\Programs\Jarvis"
+          Get-Process | Where-Object { $_.Path -like "$d*" } | Stop-Process -Force
+          $py=(Get-ChildItem $d -Recurse -Filter python.exe | Where-Object { $_.FullName -match 'venv|Scripts' } | Select-Object -First 1).FullName
+          if (-not $py) { $py=(Get-ChildItem $d -Recurse -Filter python.exe | Select-Object -First 1).FullName }
+          "python: $py"
+          $sha=git -C jv rev-parse HEAD
+          & $py -u instalador\medir_abertura.py $d $sha
+          exit $LASTEXITCODE
