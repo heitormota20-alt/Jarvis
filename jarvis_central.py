@@ -36,6 +36,7 @@ LATERAL = QColor("#191D18")
 LAT_TEXTO, LAT_APOIO, LAT_ATIVO = QColor("#F2F5EC"), QColor("#A7B39E"), QColor("#323C29")
 
 NAV = [("inicio", "Início", "◈"), ("atalhos", "Atalhos", "⊞"), ("visual", "Visual", "◐"), ("comportamento", "Comportamento", "◉"),
+       ("usarpc", "Usar o PC", "➤"),
        ("cerebro", "Cérebro", "✦"), ("voz", "Voz", "♪"), ("rotinas", "Rotinas", "↻"), ("conexoes", "Conexões", "⇄"),
        ("paginas", "Páginas da ilha", "▤"), ("sobre", "Sobre", "ⓘ")]
 PAGINA_ILHA = {}
@@ -60,6 +61,7 @@ INDICE_BUSCA = [
     ("Tamanho e posição da ilha", "Visual", "visual", "tamanho escala margem distancia topo posicao"),
     ("Brilho e cor", "Visual", "visual", "brilho cor destaque visual aparencia"),
     ("Sua cidade (clima)", "Comportamento", "comportamento", "cidade regiao local localizacao clima tempo previsao"),
+    ("Clicar e escrever quando eu pedir", "Usar o PC", "usarpc", "usar pc computador clicar escrever preencher botao campo cadastro agente"),
     ("Esconder em tela cheia", "Comportamento", "comportamento", "tela cheia jogo video esconder"),
     ("Alertas de memória (RAM)", "Comportamento", "comportamento", "ram memoria alerta saude limpeza"),
     ("Atualizar sozinho", "Comportamento", "comportamento", "atualizar atualizacao versao reiniciar"),
@@ -728,6 +730,8 @@ class Central(QWidget):
         elif self.pagina == "comportamento":
             self._pg_comportamento(p, area, ac)
             self._lista_cidades(p)
+        elif self.pagina == "usarpc":
+            self._pg_usarpc(p, area)
         elif self.pagina == "cerebro":
             self._pg_cerebro(p, area, ac)
         elif self.pagina == "voz":
@@ -2547,6 +2551,27 @@ class Central(QWidget):
             self._cidade_txt = ("Não encontrei essa cidade. Confira o nome" if "ncontrei" in fala
                                 else "Sem internet para procurar fora do Brasil")
         self.update()
+
+    def _pg_usarpc(self, p, area) -> None:
+        """Usar o PC (desenho aprovado em 31/12): por enquanto so os pedidos diretos, sem IA."""
+        self._cabecalho(p, area, "Usar o PC", "O Jarvis clica e escreve no programa aberto, só quando você pede.")
+        cfg, g = _cfg(), 14.0
+        cw, y0 = (area.width() - g) / 2, area.top() + 70
+        r = QRectF(area.left(), y0, cw, 192)
+        y = self._grupo(p, r, "◉", "O que ele pode fazer")
+        for tit, desc, chave, padrao in (("Clicar e escrever quando eu pedir", "“Clica em Salvar”, “escreve Maria no Nome”", "usar_pc", True),
+                                         ("Só mostrar, sem clicar", "Aponta onde clicaria, para você conferir", "usar_pc_mostrar", False)):
+            on = bool(cfg.get(chave, padrao))
+            lr = self._linha_ajuste(p, r, y, tit, desc, 58)
+            self._chave(p, lr.right(), lr.center().y(), on)
+            self.alvos.append((lr, lambda c=chave, v=on: (_salvar(c, not v), self.update())))
+            y += 58
+        r2 = QRectF(area.left() + cw + g, y0, cw, 240)
+        y = self._grupo(p, r2, "✦", "Sempre vale")
+        for tit, desc in (("Enviar, apagar e comprar", "Só com o seu ok, a cada vez"), ("Senhas", "Ele não lê nem preenche"),
+                          ("Parar na hora", "Esc duas vezes ou “Jarvis, para”")):
+            self._linha_ajuste(p, r2, y, tit, desc, 52)
+            y += 52
 
     def _pg_comportamento(self, p, area, ac) -> None:
         """Rascunho aprovado em 21/12: 4 grupos (Personalidade, Ilha na tela, Desempenho, Ditado e alarmes)."""

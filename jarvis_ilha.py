@@ -1450,6 +1450,7 @@ class Ponte(QObject):
     chat = Signal()       # o historico do chat mudou
     abrir = Signal()      # abrir a janela do chat
     captura = Signal()    # Ctrl+Alt+S: selecionar trecho (copiar/transcrever/traduzir)
+    marcas = Signal(list, float)  # Usar o PC: contorno em volta do botao onde o Jarvis vai clicar
     tradutor = Signal(str)  # Ctrl+Alt+T: caixa de traducao lado a lado ("" = so abrir/fechar)
 
 
@@ -1702,6 +1703,17 @@ class Ilha(QWidget):
                   "dur": 1e9, "imgs": {}}
             self.avisos.insert(0, av)
             threading.Thread(target=self._baixar_capas_noticias, args=(av,), daemon=True).start()
+            return
+        if estado == "pc":                          # Usar o PC: "Posso clicar em Enviar?" (estado em jarvis_pc.ESTADO)
+            import jarvis_pc as _pcm
+            self.avisos = [a for a in self.avisos if a.get("tipo") != "pc"]
+            if self.aviso and self.aviso.get("tipo") == "pc":
+                self.aviso = None
+            if _pcm.ESTADO["etapa"]:
+                n = len(_pcm.ESTADO["campos"]) if _pcm.ESTADO["etapa"] == "confirmando" else 0
+                self.avisos.insert(0, {"app": "Usar o PC", "titulo": "", "texto": "", "tipo": "pc", "w": 400.0,
+                                       "h": 86.0 + (26.0 + 20.0 * n if n else 0.0), "dur": 1e9})
+            self.update()
             return
         if estado == "zap":                         # card "posso mandar?" do WhatsApp (estado em jarvis_whatsapp.ESTADO)
             self.avisos = [a for a in self.avisos if a.get("tipo") != "zap"]
@@ -2094,7 +2106,7 @@ class Ilha(QWidget):
         """Cartao do Claude Code com botoes na tela (nao abre o painel ao passar o mouse)."""
         if self.cc.get("permissoes"):
             return True
-        if self.aviso and (self.aviso.get("tipo") in ("noticias", "zap", "zapmsg", "video", "calc", "resposta")
+        if self.aviso and (self.aviso.get("tipo") in ("noticias", "zap", "zapmsg", "video", "calc", "resposta", "pc")
                            or self.aviso.get("botoes")) and self.estado != "ouvindo":
             return True          # cartao com botoes (noticias, video, pesquisa...): passar o mouse nao expande a ilha
         if self.estado == "ouvindo" and not self._ditando():
@@ -2128,6 +2140,8 @@ class Ilha(QWidget):
             self.aviso = None
         if self.aviso and self.aviso.get("tipo") == "zap" and not _zapmod().ESTADO.get("ativo"):
             self.aviso = None
+        if self.aviso and self.aviso.get("tipo") == "pc" and not sys.modules["jarvis_pc"].ESTADO["etapa"]:
+            self.aviso = None
         if self.aviso is None and self.avisos:
             self.aviso = self.avisos.pop(0)
             self.aviso["t_ini"] = agora
@@ -2136,9 +2150,9 @@ class Ilha(QWidget):
             return self._previa()
         if av and av.get("tipo") in ("calc", "video"):
             return av                               # a calculadora e o download aparecem tambem enquanto ele ouve/fala
-        if not av or self.estado == "ouvindo" or (self.estado == "pensando" and av["tipo"] not in ("noticias", "zap", "zapmsg", "musica", "hora")):
+        if not av or self.estado == "ouvindo" or (self.estado == "pensando" and av["tipo"] not in ("noticias", "zap", "zapmsg", "musica", "hora", "pc")):
             return None
-        if self.estado == "falando" and av["tipo"] not in ("resposta", "clima", "noticias", "zap", "zapmsg", "musica", "hora"):
+        if self.estado == "falando" and av["tipo"] not in ("resposta", "clima", "noticias", "zap", "zapmsg", "musica", "hora", "pc"):
             return None
         return av
 
@@ -4081,6 +4095,41 @@ class Ilha(QWidget):
         self._foto_zap_cache = (dados, pm)
         return pm
 
+    def _aviso_pc(self, p, r):
+        """Usar o PC: "Posso clicar em ...?" com o que esta preenchido, ou "Qual deles?" com os numeros marcados na tela."""
+        e = sys.modules["jarvis_pc"].ESTADO
+        x, larg = r.left() + 20, r.width() - 40
+
+        def linha(ret, tx, tam, cor, peso=QFont.Normal, al=Qt.AlignLeft):
+            p.setPen(cor)
+            p.setFont(fonte(tam, peso))
+            p.drawText(ret, al | Qt.AlignVCenter, QFontMetrics(p.font()).elidedText(tx, Qt.ElideRight, int(ret.width())))
+        yb = r.bottom() - 37
+        if e["etapa"] == "escolhendo":
+            linha(QRectF(x, r.top() + 12, larg, 20), f"Qual “{e.get('nome', '')}”?", 11, _ctxt(), QFont.Bold)
+            for i in range(len(e["alvos"])):
+                self._botao(p, QRectF(x + i * 42, yb, 34, 25), str(i + 1), False, lambda n=i + 1: self._pc_ok(True, n))
+            linha(QRectF(x + larg - 106, yb, 106, 25), "ou diga o número", 8, _ctxt3(), al=Qt.AlignRight)
+            return
+        linha(QRectF(x, r.top() + 12, larg, 20), f"Posso clicar em “{e.get('nome', '')}”?", 11, _ctxt(), QFont.Bold)
+        if e["campos"]:
+            b = QRectF(x, r.top() + 42, larg, 16 + 20 * len(e["campos"]))
+            p.setPen(Qt.NoPen)
+            p.setBrush(_clinha(18))
+            p.drawRoundedRect(b, 12, 12)
+            for k, (a, v) in enumerate(e["campos"]):
+                linha(QRectF(b.left() + 14, b.top() + 8 + k * 20, 92, 20), a, 8.5, _ctxt2())
+                linha(QRectF(b.left() + 112, b.top() + 8 + k * 20, larg - 124, 20), v, 9, _ctxt(), QFont.DemiBold)
+        self._botao(p, QRectF(x, yb, 96, 25), "Pode clicar", True, lambda: self._pc_ok(True))
+        self._botao(p, QRectF(x + 104, yb, 92, 25), "Não clicar", False, lambda: self._pc_ok(False))
+        linha(QRectF(x + larg - 130, yb, 130, 25), "ou responda por voz", 8, _ctxt3(), al=Qt.AlignRight)
+
+    def _pc_ok(self, ok, numero=1):
+        def run():
+            jv = _jv()
+            jv.falar(jv.pc_responder(ok, numero))
+        threading.Thread(target=run, daemon=True).start()
+
     def _aviso_zap(self, p, r, av, t):
         """Card do WhatsApp: contato, rascunho em balao e botoes Nao / Sim, manda (depois: enviando... / enviado)."""
         z = _zapmod().ESTADO
@@ -4327,6 +4376,8 @@ class Ilha(QWidget):
             return self._aviso_noticias(p, r, av)
         if av["tipo"] == "zap":
             return self._aviso_zap(p, r, av, t)
+        if av["tipo"] == "pc":
+            return self._aviso_pc(p, r)
         if av["tipo"] == "zapmsg":
             return self._aviso_zapmsg(p, r, av)
 
@@ -9268,6 +9319,57 @@ class ChatJanela(QWidget):
         p.restore()
 
 
+class MarcaPC(QWidget):
+    """Contorno limao com a etiqueta "Jarvis" em volta do botao (Usar o PC). Nao recebe clique nem foco."""
+    ABERTAS: list = []
+
+    def __init__(self, x, y, w, h, texto):
+        super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.ToolTip | Qt.WindowTransparentForInput
+                         | Qt.WindowDoesNotAcceptFocus)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.texto = texto
+        esc, ox, oy = 1.0, 0, 0                       # o Windows da pixels da tela; o Qt usa pixels ja com o zoom
+        for t in QGuiApplication.screens():
+            g, d = t.geometry(), t.devicePixelRatio()
+            if g.x() <= x + w / 2 < g.x() + g.width() * d and g.y() <= y + h / 2 < g.y() + g.height() * d:
+                esc, ox, oy = d, g.x(), g.y()
+                break
+        self.larg = max(20, w / esc)
+        self.setGeometry(int(ox + (x - ox) / esc) - 10, int(oy + (y - oy) / esc) - 24, int(max(self.larg, 60)) + 20, int(h / esc) + 34)
+        self.alt = h / esc
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing)
+        r = QRectF(6, 20, self.larg + 8, self.alt + 8)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor(150, 205, 20, 90), 7))
+        p.drawRoundedRect(r, 10, 10)
+        p.setPen(QPen(QColor("#9BD316"), 2.4))
+        p.drawRoundedRect(r, 10, 10)
+        p.setFont(fonte(7.5, QFont.Bold))
+        lw = QFontMetrics(p.font()).horizontalAdvance(self.texto) + 16
+        e = QRectF(max(4, r.right() - lw + 6), 3, lw, 17)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#0D100A"))
+        p.drawRoundedRect(e, 8, 8)
+        p.setPen(QColor("#C6FA33"))
+        p.drawText(e, Qt.AlignCenter, self.texto)
+
+    @classmethod
+    def mostrar(cls, marcas, segundos):
+        for w in cls.ABERTAS:
+            w.close()
+            w.deleteLater()
+        cls.ABERTAS = [cls(*m) for m in marcas]
+        for w in cls.ABERTAS:
+            w.show()
+        lote = cls.ABERTAS
+        if lote:
+            QTimer.singleShot(int(segundos * 1000), lambda: cls.mostrar([], 0) if cls.ABERTAS is lote else None)
+
+
 class CapturaTrecho(QWidget):
     """Ctrl+Alt+S: congela a tela, arrasta para selecionar e escolhe Copiar/Transcrever/Traduzir."""
 
@@ -9577,6 +9679,10 @@ def iniciar(funcao_jarvis) -> None:
     ilha.chat_win = chat_win            # mantem a janela viva
     jv.CHAT_CB[0] = ponte.chat.emit
     jv.ABRIR_CHAT[0] = ponte.abrir.emit
+    import jarvis_pc as _pcm
+    ponte.marcas.connect(MarcaPC.mostrar)
+    _pcm.MARCAR[0] = lambda marcas, segundos: ponte.marcas.emit([tuple(m) for m in marcas], float(segundos))
+    _pcm.AVISAR[0] = lambda: ponte.estado.emit("pc", "")
     abrir_chat = QAction("Abrir chat  (Ctrl+Alt+C)")
     abrir_chat.triggered.connect(ponte.abrir.emit)
     menu.addAction(abrir_chat)

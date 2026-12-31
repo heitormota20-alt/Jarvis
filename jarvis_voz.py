@@ -584,6 +584,7 @@ Fechar programas e apertar atalhos de teclado sao feitos fora de voce (com confi
 13. {"tipo":"ocr","op":"tela"} - ler o texto que esta na tela (OCR) e copiar. {"tipo":"ocr","op":"arquivo"} - OCR da imagem solta na Shelf.
 14. {"tipo":"shelf","op":"converter","formato":"pdf|png|jpg|webp|zip"} - converter/comprimir o arquivo solto na Shelf.
 
+CLICAR OU ESCREVER NO PROGRAMA ABERTO: {"tipo":"pc","pedido":"clica em Salvar"} ou {"tipo":"pc","pedido":"escreve Maria no campo Nome"} - so quando a pessoa pedir isso, com o nome do botao ou do campo que ela falou.
 VARIOS PEDIDOS NA MESMA FRASE: se o usuario pedir mais de uma coisa ("abre o Claude e toca Iron Man no Spotify", "abre o Chrome e depois pesquisa receita de bolo"), use "acao" como uma LISTA com uma acao para cada pedido, na ordem em que ele falou (no maximo 6). Ex.: {"fala":"Abrindo o Claude e tocando Iron Man.","acao":[{"tipo":"abrir_app","alvo":"Claude"},{"tipo":"tocar_spotify","busca":"musica","consulta":"Iron Man"}]}. Nunca deixe um dos pedidos de fora.
 
 Exemplos:
@@ -1058,7 +1059,7 @@ _UFS = {"ac": "acre", "al": "alagoas", "ap": "amapa", "am": "amazonas", "ba": "b
         "mg": "minas gerais", "pa": "para", "pb": "paraiba", "pr": "parana", "pe": "pernambuco", "pi": "piaui",
         "rj": "rio de janeiro", "rn": "rio grande do norte", "rs": "rio grande do sul", "ro": "rondonia", "rr": "roraima",
         "sc": "santa catarina", "sp": "sao paulo", "se": "sergipe", "to": "tocantins"}
-ACOES_COM_RESPOSTA = {"tocar_deezer", "futebol", "calc", "volume_app","whatsapp", "todoist", "clima", "minha_cidade", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
+ACOES_COM_RESPOSTA = {"pc", "tocar_deezer", "futebol", "calc", "volume_app","whatsapp", "todoist", "clima", "minha_cidade", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
 SEM_ESPERA = {"todoist", "resumo_dia", "habito", "rotina", "memoria", "chat", "claude_perm", "versao", "letra_notch", "trocar_voz", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler"}  # nao precisam do "Um instante"  # o resultado delas e falado em voz alta
 
 CODIGOS_CLIMA = {
@@ -5140,7 +5141,7 @@ def _agenda_quando(t: str) -> str:
 
 
 _VERBO_PEDIDO = (r"(abre|abra|abrir|toca|toque|tocar|coloca|coloque|bota|bote|poe|ponha|reproduz\w*|pesquisa|pesquise|faz|faca|"
-                 r"procura|busca|pausa|pausar|liga|desliga|manda|mande|envia|aumenta|abaixa|diminui|sobe|muda|troca|"
+                 r"clica|clique|escreve|escreva|digita|digite|preenche|preencha|procura|busca|pausa|pausar|liga|desliga|manda|mande|envia|aumenta|abaixa|diminui|sobe|muda|troca|"
                  r"cria|crie|adiciona|anota|marca|inicia|comeca|pula|passa|mostra|le|lê|fala|diz|me (?:lembra|fala|diz|mostra))")
 _RE_COMPOSTO = re.compile(r"\b(?:e|e depois|depois|e tambem|e ja|e ai|ai|entao)\s+(?:me\s+|ja\s+|tambem\s+)?"
                           + _VERBO_PEDIDO + r"\b")
@@ -5278,6 +5279,33 @@ def video_baixar(so_audio: bool = False) -> None:
     threading.Thread(target=rodar, daemon=True).start()
 
 
+def _pc():
+    """Usar o PC (clicar e escrever no programa da frente, sem IA)."""
+    import jarvis_pc as pc
+    return pc
+
+
+def pc_responder(ok: bool, numero: int = 1) -> str:
+    """Resposta ao "Posso clicar em ...?" ou "Qual deles?", por voz ou pelos botoes do cartao."""
+    pc = _pc()
+    if not ok:
+        era = pc.aguardando()
+        pc.fechar()
+        return "Parei. Não cliquei." if era else "Tudo bem."
+    feito, msg = pc.confirmar(numero)
+    if feito and not pc.aguardando():
+        _ui("ok", msg.rstrip("."))
+    return acentuar(msg)
+
+
+def _pc_fazer(pedido: dict):
+    pc = _pc()
+    ok, msg = pc.executar(pedido, bool(_config().get("usar_pc_mostrar", False)))
+    if ok and not pc.aguardando():
+        _ui("ok", msg.rstrip(".") if len(msg) < 48 else "Feito")
+    return ok, msg
+
+
 def atalho_direto(fala: str):
     """Pedidos comuns resolvidos sem o modelo (rapido e sem erro). Devolve (fala, acao) ou None."""
     t = _sem_acento(fala).strip(" .!?,;")
@@ -5299,8 +5327,21 @@ def atalho_direto(fala: str):
 
     # varios pedidos na mesma frase ("abre o Claude e toca Iron Man no Spotify"): os atalhos so entendem um,
     # entao o cerebro monta a lista de acoes
+    try:      # "Posso clicar em Enviar?" esperando o ok (ou "qual deles?")
+        r_pc = _pc().resposta(fala)
+    except Exception as e:  # noqa: BLE001
+        print("[pc]", str(e)[:100])
+        r_pc = None
+    if r_pc:
+        return pc_responder(r_pc[0] == "sim", r_pc[1] or 1), {"tipo": "nada"}
+
     if _pedido_composto(t):
         return None
+
+    # usar o PC: "clica em Salvar", "escreve Maria no campo Nome" (no programa da frente, sem IA)
+    ped_pc = _pc().entender(fala) if _config().get("usar_pc", True) else None
+    if ped_pc and (not ped_pc["op"].endswith("?") or _pc().existe_campo(ped_pc)):
+        return f"{ok}", {"tipo": "pc", "pedido": ped_pc}
 
     # calculadora e cambio ("quanto e 100 dolares em reais", "quanto ta o dolar", "23 vezes 47", "15% de 200")
     if CALC is not None and len(t) < 90 and not re.search(
@@ -6241,6 +6282,8 @@ def _executar_varias(acoes: list):
         feitas += 1
         if sub.get("tipo") in ACOES_COM_RESPOSTA and det:
             falas.append(str(det).strip())
+        if sub.get("tipo") == "pc" and _pc().aguardando():      # esperando o ok: os passos seguintes nao rodam por cima
+            return True, " ".join(falas)
         if sub.get("tipo") in ("abrir_app", "tocar_spotify", "abrir_site") and i < len(acoes) - 1:
             time.sleep(2.0)                          # da tempo do programa abrir antes do proximo passo
     if falhas:
@@ -6308,6 +6351,12 @@ def executar_acao(acao):
                 return False, "A calculadora nao carregou."
             r_calc = CALC.responder(str(acao.get("pergunta", "")))
             return (True, r_calc) if r_calc else (False, "Nao entendi a conta. Fala tipo: quanto e 100 dolares em reais.")
+        if tipo == "pc":
+            if not _config().get("usar_pc", True):
+                return False, "Clicar e escrever esta desligado. Ligue em Central, Usar o PC."
+            ped = acao.get("pedido")
+            ped = ped if isinstance(ped, dict) else _pc().entender(str(ped or ""))
+            return _pc_fazer(ped) if ped else (False, "Nao entendi onde clicar. Diga: clica em Salvar.")
         if tipo == "whatsapp":
             return _zap().preparar(str(acao.get("contato", "")), str(acao.get("texto", "")))
         if tipo == "noticias":

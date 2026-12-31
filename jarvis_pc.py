@@ -478,8 +478,11 @@ def executar(pedido: dict, so_mostrar: bool = False):
             return True, f"E aqui: {_curto(alvos[0])}. Estou so mostrando, sem clicar."
         if len(alvos) > 1:
             alvos = alvos[:6]
-            ESTADO.update(etapa="escolhendo", pedido=dict(pedido), alvos=_guarda(alvos), ate=time.time() + 30, janela=h)
+            ESTADO.update(etapa="escolhendo", pedido=dict(pedido), alvos=_guarda(alvos), ate=time.time() + 30, janela=h,
+                          nome=_curto(alvos[0]), gen=ESTADO["gen"] + 1)
             MARCAR[0](_marcas(alvos, [str(i + 1) for i in range(len(alvos))]), 30.0)
+            AVISAR[0]()
+            threading.Thread(target=_vigiar, daemon=True).start()
             return True, f"Achei {len(alvos)} com o nome {_curto(alvos[0])}. Qual deles? Diga o numero."
         x = alvos[0]
         if not pedido["op"].startswith("escrever") and precisa_ok(x, pecas):
@@ -500,6 +503,7 @@ def _pedir_ok(x, pecas, pedido, h):
                   nome=_curto(x), gen=ESTADO["gen"] + 1)
     MARCAR[0](_marcas([x]), 60.0)
     AVISAR[0]()
+    threading.Thread(target=_vigiar, daemon=True).start()
     return True, f"Posso clicar em {_curto(x)}?"
 
 
@@ -508,6 +512,23 @@ def aguardando() -> str:
     if ESTADO["etapa"] and time.time() > ESTADO["ate"]:
         fechar()
     return ESTADO["etapa"]
+
+
+def _vigiar() -> None:
+    """Enquanto espera o ok: Esc duas vezes para tudo; passou do tempo, apaga a marca."""
+    import ctypes
+    u, gen, antes, ultimo = ctypes.WinDLL("user32"), ESTADO["gen"], True, 0.0
+    while ESTADO["etapa"] and ESTADO["gen"] == gen:
+        agora = bool(u.GetAsyncKeyState(0x1B) & 0x8000)
+        if agora and not antes:
+            if time.time() - ultimo < 1.2:
+                fechar()
+                AVISAR[0]()
+                return
+            ultimo = time.time()
+        antes = agora
+        aguardando()
+        time.sleep(0.04)
 
 
 def fechar() -> None:
