@@ -7,12 +7,12 @@ permissions:
 jobs:
   ilha:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: boleto-whatsapp
           path: jv
       - name: Instalar
         shell: pwsh
@@ -27,10 +27,12 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: |
           $d="$env:LOCALAPPDATA\Programs\Jarvis"
+          "DEPS:"; Get-Content "$d\.deps_ok" -ErrorAction Continue; Get-FileHash "$d\requirements.txt" -Algorithm SHA256 | ForEach-Object Hash
           Get-Process | Where-Object { $_.Path -like "$d*" } | Stop-Process -Force
           $py=(Get-ChildItem $d -Recurse -Filter python.exe | Where-Object { $_.FullName -match 'venv|Scripts' } | Select-Object -First 1).FullName
           if (-not $py) { $py=(Get-ChildItem $d -Recurse -Filter python.exe | Select-Object -First 1).FullName }
           "python: $py"
-          $sha=git -C jv rev-parse HEAD
-          & $py -u instalador\medir_abertura.py $d $sha
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Start-Sleep 3
+          & $py -u instalador\zap_falso.py $d
           exit $LASTEXITCODE
