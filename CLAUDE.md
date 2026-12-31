@@ -589,3 +589,6 @@ antes de implementar; conferir a main antes de tocar em qualquer arquivo.
   - `tirinha` (30/12, pedido do Heitor com prints do Nusa, **na main com o OK dele**): com uma janela maximizada na frente, a ilha vira uma
     tirinha de 92x6 na borda de cima (`_na_tirinha`, `jarvis_barra.janela_maximizada_na_frente`, olhado a cada 0,3 s). Só aparece quando o Jarvis é chamado (voz, atalho ou
     clique na tirinha; passar o mouse não abre). Timer, agenda, água e alarme ainda aparecem; prévia do WhatsApp, notificação, troca de música, Bluetooth e aviso de memória não. Config `ilha_tirinha` (padrão ligado; `"sempre"` recolhe até na área de trabalho), chave em Central > Comportamento > Ilha e tela. Falta validar no PC.
+  - `boleto-whatsapp` (31/12, pedido do cliente, **ramo separado, espera o OK do Heitor**): "manda o boleto da Maria" acha um PDF que já existe na pasta (`boletos_pasta`) ou num anexo do
+    Gmail (`jarvis_boleto.py`, `--autoteste`), pergunta qual e o número (guardado em `contatos_whatsapp` só depois de enviar) e manda pelo WhatsApp do computador com o ok. `_enviar_arquivo`
+    confere na tela a conversa e o arquivo antes do Enter; sem conferir, não envia. Não cria boleto. Testado num Windows com imitação do WhatsApp; falta validar com o WhatsApp e o Gmail reais.
