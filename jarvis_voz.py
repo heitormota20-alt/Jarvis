@@ -584,6 +584,7 @@ Fechar programas e apertar atalhos de teclado sao feitos fora de voce (com confi
 13. {"tipo":"ocr","op":"tela"} - ler o texto que esta na tela (OCR) e copiar. {"tipo":"ocr","op":"arquivo"} - OCR da imagem solta na Shelf.
 14. {"tipo":"shelf","op":"converter","formato":"pdf|png|jpg|webp|zip"} - converter/comprimir o arquivo solto na Shelf.
 
+BOLETO: {"tipo":"boleto","pedido":"manda o boleto da Maria"} - acha um boleto pronto (pasta ou e-mail) e envia pelo WhatsApp depois do ok. Ele nao cria boleto.
 VARIOS PEDIDOS NA MESMA FRASE: se o usuario pedir mais de uma coisa ("abre o Claude e toca Iron Man no Spotify", "abre o Chrome e depois pesquisa receita de bolo"), use "acao" como uma LISTA com uma acao para cada pedido, na ordem em que ele falou (no maximo 6). Ex.: {"fala":"Abrindo o Claude e tocando Iron Man.","acao":[{"tipo":"abrir_app","alvo":"Claude"},{"tipo":"tocar_spotify","busca":"musica","consulta":"Iron Man"}]}. Nunca deixe um dos pedidos de fora.
 
 Exemplos:
@@ -1058,7 +1059,7 @@ _UFS = {"ac": "acre", "al": "alagoas", "ap": "amapa", "am": "amazonas", "ba": "b
         "mg": "minas gerais", "pa": "para", "pb": "paraiba", "pr": "parana", "pe": "pernambuco", "pi": "piaui",
         "rj": "rio de janeiro", "rn": "rio grande do norte", "rs": "rio grande do sul", "ro": "rondonia", "rr": "roraima",
         "sc": "santa catarina", "sp": "sao paulo", "se": "sergipe", "to": "tocantins"}
-ACOES_COM_RESPOSTA = {"tocar_deezer", "futebol", "calc", "volume_app","whatsapp", "todoist", "clima", "minha_cidade", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
+ACOES_COM_RESPOSTA = {"boleto", "tocar_deezer", "futebol", "calc", "volume_app","whatsapp", "todoist", "clima", "minha_cidade", "noticias", "resumo_dia", "trocar_voz", "agenda", "notificacoes", "responder", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler", "audio_trocar", "audio_status", "audio_listar", "letra_notch", "trello", "versao", "claude_perm", "arquivo", "gmail", "chat", "habito", "rotina", "memoria"}
 SEM_ESPERA = {"todoist", "resumo_dia", "habito", "rotina", "memoria", "chat", "claude_perm", "versao", "letra_notch", "trocar_voz", "timer", "timer_cancelar", "timer_status", "nota", "notas_ler"}  # nao precisam do "Um instante"  # o resultado delas e falado em voz alta
 
 CODIGOS_CLIMA = {
@@ -5056,9 +5057,22 @@ def _zap():
     """Modulo do WhatsApp (mandar/responder com confirmacao), configurado na primeira vez."""
     import jarvis_whatsapp as z
     if not getattr(z, "_ligado", False):
-        z.configurar(ui=_ui, config=_config, notifs=NOTIFS_RECENTES)
+        z.configurar(ui=_ui, config=_config, notifs=NOTIFS_RECENTES, salvar=_salvar_chave)
         z._ligado = True
     return z
+
+
+def _salvar_chave(chave: str, valor) -> None:
+    cfg = _config()
+    cfg[chave] = valor
+    _salvar_config(cfg)
+
+
+def _boleto():
+    """Modulo do boleto (acha o PDF na pasta ou no e-mail e manda pelo WhatsApp), configurado a cada uso."""
+    import jarvis_boleto as b
+    b.LIG.update(config=_config, salvar=_salvar_chave, ui=_ui, zap=_zap, gmail=_gmail_conn if gmail_conectado() else None)
+    return b
 
 
 def _ilha_obj():
@@ -5297,10 +5311,21 @@ def atalho_direto(fala: str):
                 "video" if re.search(r"\b(baix\w*|download|salv\w*)\b", t) else "perguntar")
             return f"{ok}", {"tipo": "video", "url": link, "modo": modo}
 
+    # boleto: resposta a "qual deles?" / "qual e o WhatsApp?" (o "posso mandar?" e o mesmo das mensagens, mais abaixo)
+    if _boleto().aguardando():
+        r_bol = _boleto().resposta(fala)
+        if r_bol:
+            return acentuar(r_bol[1]), {"tipo": "nada"}
+
     # varios pedidos na mesma frase ("abre o Claude e toca Iron Man no Spotify"): os atalhos so entendem um,
     # entao o cerebro monta a lista de acoes
     if _pedido_composto(t):
         return None
+
+    # "manda o boleto da Maria", "envia o boleto pro Joao que chegou no e-mail"
+    ped_bol = _boleto().entender(fala)
+    if ped_bol:
+        return "Vou procurar o boleto.", {"tipo": "boleto", "pedido": ped_bol}
 
     # calculadora e cambio ("quanto e 100 dolares em reais", "quanto ta o dolar", "23 vezes 47", "15% de 200")
     if CALC is not None and len(t) < 90 and not re.search(
@@ -6308,6 +6333,10 @@ def executar_acao(acao):
                 return False, "A calculadora nao carregou."
             r_calc = CALC.responder(str(acao.get("pergunta", "")))
             return (True, r_calc) if r_calc else (False, "Nao entendi a conta. Fala tipo: quanto e 100 dolares em reais.")
+        if tipo == "boleto":
+            ped = acao.get("pedido")
+            ped = ped if isinstance(ped, dict) else _boleto().entender(str(ped or ""))
+            return _boleto().comecar(ped) if ped else (False, "De qual cliente e o boleto? Diga: manda o boleto da Maria.")
         if tipo == "whatsapp":
             return _zap().preparar(str(acao.get("contato", "")), str(acao.get("texto", "")))
         if tipo == "noticias":

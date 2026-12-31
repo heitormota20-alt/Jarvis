@@ -21,11 +21,13 @@ import time
 import unicodedata
 import urllib.parse
 
-ESTADO = {"ativo": False, "etapa": "", "contato": "", "texto": "", "erro": "", "gen": 0, "chat_id": ""}
-_CFG = {"ui": None, "config": None, "notifs": None}
+ESTADO = {"ativo": False, "etapa": "", "contato": "", "texto": "", "erro": "", "gen": 0, "chat_id": "", "arquivo": ""}
+_CFG = {"ui": None, "config": None, "notifs": None, "salvar": None}
 
 
-def configurar(ui=None, config=None, notifs=None) -> None:
+def configurar(ui=None, config=None, notifs=None, salvar=None) -> None:
+    if salvar is not None:
+        _CFG["salvar"] = salvar
     if ui is not None:
         _CFG["ui"] = ui
     if config is not None:
@@ -175,7 +177,7 @@ def preparar(contato: str, texto: str):
             return False, ("Para mandar mensagem para você mesmo, o WhatsApp precisa estar conectado pelo WAHA "
                            "(Ajustes › WhatsApp). Agora ele não respondeu.")
         ESTADO["gen"] += 1
-        ESTADO.update({"ativo": True, "etapa": "confirmando", "contato": "Você", "texto": texto, "erro": "",
+        ESTADO.update({"arquivo": "", "ativo": True, "etapa": "confirmando", "contato": "Você", "texto": texto, "erro": "",
                        "chat_id": str(eu["id"]), "foto": None, "eu": True})
         _ui("zap", json.dumps({"gen": ESTADO["gen"]}))
         _buscar_foto(w, str(eu["id"]), ESTADO["gen"])
@@ -193,11 +195,22 @@ def preparar(contato: str, texto: str):
             pass
     ESTADO["gen"] += 1
     ESTADO.update({"ativo": True, "etapa": "confirmando", "contato": contato, "texto": texto, "erro": "", "chat_id": chat_id,
-                   "foto": None, "eu": False})
+                   "foto": None, "eu": False, "arquivo": ""})
     _ui("zap", json.dumps({"gen": ESTADO["gen"]}))
     if chat_id and w:
         _buscar_foto(w, chat_id, ESTADO["gen"])
     return True, f"Mando pro {contato}: {texto}. Posso enviar?"
+
+
+def preparar_arquivo(contato: str, fone: str, texto: str, arquivo: str, detalhe: str = "", origem: str = "", aviso: str = ""):
+    """Boleto (PDF que ja existe) para um numero certo: mostra arquivo, nome e numero no cartao e espera o ok."""
+    PEDINDO_TEXTO["contato"] = ""
+    ESTADO["gen"] += 1
+    ESTADO.update({"ativo": True, "etapa": "confirmando", "contato": contato, "texto": texto, "erro": "", "chat_id": "", "foto": None,
+                   "eu": False, "arquivo": arquivo, "fone": fone, "detalhe": detalhe, "origem": origem, "aviso": aviso})
+    _ui("zap", json.dumps({"gen": ESTADO["gen"]}))
+    final = " ".join(fone[-4:])
+    return True, (f"Boleto para {contato}, numero final {final}. " + (f"Atenção: {aviso}. " if aviso else "") + "Confira na ilha. Posso enviar?")
 
 
 def _buscar_foto(w, chat_id: str, gen: int) -> None:
@@ -253,7 +266,10 @@ def _enviar_thread(gen: int) -> None:
     contato, texto, chat_id = ESTADO["contato"], ESTADO["texto"], ESTADO.get("chat_id", "")
     erro = ""
     try:
-        erro = enviar(contato, texto, chat_id)
+        arq, fone = ESTADO.get("arquivo"), ESTADO.get("fone", "")
+        erro = _enviar_arquivo(contato, fone, texto, arq) if arq else enviar(contato, texto, chat_id)
+        if arq and not erro:
+            _guardar_contato(contato, fone)      # so depois de enviado: da proxima vez nao pergunta o numero
     except Exception as e:  # noqa: BLE001
         erro = f"falhou: {str(e)[:60]}"
     RESULTADO[gen] = f"erro: {erro}" if erro else "enviado"
@@ -263,7 +279,7 @@ def _enviar_thread(gen: int) -> None:
         return
     if erro:
         ESTADO["etapa"], ESTADO["erro"] = "erro", erro
-        time.sleep(4.0)
+        time.sleep(14.0 if ESTADO.get("arquivo") else 4.0)
     else:
         ESTADO["etapa"] = "enviado"
         limpar_caixa(contato)            # respondeu: a conversa sai do cartao do Inicio
@@ -394,6 +410,134 @@ def _enviar_desktop(contato: str, texto: str) -> str:
                 pass
 
 
+def _guardar_contato(contato: str, fone: str) -> None:
+    cfg = _cfg()
+    mapa = dict(cfg.get("contatos_whatsapp") or {})
+    if fone and mapa.get(contato) != fone and _CFG.get("salvar"):
+        mapa[contato] = fone
+        _CFG["salvar"]("contatos_whatsapp", mapa)
+
+
+class _Tela:
+    """Le os textos da janela do WhatsApp pela acessibilidade do Windows (aqui no PC, sem imagem da tela)."""
+
+    def __init__(self):
+        import comtypes
+        import comtypes.client
+        comtypes.CoInitialize()
+        try:
+            from comtypes.gen import UIAutomationClient as U
+        except ImportError:
+            comtypes.client.GetModule("UIAutomationCore.dll")
+            from comtypes.gen import UIAutomationClient as U
+        self.a = comtypes.client.CreateObject("{ff48dba4-60ef-4201-aa87-54103eef594e}", interface=U.IUIAutomation)
+
+    def ler(self) -> tuple:
+        """(todos os textos, textos dentro das caixas de escrever), sem acento e juntos."""
+        u = ctypes.windll.user32
+        u.GetForegroundWindow.restype = ctypes.c_void_p
+        req = self.a.CreateCacheRequest()
+        for p in (30001, 30003, 30005, 30045):
+            req.AddProperty(p)
+        r = self.a.ElementFromHandle(u.GetForegroundWindow()).FindAllBuildCache(4, self.a.RawViewCondition, req)
+        tudo, caixas, soltos = [], [], []
+        for k in range(min(r.Length, 8000)):
+            e = r.GetElement(k)
+            nome, ret = e.CachedName or "", e.CachedBoundingRectangle
+            if nome:
+                tudo.append(nome)
+                soltos.append((nome, (ret.left + ret.right) / 2, (ret.top + ret.bottom) / 2))
+            if e.CachedControlType == 50004:
+                caixas.append((ret.left - 2, ret.top - 2, ret.right + 2, ret.bottom + 2))
+                tudo.append(str(e.GetCachedPropertyValue(30045) or ""))
+                soltos.append((tudo[-1], (ret.left + ret.right) / 2, (ret.top + ret.bottom) / 2))
+        dentro = [n for n, x, y in soltos if any(a <= x <= c and b <= y <= d for a, b, c, d in caixas)]
+        return _junto(" ".join(tudo)), _junto(" ".join(dentro))
+
+
+def _junto(s: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", _sem_acento(s))
+
+
+_RE_SEM_WHATS = re.compile(r"naoestanowhatsapp|numerodetelefone.{0,40}invalido|isntonwhatsapp|phonenumbershared.{0,30}invalid")
+
+
+def _enviar_arquivo(contato: str, fone: str, texto: str, arquivo: str) -> str:
+    """Anexa o arquivo na conversa do numero e envia. Devolve "" ou o erro.
+    Confere cada passo na tela antes de seguir: (1) o rascunho com ESTA mensagem apareceu na caixa de escrever, ou seja, a
+    conversa aberta e a do numero certo; (2) a previa mostra o nome do arquivo. Sem conferir, nao aperta Enter."""
+    if os.name != "nt":
+        return "só funciona no Windows"
+    if not os.path.isfile(arquivo):
+        return "o arquivo do boleto não está mais lá"
+    try:
+        tela = _Tela()
+    except Exception as e:  # noqa: BLE001
+        print("[boleto] acessibilidade:", str(e)[:100])
+        return "não consegui conferir a tela do WhatsApp, então não enviei"
+    antigo = ""
+    try:
+        antigo = _clip_ler()
+    except Exception:  # noqa: BLE001
+        pass
+    marca, nome = _junto(texto)[:48], _junto(os.path.splitext(os.path.basename(arquivo))[0])[:24]
+
+    def esperar(cond, limite: float) -> bool:
+        fim = time.time() + limite
+        while time.time() < fim:
+            if not _whatsapp_em_foco(1.5):
+                return False
+            try:
+                if cond(*tela.ler()):
+                    return True
+            except Exception as e:  # noqa: BLE001
+                print("[boleto] leitura:", str(e)[:80])
+            time.sleep(0.4)
+        return False
+    invalido = [False]
+
+    def certa(tudo, dentro):
+        invalido[0] = bool(_RE_SEM_WHATS.search(tudo))
+        return invalido[0] or marca in dentro
+    try:
+        _clip_arquivo(arquivo)
+        os.startfile("whatsapp://send?phone=" + fone + "&text=" + urllib.parse.quote(texto))  # noqa: S606
+        if not _whatsapp_em_foco(12.0):
+            return "não consegui abrir o WhatsApp. Ele está instalado e conectado neste computador?"
+        abriu = esperar(certa, 25.0)
+        if invalido[0]:
+            return "esse número não tem WhatsApp. Confira o número"
+        if not abriu:
+            return "não consegui conferir se a conversa certa abriu, então não enviei"
+        _tecla("ctrl", "v")
+        if not esperar(lambda tudo, _d: nome in tudo, 12.0):
+            return "o boleto não apareceu na conversa, então não enviei"
+        time.sleep(0.6)
+        if marca not in tela.ler()[1]:           # a mensagem ficou para tras: escreve na legenda do arquivo
+            _colar(texto)
+            if not esperar(lambda _t, dentro: marca in dentro, 4.0):
+                return "a mensagem não entrou junto do boleto, então não enviei. Confira no WhatsApp"
+        if not _whatsapp_em_foco(1.0):
+            return "o WhatsApp saiu da frente, então não enviei"
+        _tecla("enter")
+        if not esperar(lambda _t, dentro: marca not in dentro, 10.0):
+            return "não sei se saiu: confira no WhatsApp"
+        return ""
+    finally:
+        try:
+            _clip_escrever(antigo) if antigo else None
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _clip_arquivo(caminho: str) -> None:
+    """Copia o ARQUIVO (como o Ctrl+C no Explorador), para colar na conversa."""
+    r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", "Set-Clipboard -LiteralPath $env:JARVIS_ARQ"],
+                       env={**os.environ, "JARVIS_ARQ": caminho}, capture_output=True, timeout=12, check=False)
+    if r.returncode:
+        raise RuntimeError("nao consegui copiar o arquivo")
+
+
 # ------------------------------------------------------------------ caixa de entrada (previa das mensagens)
 CAIXA: list = []      # ultimas mensagens do WhatsApp vindas das notificacoes: {contato, texto, audio, dur, t}
 _RE_AUDIO = re.compile(r"(🎤|🎙|🎧|mensagem de voz|voice message|\báudio\b|\baudio\b)", re.I)
@@ -435,7 +579,7 @@ def ultimo_audio() -> str:
 def enviar_agora(contato: str, texto: str) -> None:
     """Resposta digitada pelo proprio usuario: envia direto (sem o 'posso mandar?'), mostrando enviando/enviado no card."""
     ESTADO["gen"] += 1
-    ESTADO.update({"ativo": True, "etapa": "enviando", "contato": contato, "texto": texto, "erro": "", "chat_id": "", "foto": None, "eu": False})
+    ESTADO.update({"ativo": True, "etapa": "enviando", "contato": contato, "texto": texto, "erro": "", "chat_id": "", "foto": None, "eu": False, "arquivo": ""})
     _ui("zap", json.dumps({"gen": ESTADO["gen"]}))
     threading.Thread(target=_enviar_thread, args=(ESTADO["gen"],), daemon=True).start()
 

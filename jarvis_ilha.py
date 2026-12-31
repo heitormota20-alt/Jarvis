@@ -1707,7 +1707,18 @@ class Ilha(QWidget):
             self.avisos = [a for a in self.avisos if a.get("tipo") != "zap"]
             if self.aviso and self.aviso.get("tipo") == "zap":
                 self.aviso = None
-            self.avisos.insert(0, {"app": "WhatsApp", "titulo": "WhatsApp", "texto": "", "tipo": "zap", "w": 400.0, "h": 150.0, "dur": 1e9})
+            self.avisos.insert(0, {"app": "WhatsApp", "titulo": "WhatsApp", "texto": "", "tipo": "zap", "w": 440.0 if _zapmod().ESTADO.get("arquivo") else 400.0,
+                                   "h": self._altura_zap(), "dur": 1e9})
+            return
+        if estado == "boleto":                      # boleto: qual deles? / qual o numero? / nao achei (estado em jarvis_boleto.ESTADO)
+            import jarvis_boleto as _bol
+            n = len(_bol.ESTADO["itens"]) if _bol.ESTADO["etapa"] == "qual" else 0
+            self.avisos = [a for a in self.avisos if a.get("tipo") != "boleto"]
+            if self.aviso and self.aviso.get("tipo") == "boleto":
+                self.aviso = None
+            self.avisos.insert(0, {"app": "Boleto", "titulo": "", "texto": "", "tipo": "boleto", "w": 440.0,
+                                   "h": 54.0 + 46.0 * n if n else 124.0, "dur": 1e9})
+            self.update()
             return
         if estado == "humor":                       # reacao do robozinho (apaixonado, piscadinha, bocejo, tonto, comemorando)
             self.humor, self.humor_ate = texto, time.time() + 2.6
@@ -2094,7 +2105,7 @@ class Ilha(QWidget):
         """Cartao do Claude Code com botoes na tela (nao abre o painel ao passar o mouse)."""
         if self.cc.get("permissoes"):
             return True
-        if self.aviso and (self.aviso.get("tipo") in ("noticias", "zap", "zapmsg", "video", "calc", "resposta")
+        if self.aviso and (self.aviso.get("tipo") in ("noticias", "zap", "zapmsg", "video", "calc", "resposta", "boleto")
                            or self.aviso.get("botoes")) and self.estado != "ouvindo":
             return True          # cartao com botoes (noticias, video, pesquisa...): passar o mouse nao expande a ilha
         if self.estado == "ouvindo" and not self._ditando():
@@ -2128,6 +2139,10 @@ class Ilha(QWidget):
             self.aviso = None
         if self.aviso and self.aviso.get("tipo") == "zap" and not _zapmod().ESTADO.get("ativo"):
             self.aviso = None
+        if self.aviso and self.aviso.get("tipo") == "boleto":
+            import jarvis_boleto as _bol
+            if not _bol.aguardando():
+                self.aviso = None
         if self.aviso is None and self.avisos:
             self.aviso = self.avisos.pop(0)
             self.aviso["t_ini"] = agora
@@ -2136,9 +2151,9 @@ class Ilha(QWidget):
             return self._previa()
         if av and av.get("tipo") in ("calc", "video"):
             return av                               # a calculadora e o download aparecem tambem enquanto ele ouve/fala
-        if not av or self.estado == "ouvindo" or (self.estado == "pensando" and av["tipo"] not in ("noticias", "zap", "zapmsg", "musica", "hora")):
+        if not av or self.estado == "ouvindo" or (self.estado == "pensando" and av["tipo"] not in ("noticias", "zap", "zapmsg", "musica", "hora", "boleto")):
             return None
-        if self.estado == "falando" and av["tipo"] not in ("resposta", "clima", "noticias", "zap", "zapmsg", "musica", "hora"):
+        if self.estado == "falando" and av["tipo"] not in ("resposta", "clima", "noticias", "zap", "zapmsg", "musica", "hora", "boleto"):
             return None
         return av
 
@@ -4081,6 +4096,137 @@ class Ilha(QWidget):
         self._foto_zap_cache = (dados, pm)
         return pm
 
+    @staticmethod
+    def _altura_zap() -> float:
+        z = _zapmod().ESTADO
+        return (246.0 if z.get("aviso") else 224.0) if z.get("arquivo") else 150.0
+
+    def _aviso_zap_arquivo(self, p, r, av, t):
+        """Boleto pelo WhatsApp: para quem, numero, arquivo, valor, vencimento e mensagem, tudo antes do ok."""
+        import jarvis_boleto as bol
+        z = _zapmod().ESTADO
+        nome, etapa = z.get("contato", ""), z.get("etapa", "")
+        verde, ambar = _caviso(QColor(37, 211, 102)), _caviso(QColor(255, 190, 84))
+        x, larg, y = r.left() + 18, r.width() - 36, r.top() + 14
+
+        def linha(ret, tx, tam, cor, peso=QFont.Normal):
+            p.setPen(cor)
+            p.setFont(fonte(tam, peso))
+            p.drawText(ret, Qt.AlignLeft | Qt.AlignVCenter, QFontMetrics(p.font()).elidedText(tx, Qt.ElideRight, int(ret.width())))
+        p.setPen(Qt.NoPen)
+        p.setBrush(_clinha(30))
+        p.drawEllipse(QRectF(x, y, 36, 36))
+        p.setPen(_ctxt())
+        p.setFont(fonte(13, QFont.DemiBold))
+        p.drawText(QRectF(x, y, 36, 36), Qt.AlignCenter, (nome[:1] or "?").upper())
+        linha(QRectF(x + 46, y, larg - 46, 18), nome, 10.5, _ctxt(), QFont.Bold)
+        fim = {"confirmando": "posso mandar?", "enviando": "enviando" + "." * (int(t * 3) % 4), "enviado": "enviado  ✓", "erro": "não enviei"}.get(etapa, "")
+        linha(QRectF(x + 46, y + 19, larg - 46, 15), f"WhatsApp  ·  {bol.fone_bonito(z.get('fone', ''))}  ·  {fim}", 8.5,
+              _caviso(QColor(255, 120, 110)) if etapa == "erro" else verde, QFont.DemiBold)
+        y += 46
+        cx = QRectF(x, y, larg, 48)                     # o arquivo, clicavel para conferir
+        p.setPen(Qt.NoPen)
+        p.setBrush(_clinha(18))
+        p.drawRoundedRect(cx, 12, 12)
+        ic = QRectF(cx.left() + 10, cx.top() + 9, 30, 30)
+        p.setBrush(QColor(226, 74, 66))
+        p.drawRoundedRect(ic, 7, 7)
+        p.setPen(QColor(255, 255, 255))
+        p.setFont(fonte(7, QFont.Bold))
+        p.drawText(ic, Qt.AlignCenter, os.path.splitext(z["arquivo"])[1][1:].upper()[:4])
+        linha(QRectF(ic.right() + 11, cx.top() + 7, cx.right() - ic.right() - 22, 17), z.get("detalhe", ""), 9.5, _ctxt(), QFont.DemiBold)
+        linha(QRectF(ic.right() + 11, cx.top() + 25, cx.right() - ic.right() - 22, 15),
+              os.path.basename(z["arquivo"]) + "  ·  " + z.get("origem", ""), 8, _ctxt2())
+        self.alvos_aviso.append((cx, lambda a=z["arquivo"]: _abrir_link(a)))
+        y += 56
+        if z.get("aviso"):
+            linha(QRectF(x, y - 2, larg, 18), "⚠  " + z["aviso"], 8.5, ambar, QFont.DemiBold)
+            y += 22
+        bh = r.bottom() - 46 - y
+        tx = z.get("texto", "") if etapa != "erro" else z.get("erro", "")[:1].upper() + z.get("erro", "")[1:] + "."
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(37, 211, 102, 235) if etapa != "erro" else _clinha(18))
+        p.drawRoundedRect(QRectF(x, y, larg, bh), 12, 12)
+        p.setFont(fonte(8.8))
+        fm = QFontMetrics(p.font())
+        while len(tx) > 8 and fm.boundingRect(0, 0, int(larg - 24), 2000, Qt.TextWordWrap, tx).height() > bh - 10:
+            tx = tx[:-4].rstrip() + "..."
+        p.setPen(QColor(8, 40, 22) if etapa != "erro" else _ctxt())
+        p.drawText(QRectF(x + 12, y, larg - 24, bh), Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap, tx)
+        yb = r.bottom() - 36
+        if etapa == "confirmando":
+            self._botao(p, QRectF(x, yb, 76, 25), "Enviar", True, _zapmod().confirmar)
+            self._botao(p, QRectF(x + 84, yb, 92, 25), "Não enviar", False, _zapmod().cancelar)
+        self._botao(p, QRectF(x + larg - 86, yb, 86, 25), "Ver boleto", False, lambda a=z["arquivo"]: _abrir_link(a))
+
+    def _aviso_boleto(self, p, r):
+        """Boleto: qual deles, qual o numero do cliente, ou nao achei (com "Escolher pasta")."""
+        import jarvis_boleto as bol
+        e = bol.ESTADO
+        x, larg = r.left() + 18, r.width() - 36
+
+        def linha(ret, tx, tam, cor, peso=QFont.Normal):
+            p.setPen(cor)
+            p.setFont(fonte(tam, peso))
+            p.drawText(ret, Qt.AlignLeft | Qt.AlignVCenter, QFontMetrics(p.font()).elidedText(tx, Qt.ElideRight, int(ret.width())))
+        quem = e["quem"]
+        tit = {"qual": f"Qual boleto de {quem}?", "fone": f"Qual é o WhatsApp de {e['para'] or quem}?"}.get(e["etapa"], f"Não achei boleto de {quem}")
+        linha(QRectF(x, r.top() + 12, larg - 30, 20), tit, 10.5, _ctxt(), QFont.Bold)
+        rx = QRectF(r.right() - 36, r.top() + 11, 20, 20)
+        p.setPen(QPen(_ctxt3(), 1.6, Qt.SolidLine, Qt.RoundCap))
+        c = rx.center()
+        p.drawLine(QPointF(c.x() - 4, c.y() - 4), QPointF(c.x() + 4, c.y() + 4))
+        p.drawLine(QPointF(c.x() - 4, c.y() + 4), QPointF(c.x() + 4, c.y() - 4))
+        self.alvos_aviso.append((rx, bol.fechar))
+        if e["etapa"] == "qual":
+            y = r.top() + 40
+            for i, it in enumerate(e["itens"]):
+                q = QRectF(x, y, larg, 41)
+                p.setPen(Qt.NoPen)
+                p.setBrush(_clinha(18))
+                p.drawRoundedRect(q, 11, 11)
+                linha(QRectF(q.left() + 12, y, 14, 41), str(i + 1), 9.5, _ctxt2(), QFont.DemiBold)
+                venc = it["vence"] and it["vence"] < dt.date.today()
+                linha(QRectF(q.left() + 32, y + 4, larg - 118, 17), bol.resumo(it), 9.5, _caviso(QColor(255, 190, 84)) if venc else _ctxt(), QFont.DemiBold)
+                linha(QRectF(q.left() + 32, y + 21, larg - 118, 15), it["nome"] + "  ·  " + ("do e-mail" if it["origem"] == "email" else "da pasta"), 8, _ctxt2())
+                self.alvos_aviso.append((QRectF(q.left(), y, larg - 78, 41), lambda a=it["arq"]: _abrir_link(a)))
+                self._botao(p, QRectF(q.right() - 68, y + 8.5, 58, 24), "Este", False, lambda i=i: self._boleto_escolher(i))
+                y += 46
+            return
+        yb = r.bottom() - 38
+        if e["etapa"] == "fone":
+            it = e["item"] or {}
+            linha(QRectF(x, r.top() + 34, larg, 18), "Fale o número com DDD ou digite na conversa.", 9, _ctxt2())
+            linha(QRectF(x, r.top() + 53, larg, 18), "Só pergunto na primeira vez deste cliente.", 8.5, _ctxt3())
+            self._botao(p, QRectF(x, yb, 124, 25), "Digitar o número", True, lambda: _jv().ABRIR_CHAT[0]())
+            self._botao(p, QRectF(x + 132, yb, 86, 25), "Ver boleto", False, lambda a=it.get("arq", ""): _abrir_link(a))
+        else:
+            linha(QRectF(x, r.top() + 34, larg, 18), "Procurei nas suas pastas" + (" e no e-mail." if bol.LIG["gmail"] else ". O e-mail não está conectado."), 9, _ctxt2())
+            linha(QRectF(x, r.top() + 53, larg, 18), "Me mostre a pasta dos boletos e eu procuro de novo.", 8.5, _ctxt3())
+            self._botao(p, QRectF(x, yb, 118, 25), "Escolher pasta", True, self._boleto_pasta)
+
+    def _boleto_falar(self, fn):
+        def run():
+            jv = _jv()
+            _ok, msg = fn()
+            jv.falar(jv.acentuar(msg))
+        threading.Thread(target=run, daemon=True).start()
+
+    def _boleto_escolher(self, i):
+        import jarvis_boleto as bol
+        self._boleto_falar(lambda: bol.escolher(i))
+
+    def _boleto_pasta(self):
+        import jarvis_boleto as bol
+        ped = bol.ESTADO.get("pedido")
+        bol.fechar()
+        from PySide6.QtWidgets import QFileDialog
+        d = QFileDialog.getExistingDirectory(None, "Em qual pasta ficam os boletos?", os.path.expanduser("~"))
+        if d:
+            _salvar_config("boletos_pasta", d)
+            if ped:
+                self._boleto_falar(lambda: bol.comecar(ped))
+
     def _aviso_zap(self, p, r, av, t):
         """Card do WhatsApp: contato, rascunho em balao e botoes Nao / Sim, manda (depois: enviando... / enviado)."""
         z = _zapmod().ESTADO
@@ -4326,7 +4472,9 @@ class Ilha(QWidget):
         if av["tipo"] == "noticias":
             return self._aviso_noticias(p, r, av)
         if av["tipo"] == "zap":
-            return self._aviso_zap(p, r, av, t)
+            return (self._aviso_zap_arquivo if _zapmod().ESTADO.get("arquivo") else self._aviso_zap)(p, r, av, t)
+        if av["tipo"] == "boleto":
+            return self._aviso_boleto(p, r)
         if av["tipo"] == "zapmsg":
             return self._aviso_zapmsg(p, r, av)
 

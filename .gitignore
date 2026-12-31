@@ -23,6 +23,7 @@ jarvis_rotinas_estado.json
 .fotos_zap/
 ollama/
 boards/
+boletos_recebidos/
 jarvis_todoist_cliente.json
 
 # caches locais de icones de apps (gerados em tempo de uso)
